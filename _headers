@@ -1,0 +1,9 @@
+# Header untuk Cloudflare Pages.
+# COOP + COEP mengaktifkan "cross-origin isolation" sehingga browser mengizinkan
+# SharedArrayBuffer: graf visibilitas dibagi bersama antar-worker tanpa disalin
+# (lebih hemat memori untuk denah besar). Aplikasi tetap berjalan tanpa header ini.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

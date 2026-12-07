@@ -1,0 +1,14 @@
+// Menggabungkan dev/src/* menjadi satu file ../index.html (tanpa dependensi).
+// Jalankan: node dev/build.js
+const fs = require('fs'), path = require('path');
+const rd = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
+let html = rd('index.html');
+const app = ['app1_core.js', 'app2_view.js', 'app3_analysis.js', 'app4_ui.js'].map(rd).join('\n');
+html = html.replace('/*@@CSS@@*/', () => rd('style.css'))
+  .replace('//@@WORKER@@', () => rd('worker.js'))
+  .replace('//@@GEOM@@', () => rd('geom.js'))
+  .replace('//@@APP@@', () => app);
+if (/<\/script/i.test(rd('worker.js') + rd('geom.js') + app)) throw new Error('Ada "</script" di dalam kode JS');
+const out = path.join(__dirname, '..', 'index.html');
+fs.writeFileSync(out, html);
+console.log('index.html ditulis:', (html.length / 1024).toFixed(1) + ' KB');

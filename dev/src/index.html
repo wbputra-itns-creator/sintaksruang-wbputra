@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SintaksRuang — Analisis Space Syntax di Browser</title>
+<meta name="description" content="Aplikasi web untuk analisis space syntax: VGA (visibility graph), isovist, peta axial, analisis segmen sudut, dan simulasi agen. Berjalan sepenuhnya di browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7c86'/%3E%3Cpath d='M7 24 L16 8 L25 24' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='19' r='3' fill='%23ffb340'/%3E%3C/svg%3E">
+<style>
+/*@@CSS@@*/
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0e7c86"/><path d="M7 24 L16 8 L25 24" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="19" r="3" fill="#ffb340"/></svg>
+    <div><b id="appName">SintaksRuang</b><span>analisis space syntax di browser</span></div>
+  </div>
+  <nav class="topactions">
+    <button class="btn" id="btnOpen" title="Buka DXF, GeoJSON, TXT/CSV garis, atau file proyek">
+      <svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Buka file</button>
+    <div class="dropdown">
+      <button class="btn" data-dd="ddSample"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 10h16M10 10v10"/></svg>Contoh ▾</button>
+      <div class="ddmenu" id="ddSample">
+        <button data-sample="gallery">Denah galeri — untuk VGA &amp; isovist</button>
+        <button data-sample="town">Jaringan jalan kota — untuk axial &amp; segmen</button>
+      </div>
+    </div>
+    <button class="btn" id="btnSave" title="Simpan semua layer dan hasil analisis (.srproj.json)"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg>Simpan proyek</button>
+    <div class="dropdown">
+      <button class="btn" data-dd="ddExport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Ekspor ▾</button>
+      <div class="ddmenu right" id="ddExport">
+        <button data-export="png">Gambar peta (PNG, dengan legenda)</button>
+        <button data-export="csv">Tabel atribut peta aktif (CSV)</button>
+        <button data-export="geojson">Peta aktif (GeoJSON, untuk QGIS)</button>
+        <button data-export="dxf">Garis denah &amp; axial (DXF)</button>
+      </div>
+    </div>
+    <button class="btn primary" id="btnHelp"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.01"/></svg>Panduan</button>
+    <input type="file" id="fileInput" accept=".dxf,.geojson,.json,.txt,.csv" hidden>
+  </nav>
+</header>
+
+<div class="app" id="app">
+  <!-- ================= PANEL KIRI: LANGKAH ================= -->
+  <aside class="left" id="leftPanel">
+    <details class="step" open id="stepPlan">
+      <summary><i>1</i>Denah &amp; layer</summary>
+      <div class="body">
+        <div class="drop" id="dropZone">Seret file <b>DXF</b> / GeoJSON ke sini<br><small>atau klik <u>Buka file</u></small></div>
+        <div class="kv" id="planInfo"><span>Belum ada denah.</span></div>
+        <div class="row" id="scaleRow" hidden>
+          <label>Skala koordinat</label>
+          <select id="scaleSel">
+            <option value="1">× 1 (tetap)</option>
+            <option value="0.001">mm → meter (× 0,001)</option>
+            <option value="0.01">cm → meter (× 0,01)</option>
+            <option value="0.3048">kaki → meter (× 0,3048)</option>
+            <option value="0.0254">inci → meter (× 0,0254)</option>
+          </select>
+          <button class="btn sm" id="btnScale">Terapkan</button>
+        </div>
+        <div class="layers" id="layerList"></div>
+        <p class="tip">Atur <b>peran</b> tiap layer: <em>Dinding</em> menghalangi pandangan (VGA, isovist, agen); <em>Axial/As jalan</em> dipakai untuk analisis axial &amp; segmen; <em>Abaikan</em> untuk furnitur, teks, arsiran.</p>
+        <div class="btnrow">
+          <button class="btn sm" data-tool="drawWall">✎ Gambar dinding</button>
+          <button class="btn sm" data-tool="drawAxial">✎ Gambar garis axial</button>
+        </div>
+        <p class="tip small">Klik untuk menambah titik, klik ganda/Enter untuk selesai. <kbd>Shift</kbd> = kunci sudut 45°. Pilih garis lalu tekan <kbd>Delete</kbd> untuk menghapus, <kbd>Ctrl</kbd>+<kbd>Z</kbd> untuk batal.</p>
+      </div>
+    </details>
+
+    <details class="step" id="stepVGA">
+      <summary><i>2</i>VGA — graf visibilitas</summary>
+      <div class="body">
+        <div class="row"><label>Ukuran sel grid</label><input type="text" inputmode="decimal" id="gridSize" value="0,5" title="Boleh memakai koma, mis. 0,5"><span class="unit" id="gridUnit">satuan</span><button class="btn sm" id="btnGrid">Terapkan</button></div>
+        <div class="kv" id="gridInfo"></div>
+        <div class="btnrow">
+          <button class="btn sm accent" data-tool="fill">◉ Isi ruang (klik di denah)</button>
+          <button class="btn sm" id="btnClearFill">Hapus isian</button>
+        </div>
+        <fieldset>
+          <legend>Ukuran yang dihitung</legend>
+          <label class="chk"><input type="checkbox" id="vgaGlobal" checked> Global: Visual Integration [HH], Mean Depth, Node Count, Entropy</label>
+          <div class="row ind"><label>Radius (langkah)</label><input type="text" id="vgaRadius" value="n" style="width:60px"><small>n = tak terbatas</small></div>
+          <label class="chk"><input type="checkbox" id="vgaLocal" checked> Lokal: Clustering Coefficient, Control, Controllability</label>
+          <label class="chk"><input type="checkbox" id="vgaIso"> Properti isovist (luas, keliling, kekompakan, drift…)</label>
+        </fieldset>
+        <button class="btn run" id="btnRunVGA">▶ Jalankan VGA</button>
+        <div class="sub">Dari sel terpilih <small>(klik sel / <kbd>Shift</kbd>+seret)</small>:</div>
+        <div class="btnrow">
+          <button class="btn sm" id="btnVisStep">Visual step depth</button>
+          <button class="btn sm" id="btnMetStep">Metric step depth</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="step" id="stepAxial">
+      <summary><i>3</i>Analisis axial</summary>
+      <div class="body">
+        <div class="kv" id="axialInfo"></div>
+        <div class="row"><label>Toleransi sambungan</label><input type="text" inputmode="decimal" id="axTol" value="0"><span class="unit">satuan</span></div>
+        <div class="row"><label>Radius (langkah)</label><input type="text" id="axRadii" value="n,3"><small>pisahkan koma</small></div>
+        <label class="chk"><input type="checkbox" id="axChoice" checked> Hitung Choice (betweenness)</label>
+        <button class="btn run" id="btnRunAxial">▶ Jalankan analisis axial</button>
+        <div class="btnrow"><button class="btn sm" id="btnAxStep">Step depth dari garis terpilih</button></div>
+      </div>
+    </details>
+
+    <details class="step" id="stepSeg">
+      <summary><i>4</i>Analisis segmen (sudut)</summary>
+      <div class="body">
+        <div class="row"><label>Sumber</label>
+          <select id="segSrc">
+            <option value="axial">Garis axial → pecah di perpotongan</option>
+            <option value="centre">As jalan (road centre line)</option>
+          </select></div>
+        <div class="row" id="stubRow"><label>Hapus stub &lt;</label><input type="text" inputmode="decimal" id="segStub" value="40" style="width:60px"><span class="unit">% panjang garis</span></div>
+        <label class="chk" id="splitRow" hidden><input type="checkbox" id="segSplit" checked> Pecah juga di perpotongan tanpa titik sambung</label>
+        <div class="row"><label>Radius metrik</label><input type="text" id="segRadii" value="n,400,800,1200"><small>n = global</small></div>
+        <label class="chk"><input type="checkbox" id="segChoice" checked> Hitung Choice → NACH</label>
+        <button class="btn run" id="btnRunSeg">▶ Jalankan analisis segmen</button>
+        <div class="btnrow"><button class="btn sm" id="btnSegStep">Angular step depth dari terpilih</button></div>
+      </div>
+    </details>
+
+    <details class="step" id="stepAgent">
+      <summary><i>5</i>Simulasi agen (gate count)</summary>
+      <div class="body">
+        <p class="tip small">Butuh peta VGA. Agen dilepas dari sel acak (atau sel terpilih), memilih tujuan acak dalam medan pandangnya, berjalan 3 langkah, lalu memilih lagi.</p>
+        <div class="grid2">
+          <label>Agen dilepas / langkah<input type="text" inputmode="decimal" id="agRate" value="0,2"></label>
+          <label>Total langkah waktu<input type="text" inputmode="numeric" id="agSteps" value="3000"></label>
+          <label>Umur agen (langkah)<input type="text" inputmode="numeric" id="agLife" value="500"></label>
+          <label>Medan pandang (°)<input type="text" inputmode="numeric" id="agFov" value="170"></label>
+          <label>Langkah sebelum belok<input type="text" inputmode="numeric" id="agTurn" value="3"></label>
+          <label>Kecepatan animasi<select id="agSpeed"><option value="5">pelan</option><option value="25" selected>sedang</option><option value="150">cepat</option><option value="0">tanpa animasi</option></select></label>
+        </div>
+        <div class="btnrow"><button class="btn run" id="btnAgents">▶ Jalankan agen</button><button class="btn sm" id="btnAgentsStop" disabled>■ Hentikan</button></div>
+      </div>
+    </details>
+    <div class="credit">Terinspirasi oleh <b>depthmapX</b> (UCL Space Syntax). Semua perhitungan berjalan di komputer Anda — file tidak diunggah ke mana pun.</div>
+  </aside>
+
+  <!-- ================= KANVAS ================= -->
+  <main class="stage" id="stage">
+    <div class="maptabs" id="mapTabs">
+      <button data-map="plan" class="on">Denah</button>
+      <button data-map="vga">VGA</button>
+      <button data-map="axial">Axial</button>
+      <button data-map="seg">Segmen</button>
+    </div>
+    <div class="toolbar" id="toolbar">
+      <button data-tool="select" class="on" title="Pilih &amp; geser (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg></button>
+      <button data-tool="pan" title="Geser peta (H)"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
+      <button data-tool="fill" title="Isi ruang VGA (F)"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></button>
+      <button data-tool="isovist" title="Isovist dari titik (I)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 12L3 6v12zM12 12l9-8v16z"/></svg></button>
+      <button data-tool="drawWall" title="Gambar dinding (W)"><svg viewBox="0 0 24 24"><path d="M4 20V8l8-4 8 4v12"/></svg></button>
+      <button data-tool="drawAxial" title="Gambar garis axial (A)"><svg viewBox="0 0 24 24"><path d="M3 18L21 6M7 3l3 18"/></svg></button>
+      <span class="sep"></span>
+      <button id="btnFit" title="Paskan ke layar (Z)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button id="btnBg" title="Latar gelap/terang"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg></button>
+      <button id="btnClearIso" title="Hapus isovist"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    </div>
+    <canvas id="map"></canvas>
+    <div class="hint" id="hint"></div>
+    <div class="empty" id="empty">
+      <h2>Selamat datang di SintaksRuang</h2>
+      <p>Analisis space syntax (VGA, isovist, axial, segmen, agen) langsung di browser — tanpa instalasi.</p>
+      <div class="emptybtns">
+        <button class="btn primary" id="emptyOpen">Buka file DXF</button>
+        <button class="btn" data-sample="gallery">Coba contoh denah</button>
+        <button class="btn" data-sample="town">Coba contoh jalan</button>
+      </div>
+      <ol>
+        <li><b>Denah</b> — impor DXF, atur peran layer (dinding / axial / abaikan).</li>
+        <li><b>VGA</b> — atur grid, klik <em>Isi ruang</em> di dalam denah, lalu <em>Jalankan VGA</em>.</li>
+        <li><b>Axial &amp; segmen</b> — dari layer garis axial atau as jalan.</li>
+        <li>Pilih atribut di panel kanan, lalu ekspor PNG/CSV untuk laporan.</li>
+      </ol>
+    </div>
+    <div class="agentpill" id="agentPill" hidden><span class="spin sm"></span><span id="agentTxt">Simulasi agen…</span><button class="btn xs" id="agentStop">Hentikan</button></div>
+  </main>
+
+  <!-- ================= PANEL KANAN ================= -->
+  <aside class="right" id="rightPanel">
+    <section class="card">
+      <h3>Tampilan</h3>
+      <div class="row"><label>Atribut</label><select id="attrSel"></select></div>
+      <div class="row"><label>Warna</label><select id="schemeSel"></select><label class="chk inline"><input type="checkbox" id="invertChk"> balik</label></div>
+      <div class="row"><label>Kelas</label>
+        <select id="modeSel"><option value="continuous">Kontinu</option><option value="equal">Interval sama</option><option value="quantile">Kuantil</option></select>
+        <input type="text" inputmode="numeric" id="classN" value="7" style="width:52px"></div>
+      <div class="row"><label>Rentang</label>
+        <label class="chk inline"><input type="checkbox" id="rangeAuto" checked> otomatis (min–maks)</label></div>
+      <div class="row rng"><input type="text" inputmode="decimal" id="rangeMin" disabled title="Minimum"><span class="unit">s/d</span><input type="text" inputmode="decimal" id="rangeMax" disabled title="Maksimum"></div>
+      <div class="row" id="lwRow"><label>Tebal</label><input type="range" id="lineW" min="0.5" max="8" step="0.5" value="2"></div>
+      <canvas id="legend" width="260" height="62"></canvas>
+      <div class="stats" id="stats"></div>
+    </section>
+    <section class="card">
+      <h3>Terpilih</h3>
+      <div id="selInfo" class="selinfo"><span class="muted">Klik elemen di peta untuk melihat nilainya.</span></div>
+    </section>
+    <section class="card">
+      <h3>Scatter plot <small id="r2"></small></h3>
+      <div class="row"><label>X</label><select id="scX"></select></div>
+      <div class="row"><label>Y</label><select id="scY"></select></div>
+      <canvas id="scatter" width="260" height="210"></canvas>
+      <p class="tip small">Intelligibility = R² antara Connectivity (X) dan Integration [HH] global (Y) pada peta axial.</p>
+    </section>
+  </aside>
+</div>
+
+<footer class="status">
+  <span id="coords">x: –, y: –</span>
+  <span id="statusMsg">Siap.</span>
+  <span class="prog" id="prog" hidden><span class="bar"><i id="progBar"></i></span><span id="progTxt"></span><button class="btn xs" id="btnCancel">Batal</button></span>
+  <span class="cores" id="cores"></span>
+</footer>
+
+<div class="toasts" id="toasts"></div>
+
+<!-- pop-up loading -->
+<div class="loading" id="loading" hidden role="alertdialog" aria-live="polite" aria-labelledby="ldTitle">
+  <div class="loadbox">
+    <div class="spin"></div>
+    <h3 id="ldTitle">Memproses…</h3>
+    <div class="ldphase" id="ldPhase">Menyiapkan…</div>
+    <div class="ldbar indet" id="ldBarWrap"><i id="ldBar"></i></div>
+    <div class="ldmeta"><span id="ldPct"></span><span id="ldTime"></span></div>
+    <div class="ldinfo" id="ldNote" hidden></div>
+    <div class="ldwarn" id="ldWarn" hidden></div>
+    <button class="btn" id="ldCancel">Batal</button>
+    <div class="ldfoot">Perhitungan berjalan di komputer Anda — jangan tutup tab ini.</div>
+  </div>
+</div>
+
+<!-- dialog konfirmasi -->
+<div class="modal ask" id="askModal" hidden>
+  <div class="askbox" role="dialog" aria-labelledby="askTitle">
+    <h3 id="askTitle"></h3>
+    <div class="askbody" id="askBody"></div>
+    <div class="askbtns" id="askBtns"></div>
+  </div>
+</div>
+
+<div class="modal" id="helpModal" hidden>
+  <div class="modalbox">
+    <button class="close" id="helpClose" aria-label="Tutup">×</button>
+    <div class="helptabs" id="helpTabs">
+      <button data-h="mulai" class="on">Mulai cepat</button>
+      <button data-h="vga">VGA</button>
+      <button data-h="axial">Axial</button>
+      <button data-h="segmen">Segmen</button>
+      <button data-h="ukuran">Kamus ukuran</button>
+      <button data-h="dxf">Menyiapkan DXF</button>
+      <button data-h="pintasan">Pintasan</button>
+    </div>
+    <div class="helpbody" id="helpBody"></div>
+  </div>
+</div>
+
+<script id="worker-src">
+//@@WORKER@@
+</script>
+<script>
+//@@GEOM@@
+</script>
+<script>
+//@@APP@@
+</script>
+</body>
+</html>

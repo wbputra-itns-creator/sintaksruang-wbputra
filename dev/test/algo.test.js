@@ -1,0 +1,203 @@
+// Uji mesin analisis di Node
+const W = require('../src/worker.js');
+global.buildSegGrid = W.buildSegGrid; global.castRay = W.castRay;
+const Geo = require('../src/geom.js');
+const { Tasks, integrationHH } = W;
+let fails = 0;
+const ok = (c, msg) => { if (!c) { fails++; console.log('GAGAL:', msg); } };
+const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e * Math.max(1, Math.abs(a), Math.abs(b));
+
+// ---------- helper: brute force LOS ----------
+function segInter(ax, ay, bx, by, cx, cy, dx, dy) {
+  const o = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const o1 = o(ax, ay, bx, by, cx, cy), o2 = o(ax, ay, bx, by, dx, dy), o3 = o(cx, cy, dx, dy, ax, ay), o4 = o(cx, cy, dx, dy, bx, by);
+  const e = 1e-12;
+  const sgn = v => (v > e ? 1 : v < -e ? -1 : 0);
+  if (sgn(o1) * sgn(o2) < 0 && sgn(o3) * sgn(o4) < 0) return true;
+  const onSeg = (px, py, qx, qy, rx, ry) => Math.min(px, qx) - 1e-12 <= rx && rx <= Math.max(px, qx) + 1e-12 && Math.min(py, qy) - 1e-12 <= ry && ry <= Math.max(py, qy) + 1e-12;
+  if (sgn(o1) === 0 && onSeg(ax, ay, bx, by, cx, cy)) return true;
+  if (sgn(o2) === 0 && onSeg(ax, ay, bx, by, dx, dy)) return true;
+  if (sgn(o3) === 0 && onSeg(cx, cy, dx, dy, ax, ay)) return true;
+  if (sgn(o4) === 0 && onSeg(cx, cy, dx, dy, bx, by)) return true;
+  return false;
+}
+
+function setupVGA(walls, s, seedX, seedY) {
+  const bb = Geo.bboxOf([walls]);
+  const g = Geo.makeGrid(bb, s);
+  const blocked = Geo.blockCells(g, walls);
+  const filled = new Uint8Array(g.w * g.h);
+  Geo.floodFill(g, blocked, filled, Math.floor((seedX - g.x0) / s), Math.floor((seedY - g.y0) / s));
+  const cellGrid = []; for (let k = 0; k < filled.length; k++) if (filled[k]) cellGrid.push(k);
+  let i0 = 1e9, j0 = 1e9, i1 = -1, j1 = -1;
+  for (const k of cellGrid) { const i = k % g.w, j = (k / g.w) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+  return { g, blocked, filled, cellGrid: Int32Array.from(cellGrid), n: cellGrid.length, i0, j0, i1, j1 };
+}
+
+// ---------- Uji 1: matriks visibilitas vs brute force ----------
+{
+  const rnd = (() => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+  const walls = [0, 0, 20, 0, 20, 0, 20, 15, 20, 15, 0, 15, 0, 15, 0, 0,
+    5, 5, 9, 5, 12, 3, 12, 11, 3, 10, 8, 13, 14.5, 8, 17, 9.5, 6, 2, 6, 3.5, 10, 10, 10, 10.5];
+  // beberapa dinding acak tambahan
+  for (let k = 0; k < 6; k++) { const x = 1 + rnd() * 18, y = 1 + rnd() * 13, a = rnd() * Math.PI, L = 0.5 + rnd() * 3; walls.push(x, y, Math.min(19.9, Math.max(0.1, x + L * Math.cos(a))), Math.min(14.9, Math.max(0.1, y + L * Math.sin(a)))); }
+  const segs = new Float64Array(walls);
+  const V = setupVGA(segs, 0.5, 1.1, 1.1);
+  const { g, n } = V;
+  const ctx = Tasks.vis.init({ n, w: g.w, s: g.s, x0: g.x0, y0: g.y0, i0: V.i0, j0: V.j0, i1: V.i1, j1: V.j1, cellGrid: V.cellGrid, segs });
+  const t0 = Date.now();
+  const { rows } = Tasks.vis.run(ctx, 0, n);
+  console.log(`vis: n=${n}, ${Date.now() - t0} ms`);
+  const Wd = (n + 31) >>> 5;
+  let mism = 0, total = 0;
+  const cx = f => g.x0 + ((V.cellGrid[f] % g.w) + 0.5) * g.s, cy = f => g.y0 + (((V.cellGrid[f] / g.w) | 0) + 0.5) * g.s;
+  for (let a = 0; a < n; a += 3) for (let b = 0; b < n; b++) {
+    if (a === b) continue;
+    let blocked = false;
+    for (let k = 0; k < segs.length; k += 4) if (segInter(cx(a), cy(a), cx(b), cy(b), segs[k], segs[k + 1], segs[k + 2], segs[k + 3])) { blocked = true; break; }
+    const bit = (rows[a * Wd + (b >>> 5)] >>> (b & 31)) & 1;
+    total++;
+    if (bit !== (blocked ? 0 : 1)) mism++;
+  }
+  console.log(`vis brute-force: ${mism} beda dari ${total} pasangan`);
+  ok(mism === 0, 'matriks visibilitas harus sama dengan brute force');
+  // simetri
+  let asym = 0;
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+    const x = (rows[a * Wd + (b >>> 5)] >>> (b & 31)) & 1, y = (rows[b * Wd + (a >>> 5)] >>> (a & 31)) & 1;
+    if (x !== y) asym++;
+  }
+  ok(asym === 0, 'matriks harus simetris, asym=' + asym);
+
+  // ---------- Uji 2: ukuran VGA vs BFS naif ----------
+  const vctx = Tasks.vga.init({ matrix: rows, n, W: Wd, radius: -1, local: true, global: true });
+  const t1 = Date.now();
+  const R = Tasks.vga.run(vctx, 0, n);
+  console.log(`vga measures: ${Date.now() - t1} ms`);
+  const adj = Array.from({ length: n }, (_, a) => { const l = []; for (let b = 0; b < n; b++) if ((rows[a * Wd + (b >>> 5)] >>> (b & 31)) & 1) l.push(b); return l; });
+  let bad = 0;
+  for (let s = 0; s < n; s += 7) {
+    const d = new Int32Array(n).fill(-1); d[s] = 0; const q = [s];
+    for (let h = 0; h < q.length; h++) for (const v of adj[q[h]]) if (d[v] < 0) { d[v] = d[q[h]] + 1; q.push(v); }
+    let td = 0, nc = 0; for (const v of q) { td += d[v]; nc++; }
+    if (R.td[s] !== td || R.nc[s] !== nc) bad++;
+    if (!(isNaN(R.integ[s]) && isNaN(integrationHH(td, nc))) && !near(R.integ[s], integrationHH(td, nc))) bad++;
+    // clustering exact
+    const k = adj[s].length; let sum = 0;
+    const set = new Set(adj[s]);
+    for (const v of adj[s]) for (const w of adj[v]) if (set.has(w)) sum++;
+    const cc = k > 1 ? sum / (k * (k - 1)) : NaN;
+    if (k <= 256 && !(isNaN(cc) && isNaN(R.clust[s])) && !near(cc, R.clust[s], 1e-9)) { bad++; if (bad < 5) console.log('clust', s, cc, R.clust[s]); }
+    if (k > 256 && Math.abs(cc - R.clust[s]) > 0.05) { bad++; console.log('clust sampled', cc, R.clust[s]); }
+    let ctl = 0; for (const v of adj[s]) ctl += 1 / adj[v].length;
+    if (!near(ctl, R.control[s], 1e-9)) bad++;
+    const h1 = q.filter(v => d[v] === 1).length, h2 = q.filter(v => d[v] === 2).length;
+    if (!near(R.ctrlab[s], h1 / (h1 + h2), 1e-9)) bad++;
+  }
+  ok(bad === 0, 'ukuran VGA cocok dengan BFS naif, bad=' + bad);
+
+  // radius 2
+  const vctx2 = Tasks.vga.init({ matrix: rows, n, W: Wd, radius: 2, local: false, global: true });
+  const R2 = Tasks.vga.run(vctx2, 0, n);
+  let bad2 = 0;
+  for (let s = 0; s < n; s += 11) {
+    const d = new Int32Array(n).fill(-1); d[s] = 0; const q = [s];
+    for (let h = 0; h < q.length; h++) for (const v of adj[q[h]]) if (d[v] < 0) { d[v] = d[q[h]] + 1; q.push(v); }
+    let td = 0, nc = 0; for (const v of q) if (d[v] <= 2) { td += d[v]; nc++; }
+    if (R2.td[s] !== td || R2.nc[s] !== nc) bad2++;
+  }
+  ok(bad2 === 0, 'VGA radius 2');
+
+  // isovist props sanity: sel di ruang kosong
+  const px = new Float64Array(n), py = new Float64Array(n);
+  for (let f = 0; f < n; f++) { px[f] = cx(f); py[f] = cy(f); }
+  const ictx = Tasks.iso.init({ segs, bbox: Geo.bboxOf([segs]), px, py, rays: 360 });
+  const I = Tasks.iso.run(ictx, 0, n);
+  ok(I.area.every(a => a > 0 && a <= 300.01), 'luas isovist dalam batas ruang 20x15');
+  // bandingkan dengan isovist eksak di beberapa titik
+  let maxErr = 0;
+  for (let f = 0; f < n; f += 37) {
+    const ex = Geo.isovist(px[f], py[f], segs, Geo.bboxOf([segs]));
+    maxErr = Math.max(maxErr, Math.abs(ex.area - I.area[f]) / ex.area);
+  }
+  console.log('isovist ray vs exact max rel err:', maxErr.toFixed(4));
+  ok(maxErr < 0.05, 'isovist 360 sinar dekat ke eksak');
+}
+
+// ---------- Uji 3: axial rantai 5 garis ----------
+{
+  // A-B-C-D-E berantai (zigzag)
+  const lines = new Float64Array([0, 0, 10, 0, 9, -1, 9, 10, 8, 9, 20, 9, 19, 10, 19, -5, 18, -4, 30, -4]);
+  const { st, adj } = Geo.axialGraph(lines, 0);
+  ok(st[5] === 8, 'chain edges 8 (4 pasang), got ' + st[5]);
+  const c = Tasks.axial.init({ N: 5, adjStart: st, adj, radii: [-1, 1], choice: true });
+  const R = Tasks.axial.run(c, 0, 5);
+  // TD dari C (indeks 2): 1+1+2+2 = 6
+  ok(R.td[0][2] === 6 && R.nc[0][2] === 5, 'TD C');
+  ok(R.td[0][0] === 10, 'TD A = 1+2+3+4');
+  const ch = R.choice[0].map(v => v / 2);
+  ok(ch[2] === 4 && ch[1] === 3 && ch[0] === 0, 'choice rantai: ' + Array.from(ch));
+  ok(R.nc[1][2] === 3 && R.td[1][2] === 2, 'radius 1');
+  // HH integration A: md = 2.5, ra = 2*(1.5)/3=1, D5
+  const k = 5, D = 2 * (k * (Math.log2((k + 2) / 3) - 1) + 1) / ((k - 1) * (k - 2));
+  ok(near(integrationHH(10, 5), D / 1), 'integrasi HH');
+}
+
+// ---------- Uji 4: segmen ----------
+{
+  // salib: dua garis berpotongan -> 4 segmen
+  const sm = Geo.buildSegmentMap(new Float64Array([-10, 0, 10, 0, 0, -10, 0, 10]), { tol: 0, stubPct: 0, split: true });
+  ok(sm.N === 4, 'salib 4 segmen, got ' + sm.N);
+  const c = Tasks.seg.init({ N: sm.N, len: sm.len, outStart: sm.outStart, outTo: sm.outTo, outW: sm.outW, inStart: sm.inStart, inFrom: sm.inFrom, inW: sm.inW, radii: [-1], choice: true });
+  const R = Tasks.seg.run(c, 0, sm.N);
+  for (let s = 0; s < 4; s++) ok(near(R.td[0][s], 2) && R.nc[0][s] === 4, 'salib TD=2 NC=4 seg ' + s + ' td=' + R.td[0][s]);
+  ok(R.choice[0].every(v => v === 0), 'salib choice 0');
+
+  // stub: garis menjulur sedikit melewati persimpangan -> dihapus
+  const sm2 = Geo.buildSegmentMap(new Float64Array([-1, 0, 10, 0, 0, -1, 0, 10]), { tol: 0, stubPct: 0.4, split: true });
+  ok(sm2.N === 2, 'stub dihapus: ' + sm2.N);
+
+  // persegi (loop 4 sisi)
+  const sq = Geo.buildSegmentMap(new Float64Array([0, 0, 10, 0, 10, 0, 10, 10, 10, 10, 0, 10, 0, 10, 0, 0]), { tol: 0, stubPct: 0, split: true });
+  ok(sq.N === 4, 'persegi 4');
+  const c2 = Tasks.seg.init({ N: sq.N, len: sq.len, outStart: sq.outStart, outTo: sq.outTo, outW: sq.outW, inStart: sq.inStart, inFrom: sq.inFrom, inW: sq.inW, radii: [-1, 15], choice: true });
+  const R2 = Tasks.seg.run(c2, 0, sq.N);
+  for (let s = 0; s < 4; s++) {
+    ok(near(R2.td[0][s], 1 + 1 + 2), 'persegi TD=4: ' + R2.td[0][s]);
+    ok(near(R2.choice[0][s] / 2, 0.5), 'persegi choice 0.5: ' + R2.choice[0][s] / 2);
+    // radius metrik 15: tetangga (jarak 5+5=10) masuk, seberang (5+10+5=20) tidak
+    ok(R2.nc[1][s] === 3 && near(R2.td[1][s], 2), 'persegi R15 NC=3: ' + R2.nc[1][s]);
+  }
+  // rantai lurus 3 segmen: choice tengah = 1
+  const ch3 = Geo.segmentGraph(new Float64Array([0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 3, 0]), new Int32Array([0, 1, 2]), 1e-9);
+  const c3 = Tasks.seg.init({ N: 3, len: ch3.len, outStart: ch3.outStart, outTo: ch3.outTo, outW: ch3.outW, inStart: ch3.inStart, inFrom: ch3.inFrom, inW: ch3.inW, radii: [-1], choice: true });
+  const R3 = Tasks.seg.run(c3, 0, 3);
+  ok(near(R3.choice[0][1] / 2, 1) && R3.choice[0][0] === 0, 'rantai lurus choice: ' + Array.from(R3.choice[0]));
+  ok(near(R3.td[0][0], 0), 'rantai lurus TD 0');
+  // grid 3x3 jalan: dua rute setara -> pembagian choice
+}
+
+// ---------- Uji 5: DXF roundtrip ----------
+{
+  const txt = Geo.writeDXF([{ name: 'DINDING', segs: [0, 0, 10, 0, 10, 0, 10, 5] }, { name: 'AXIAL', segs: [1, 1, 9, 4] }]);
+  const r = Geo.parseDXF(txt);
+  ok(r.layers.get('DINDING').segs.length === 8 && r.layers.get('AXIAL').segs.length === 4, 'DXF roundtrip');
+  // LWPOLYLINE + INSERT
+  const dxf = ['0', 'SECTION', '2', 'BLOCKS', '0', 'BLOCK', '8', '0', '2', 'KOTAK', '70', '0', '10', '0', '20', '0', '0', 'LWPOLYLINE', '8', '0', '90', '4', '70', '1', '10', '0', '20', '0', '10', '1', '20', '0', '10', '1', '20', '1', '10', '0', '20', '1', '0', 'ENDBLK', '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'ENTITIES', '0', 'INSERT', '8', 'PERABOT', '2', 'KOTAK', '10', '5', '20', '5', '41', '2', '42', '2', '50', '90', '0', 'ARC', '8', 'PINTU', '10', '0', '20', '0', '40', '1', '50', '0', '51', '90', '0', 'ENDSEC', '0', 'EOF'].join('\n');
+  const r2 = Geo.parseDXF(dxf);
+  const k = r2.layers.get('PERABOT');
+  ok(k && k.segs.length === 16, 'INSERT 4 ruas pada layer induk');
+  const bb = Geo.bboxOf([k.segs]);
+  ok(near(bb.x0, 3, 1e-9) && near(bb.x1, 5, 1e-9) && near(bb.y0, 5, 1e-9) && near(bb.y1, 7, 1e-9), 'transformasi INSERT rotasi 90 skala 2: ' + JSON.stringify(bb));
+  ok(r2.layers.get('PINTU').segs.length >= 16, 'ARC ditesselasi');
+}
+
+// ---------- Uji 6: merge collinear ----------
+{
+  const m = Geo.mergeCollinear(new Float64Array([0, 0, 1, 0, 1, 0, 2, 0, 3, 0, 4, 0, 0, 1, 0, 2]), 1e-6);
+  ok(m.length === 12, 'merge collinear -> 3 ruas, got ' + m.length / 4);
+}
+
+console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');
+process.exit(fails ? 1 : 0);
