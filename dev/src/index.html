@@ -16,26 +16,12 @@
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0e7c86"/><path d="M7 24 L16 8 L25 24" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="19" r="3" fill="#ffb340"/></svg>
     <div><b id="appName">SintaksRuang</b><span>analisis space syntax di browser</span></div>
   </div>
+  <nav class="menubar" id="menubar" role="menubar" aria-label="Menu utama"></nav>
   <nav class="topactions">
     <button class="btn" id="btnOpen" title="Buka DXF, GeoJSON, TXT/CSV garis, atau file proyek">
       <svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Buka file</button>
-    <div class="dropdown">
-      <button class="btn" data-dd="ddSample"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 10h16M10 10v10"/></svg>Contoh ▾</button>
-      <div class="ddmenu" id="ddSample">
-        <button data-sample="gallery">Denah galeri — untuk VGA &amp; isovist</button>
-        <button data-sample="town">Jaringan jalan kota — untuk axial &amp; segmen</button>
-      </div>
-    </div>
     <button class="btn" id="btnSave" title="Simpan semua layer dan hasil analisis (.srproj.json)"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg>Simpan proyek</button>
-    <div class="dropdown">
-      <button class="btn" data-dd="ddExport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Ekspor ▾</button>
-      <div class="ddmenu right" id="ddExport">
-        <button data-export="png">Gambar peta (PNG, dengan legenda)</button>
-        <button data-export="csv">Tabel atribut peta aktif (CSV)</button>
-        <button data-export="geojson">Peta aktif (GeoJSON, untuk QGIS)</button>
-        <button data-export="dxf">Garis denah &amp; axial (DXF)</button>
-      </div>
-    </div>
+    <button class="btn" id="btnExportPng" title="Ekspor gambar peta (PNG). Ekspor lain ada di menu File → Ekspor"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>PNG</button>
     <button class="btn primary" id="btnHelp"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.01"/></svg>Panduan</button>
     <input type="file" id="fileInput" accept=".dxf,.geojson,.json,.txt,.csv" hidden>
   </nav>

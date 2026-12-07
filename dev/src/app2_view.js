@@ -544,6 +544,9 @@ window.addEventListener('keydown', (e) => {
   if (e.key === ' ') { spaceDown = true; cv.style.cursor = 'grab'; e.preventDefault(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); openFileDialog(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); return; }
+  if (e.key === 'F1') { e.preventDefault(); showHelp('mulai'); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   switch (e.key) {
     case 'Escape': if (S.draft) finishDraft(); else { S.sel.clear(); S.planSel.clear(); refreshSelection(); } if (!$('#helpModal').hidden) $('#helpModal').hidden = true; break;
@@ -555,7 +558,13 @@ window.addEventListener('keydown', (e) => {
     case 'i': case 'I': setTool('isovist'); break;
     case 'w': case 'W': setTool('drawWall'); break;
     case 'a': case 'A': setTool('drawAxial'); break;
-    case 'z': case 'Z': zoomFit(); break;
+    case 'z': case 'Z': $('#btnFit').click(); break;
+    case '1': setActive('plan'); break;
+    case '2': setActive('vga'); break;
+    case '3': setActive('axial'); break;
+    case '4': setActive('seg'); break;
+    case ']': stepAttr(1); break;
+    case '[': stepAttr(-1); break;
     case '+': case '=': zoomAt(CW / 2, CH / 2, 1.25); requestDraw(); break;
     case '-': zoomAt(CW / 2, CH / 2, 0.8); requestDraw(); break;
   }

@@ -1,0 +1,410 @@
+/* =====================================================================
+ * bagian 5: baris menu (File, Edit, Tampilan, Peta, Alat, Analisis, Bantuan)
+ * Semua fitur aplikasi bisa dijangkau dari sini. Item yang belum bisa
+ * dipakai ditampilkan redup, tetapi tetap bisa diklik dan selalu
+ * menjelaskan apa yang perlu dilakukan lebih dulu.
+ * ===================================================================== */
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const keyLabel = (k) => IS_MAC ? k.replace('Ctrl+', '⌘').replace('Shift+', '⇧').replace('Alt+', '⌥') : k;
+
+/* ---------- aksi tambahan yang dipakai menu ---------- */
+async function newProject() {
+  if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
+  if (S.layers.length) {
+    const v = await ask('Proyek baru', 'Semua layer dan hasil analisis akan dikosongkan. Simpan proyek dulu bila masih diperlukan.',
+      [{ label: 'Batal', value: null }, { label: 'Simpan dulu', value: 'save' }, { label: 'Kosongkan', value: 'new', kind: 'primary' }]);
+    if (v === 'save') { await saveProject(); return; }
+    if (v !== 'new') { toast('Proyek tidak dikosongkan.'); return; }
+  }
+  resetAll(); S.fileName = ''; S.units = ''; gridUserSet = false;
+  $('#scaleRow').hidden = true;
+  refreshAll();
+  toast('Proyek baru: silakan buka file DXF/GeoJSON, gambar dinding, atau buka contoh.', 'ok');
+}
+function openFileDialog(mode) {
+  if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
+  if (mode === 'add' && !S.layers.length) { toast('Belum ada denah — file akan dibuka sebagai denah baru.'); mode = null; }
+  S.importMode = mode || null;
+  $('#fileInput').click();
+}
+function selectAll() {
+  const A = S.active;
+  S.sel.clear(); S.planSel.clear();
+  if (A === 'plan') {
+    for (const L of S.layers) if (L.visible) for (let k = 0; k < L.segs.length; k += 4) S.planSel.add(L.id + ':' + k);
+    if (!S.planSel.size) { toast('Belum ada garis di denah.'); return; }
+    toast(`${fmtInt(S.planSel.size)} garis dipilih. Tekan Delete untuk menghapus, Esc untuk batal.`);
+  } else if (A === 'vga') {
+    if (!S.vga || !S.vga.cellGrid) { toast('Jalankan VGA dulu agar sel bisa dipilih.', 'warn'); return; }
+    for (let f = 0; f < S.vga.n; f++) S.sel.add(f);
+    toast(`${fmtInt(S.sel.size)} sel dipilih.`);
+  } else {
+    const M = activeModel(); if (!M) { toast('Peta ini belum punya hasil.', 'warn'); return; }
+    const N = (A === 'axial' ? M.lines : M.segs).length / 4;
+    for (let i = 0; i < N; i++) S.sel.add(i);
+    toast(`${fmtInt(N)} ${A === 'axial' ? 'garis' : 'segmen'} dipilih.`);
+  }
+  refreshSelection();
+}
+function clearSelection() {
+  const had = S.sel.size + S.planSel.size;
+  S.sel.clear(); S.planSel.clear(); refreshSelection();
+  status(had ? 'Pilihan dikosongkan.' : 'Tidak ada yang sedang dipilih.');
+}
+function togglePanel(side) {
+  const app = $('#app'), cls = side === 'left' ? 'hide-left' : 'hide-right';
+  app.classList.toggle(cls);
+  const shown = !app.classList.contains(cls);
+  status(`Panel ${side === 'left' ? 'langkah (kiri)' : 'tampilan (kanan)'} ${shown ? 'ditampilkan' : 'disembunyikan'}.`);
+  setTimeout(() => { resize(); drawLegend(); drawScatter(); }, 30);
+}
+function setDisp(key, val) {
+  if (S.active === 'plan') { toast('Pengaturan warna berlaku untuk peta hasil (VGA, Axial, Segmen). Buka salah satunya dulu.', 'warn'); return; }
+  S.disp[S.active][key] = val;
+  if (S.vga) S.vga.imgKey = null;
+  refreshDisplay();
+}
+function setAttrDisplay(name) {
+  const M = activeModel();
+  if (!M || !M.attrs.has(name)) return;
+  S.disp[S.active].attr = name;
+  if (S.vga) S.vga.imgKey = null;
+  refreshDisplay(); refreshSelection();
+  status('Atribut ditampilkan: ' + name);
+}
+function stepAttr(dir) {
+  const M = activeModel();
+  if (!M || !M.attrNames.length) { toast('Peta aktif belum punya atribut.', 'warn'); return; }
+  const names = M.attrNames, i = names.indexOf(S.disp[S.active].attr);
+  setAttrDisplay(names[(i + dir + names.length) % names.length]);
+}
+function toggleLayerVisible(id) {
+  const L = S.layers.find(l => l.id === id); if (!L) return;
+  L.visible = !L.visible;
+  geometryChanged(L.role === 'wall' ? 'wall' : L.role === 'axial' ? 'axial' : 'none');
+  refreshAll();
+  status(`Layer "${L.name}" ${L.visible ? 'ditampilkan' : 'disembunyikan (tidak ikut dianalisis)'}.`);
+}
+function setLayerRole(id, role) {
+  const L = S.layers.find(l => l.id === id); if (!L || L.role === role) return;
+  const before = L.role; L.role = role;
+  if (before === 'wall' || role === 'wall') geometryChanged('wall');
+  if (before === 'axial' || role === 'axial') geometryChanged('axial');
+  refreshAll();
+  status(`Peran layer "${L.name}": ${ROLE_LABEL[role]}.`);
+}
+function focusInput(stepId, inputId, msg) {
+  if ($('#app').classList.contains('hide-left')) togglePanel('left');
+  openStep(stepId);
+  const el = $('#' + inputId);
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  setTimeout(() => { el.focus(); if (el.select) el.select(); }, 250);
+  toast(msg);
+}
+function toggleCheck(id, label) {
+  const el = $('#' + id); el.checked = !el.checked;
+  el.dispatchEvent(new Event('change'));
+  status(`${label}: ${el.checked ? 'aktif' : 'nonaktif'}.`);
+}
+function cancelRunning() {
+  if (S.busy) { Pool.cancel(); return; }
+  if (S.agents) { stopAgents(); return; }
+  toast('Tidak ada proses yang sedang berjalan.');
+}
+function showScatter() {
+  if ($('#app').classList.contains('hide-right')) togglePanel('right');
+  const card = $('#scatter').closest('.card');
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  card.animate([{ boxShadow: '0 0 0 3px #0e7c86' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400 });
+  if (!activeModel() || !activeModel().attrNames.length) toast('Scatter plot muncul setelah analisis dijalankan (VGA, Axial, atau Segmen).', 'warn');
+}
+function showAbout() {
+  const cores = navigator.hardwareConcurrency || '?';
+  ask('Tentang ' + APP_NAME, `<p><b>${APP_NAME}</b> versi ${APP_VERSION} — analisis space syntax di browser: VGA, isovist, peta axial, analisis segmen sudut, dan simulasi agen.</p>
+    <p>Terinspirasi oleh <b>depthmapX</b> (UCL Space Syntax). Kode ditulis ulang dari nol; rumus mengikuti Hillier &amp; Hanson (1984), Turner dkk. (2001), dan Hillier, Yang &amp; Turner (2012).</p>
+    <table><tr><td>Inti CPU terdeteksi</td><td>${cores}</td></tr><tr><td>Worker perhitungan</td><td>${Pool.inline ? 'mode satu-utas' : Pool.size}</td></tr>
+    <tr><td>Memori bersama (SharedArrayBuffer)</td><td>${CAN_SHARE ? 'aktif' : 'tidak aktif'}</td></tr><tr><td>Batas aman VGA</td><td>${fmtInt(maxCells())} sel</td></tr></table>
+    <p><small>Semua perhitungan berjalan di komputer Anda; file tidak diunggah ke mana pun.</small></p>`,
+    [{ label: 'Tutup', value: null, kind: 'primary' }]);
+}
+
+/* ---------- definisi menu ---------- */
+const hasPlan = () => S.layers.length > 0;
+const MENU_DEFS = [
+  { label: 'File', items: () => [
+    { label: 'Proyek baru', act: newProject },
+    { label: 'Buka file…', key: 'Ctrl+O', act: () => openFileDialog(), hint: 'DXF, GeoJSON, TXT/CSV garis, atau proyek .srproj.json' },
+    { label: 'Tambahkan layer dari file…', act: () => openFileDialog('add'), dim: !hasPlan(), hint: 'Menambahkan garis dari file lain ke denah yang sekarang' },
+    { label: 'Buka contoh', sub: [
+      { label: 'Denah galeri — untuk VGA & isovist', act: () => loadSample('gallery') },
+      { label: 'Jaringan jalan kota — untuk axial & segmen', act: () => loadSample('town') }] },
+    '-',
+    { label: 'Simpan proyek', key: 'Ctrl+S', act: saveProject, dim: !hasPlan() },
+    '-',
+    { label: 'Ekspor', dim: !hasPlan(), sub: () => [
+      { label: 'Gambar peta (PNG, dengan legenda & skala)', act: () => hasPlan() ? exportPNG() : toast('Belum ada yang bisa diekspor.') },
+      { label: 'Tabel atribut peta aktif (CSV)', act: () => hasPlan() ? exportCSV() : toast('Belum ada yang bisa diekspor.'), dim: !(activeModel() && activeModel().attrNames.length) },
+      { label: 'Peta aktif (GeoJSON, untuk QGIS)', act: () => hasPlan() ? exportGeoJSON() : toast('Belum ada yang bisa diekspor.') },
+      { label: 'Garis denah & axial (DXF)', act: exportDXF }] },
+    { label: 'Skala koordinat', dim: !hasPlan(), sub: [
+      { label: 'mm → meter (× 0,001)', act: () => applyScale(0.001) },
+      { label: 'cm → meter (× 0,01)', act: () => applyScale(0.01) },
+      { label: 'kaki → meter (× 0,3048)', act: () => applyScale(0.3048) },
+      { label: 'inci → meter (× 0,0254)', act: () => applyScale(0.0254) }] }
+  ] },
+  { label: 'Edit', items: () => [
+    { label: 'Batalkan', key: 'Ctrl+Z', act: undo, dim: !S.undo.length },
+    '-',
+    { label: 'Pilih semua', key: 'Ctrl+A', act: selectAll, dim: !hasPlan() },
+    { label: 'Kosongkan pilihan', key: 'Esc', act: clearSelection, dim: !(S.sel.size || S.planSel.size) },
+    { label: 'Hapus garis terpilih', key: 'Delete', act: () => S.active === 'plan' ? deleteSelectedPlan() : toast('Menghapus garis hanya bisa di tab Denah.', 'warn'), dim: !(S.active === 'plan' && S.planSel.size) },
+    '-',
+    { label: 'Gambar dinding', key: 'W', act: () => setTool('drawWall') },
+    { label: 'Gambar garis axial', key: 'A', act: () => setTool('drawAxial') },
+    { label: 'Selesai menggambar', key: 'Enter', act: () => S.draft ? finishDraft() : toast('Tidak sedang menggambar.'), dim: !S.draft },
+    '-',
+    { label: 'Peran layer', dim: !hasPlan(), sub: () => S.layers.length ? S.layers.map(L => ({
+      label: L.name, sub: ['wall', 'axial', 'ignore'].map(r => ({ label: ROLE_LABEL[r], radio: L.role === r, act: () => setLayerRole(L.id, r) }))
+    })) : [{ label: '(belum ada layer)', dim: true, act: () => toast('Buka denah terlebih dahulu.') }] },
+    { label: 'Hapus isian VGA', act: clearFill, dim: !countFilled() },
+    { label: 'Hapus isovist', act: () => $('#btnClearIso').click(), dim: !S.iso }
+  ] },
+  { label: 'Tampilan', items: () => {
+    const d = S.disp[S.active], res = S.active !== 'plan';
+    return [
+      { label: 'Paskan ke layar', key: 'Z', act: () => $('#btnFit').click() },
+      { label: 'Perbesar', key: '+', act: () => { zoomAt(CW / 2, CH / 2, 1.25); requestDraw(); } },
+      { label: 'Perkecil', key: '−', act: () => { zoomAt(CW / 2, CH / 2, 0.8); requestDraw(); } },
+      '-',
+      { label: 'Latar peta gelap', check: S.bgDark, act: () => $('#btnBg').click() },
+      { label: 'Panel langkah (kiri)', check: !$('#app').classList.contains('hide-left'), act: () => togglePanel('left') },
+      { label: 'Panel tampilan (kanan)', check: !$('#app').classList.contains('hide-right'), act: () => togglePanel('right') },
+      '-',
+      { label: 'Skema warna', dim: !res, sub: () => Object.entries(Geo.SCHEMES).map(([k, v]) => ({ label: v.name, radio: d.scheme === k, act: () => setDisp('scheme', k) })) },
+      { label: 'Klasifikasi warna', dim: !res, sub: () => [
+        { label: 'Kontinu', radio: d.mode === 'continuous', act: () => setDisp('mode', 'continuous') },
+        { label: 'Interval sama', radio: d.mode === 'equal', act: () => setDisp('mode', 'equal') },
+        { label: 'Kuantil', radio: d.mode === 'quantile', act: () => setDisp('mode', 'quantile') },
+        '-',
+        ...[5, 7, 10].map(n => ({ label: n + ' kelas', radio: d.classes === n, act: () => setDisp('classes', n) }))] },
+      { label: 'Balik urutan warna', check: d.invert, dim: !res, act: () => setDisp('invert', !d.invert) },
+      { label: 'Rentang warna otomatis (min–maks)', check: d.auto, dim: !res, act: () => setDisp('auto', !d.auto) },
+      '-',
+      { label: 'Layer denah', dim: !hasPlan(), sub: () => S.layers.length ? S.layers.map(L => ({ label: `${L.name} — ${ROLE_LABEL[L.role]}`, check: L.visible, act: () => toggleLayerVisible(L.id) }))
+        : [{ label: '(belum ada layer)', dim: true, act: () => toast('Buka denah terlebih dahulu.') }] }
+    ];
+  } },
+  { label: 'Peta', items: () => {
+    const M = activeModel();
+    return [
+      { label: 'Denah', key: '1', radio: S.active === 'plan', act: () => setActive('plan') },
+      { label: 'VGA', key: '2', radio: S.active === 'vga', dim: !hasPlan(), act: () => setActive('vga') },
+      { label: 'Axial', key: '3', radio: S.active === 'axial', dim: !S.axial, act: () => setActive('axial') },
+      { label: 'Segmen', key: '4', radio: S.active === 'seg', dim: !S.seg, act: () => setActive('seg') },
+      '-',
+      { label: 'Atribut', dim: !(M && M.attrNames.length), sub: () => (M && M.attrNames.length) ? M.attrNames.map(n => ({ label: n, radio: S.disp[S.active].attr === n, act: () => setAttrDisplay(n) }))
+        : [{ label: '(peta aktif belum punya atribut)', dim: true, act: () => toast('Jalankan analisis dulu, lalu buka tab hasilnya.', 'warn') }] },
+      { label: 'Atribut berikutnya', key: ']', act: () => stepAttr(1), dim: !(M && M.attrNames.length) },
+      { label: 'Atribut sebelumnya', key: '[', act: () => stepAttr(-1), dim: !(M && M.attrNames.length) },
+      '-',
+      { label: 'Scatter plot & intelligibility', act: showScatter }
+    ];
+  } },
+  { label: 'Alat', items: () => [
+    { label: 'Pilih & geser', key: 'V', radio: S.tool === 'select', act: () => setTool('select') },
+    { label: 'Geser peta', key: 'H', radio: S.tool === 'pan', act: () => setTool('pan') },
+    { label: 'Isi ruang (VGA)', key: 'F', radio: S.tool === 'fill', act: () => setTool('fill') },
+    { label: 'Isovist dari titik', key: 'I', radio: S.tool === 'isovist', act: () => setTool('isovist') },
+    { label: 'Gambar dinding', key: 'W', radio: S.tool === 'drawWall', act: () => setTool('drawWall') },
+    { label: 'Gambar garis axial', key: 'A', radio: S.tool === 'drawAxial', act: () => setTool('drawAxial') }
+  ] },
+  { label: 'Analisis', items: () => {
+    const V = S.vga, ready = V && V.cellIdx;
+    return [
+      { label: 'VGA — graf visibilitas', sub: () => [
+        { label: 'Ukuran sel grid…', act: () => focusInput('stepVGA', 'gridSize', 'Ketik ukuran sel (mis. 0,5) lalu tekan Enter.') },
+        { label: 'Isi ruang', key: 'F', act: () => setTool('fill') },
+        { label: 'Hapus isian', act: clearFill, dim: !countFilled() },
+        '-',
+        { label: 'Hitung ukuran global (integrasi)', check: $('#vgaGlobal').checked, act: () => toggleCheck('vgaGlobal', 'Ukuran global VGA') },
+        { label: 'Radius VGA…', act: () => focusInput('stepVGA', 'vgaRadius', 'Ketik radius (n = global, mis. 3 untuk lokal).') },
+        { label: 'Hitung ukuran lokal (clustering, control)', check: $('#vgaLocal').checked, act: () => toggleCheck('vgaLocal', 'Ukuran lokal VGA') },
+        { label: 'Hitung properti isovist', check: $('#vgaIso').checked, act: () => toggleCheck('vgaIso', 'Properti isovist') },
+        '-',
+        { label: 'Jalankan VGA', act: () => { openStep('stepVGA'); return runVGA(); }, dim: !countFilled() },
+        '-',
+        { label: 'Visual step depth dari pilihan', act: () => vgaStepDepth('visual'), dim: !(ready && S.sel.size && S.active === 'vga') },
+        { label: 'Metric step depth dari pilihan', act: () => vgaStepDepth('metric'), dim: !(ready && S.sel.size && S.active === 'vga') }] },
+      { label: 'Isovist dari titik', key: 'I', act: () => setTool('isovist') },
+      '-',
+      { label: 'Axial', sub: () => [
+        { label: 'Toleransi sambungan…', act: () => focusInput('stepAxial', 'axTol', 'Ketik toleransi sambungan (0 bila garis sudah saling memotong).') },
+        { label: 'Radius axial…', act: () => focusInput('stepAxial', 'axRadii', 'Ketik radius dipisah koma, mis. n,3') },
+        { label: 'Hitung Choice', check: $('#axChoice').checked, act: () => toggleCheck('axChoice', 'Choice axial') },
+        '-',
+        { label: 'Jalankan analisis axial', act: () => { openStep('stepAxial'); return runAxial(); } },
+        { label: 'Step depth dari garis terpilih', act: axialStepDepth, dim: !(S.axial && S.active === 'axial' && S.sel.size) }] },
+      { label: 'Segmen (sudut)', sub: () => [
+        { label: 'Sumber: garis axial', radio: $('#segSrc').value === 'axial', act: () => { $('#segSrc').value = 'axial'; $('#segSrc').dispatchEvent(new Event('change')); status('Sumber segmen: garis axial.'); } },
+        { label: 'Sumber: as jalan', radio: $('#segSrc').value === 'centre', act: () => { $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change')); status('Sumber segmen: as jalan.'); } },
+        { label: 'Radius metrik…', act: () => focusInput('stepSeg', 'segRadii', 'Ketik radius metrik dipisah koma, mis. n,400,800,1200') },
+        { label: 'Hitung Choice (NACH)', check: $('#segChoice').checked, act: () => toggleCheck('segChoice', 'Choice segmen') },
+        '-',
+        { label: 'Jalankan analisis segmen', act: () => { openStep('stepSeg'); return runSeg(); } },
+        { label: 'Angular step depth dari pilihan', act: segStepDepth, dim: !(S.seg && S.active === 'seg' && S.sel.size) }] },
+      { label: 'Simulasi agen', sub: () => [
+        { label: 'Pengaturan agen…', act: () => focusInput('stepAgent', 'agRate', 'Atur parameter agen di panel kiri, lalu klik "Jalankan agen".') },
+        { label: 'Jalankan agen', act: () => { openStep('stepAgent'); return startAgents(); }, dim: !countFilled() || !!S.agents },
+        { label: 'Hentikan agen', act: () => S.agents ? stopAgents() : toast('Tidak ada simulasi agen yang berjalan.'), dim: !S.agents }] },
+      '-',
+      { label: 'Batalkan proses berjalan', act: cancelRunning, dim: !(S.busy || S.agents) }
+    ];
+  } },
+  { label: 'Bantuan', items: () => [
+    { label: 'Panduan mulai cepat', key: 'F1', act: () => showHelp('mulai') },
+    { label: 'Panduan VGA', act: () => showHelp('vga') },
+    { label: 'Panduan axial', act: () => showHelp('axial') },
+    { label: 'Panduan segmen', act: () => showHelp('segmen') },
+    { label: 'Kamus ukuran & rumus', act: () => showHelp('ukuran') },
+    { label: 'Menyiapkan file DXF', act: () => showHelp('dxf') },
+    { label: 'Pintasan papan ketik', act: () => showHelp('pintasan') },
+    '-',
+    { label: 'Tentang ' + APP_NAME, act: showAbout }
+  ] }
+];
+
+/* ---------- mesin menu ---------- */
+const Menu = {
+  top: -1, panels: [], timer: null,
+  init() {
+    const bar = $('#menubar');
+    bar.innerHTML = '';
+    MENU_DEFS.forEach((d, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = d.label; b.setAttribute('role', 'menuitem'); b.setAttribute('aria-haspopup', 'true');
+      b.addEventListener('mousedown', (e) => { e.preventDefault(); if (this.top === i) this.close(); else { this.openTop(i); } });
+      b.addEventListener('mouseenter', () => { if (this.top >= 0 && this.top !== i) this.openTop(i); });
+      bar.appendChild(b);
+    });
+    document.addEventListener('mousedown', (e) => { if (this.top >= 0 && !e.target.closest('.menupanel') && !e.target.closest('#menubar')) this.close(); });
+    document.addEventListener('keydown', (e) => this.onKey(e), true);
+    window.addEventListener('resize', () => this.close());
+    window.addEventListener('blur', () => this.close());
+  },
+  openTop(i) {
+    if (S.busy) { toast('Masih ada proses berjalan — menu bisa dipakai setelah selesai atau dibatalkan.', 'warn'); return; }
+    this.close(true);
+    this.top = i;
+    const btn = $('#menubar').children[i];
+    $$('#menubar > button').forEach((b, k) => b.classList.toggle('open', k === i));
+    const r = btn.getBoundingClientRect();
+    this.openPanel(0, MENU_DEFS[i].items(), { x: r.left, y: r.bottom + 3 });
+  },
+  openPanel(level, items, pos, parentRect) {
+    this.closePanels(level);
+    const p = document.createElement('div');
+    p.className = 'menupanel'; p.setAttribute('role', 'menu');
+    const list = [];
+    for (const it of items) {
+      if (it === '-') { const s = document.createElement('div'); s.className = 'msep'; p.appendChild(s); continue; }
+      const el = document.createElement('div');
+      el.className = 'mi' + (it.dim ? ' dim' : '');
+      el.setAttribute('role', 'menuitem');
+      const mark = it.check === true ? '✓' : it.radio === true ? '●' : '';
+      el.innerHTML = `<span class="ck">${mark}</span><span class="lb"></span><span class="kb">${it.key ? keyLabel(it.key) : ''}</span><span class="ar">${it.sub ? '›' : ''}</span>`;
+      el.querySelector('.lb').textContent = it.label;
+      if (it.hint) el.title = it.hint;
+      el._it = it; el._level = level;
+      el.addEventListener('mouseenter', () => this.hover(el));
+      el.addEventListener('mousedown', (e) => e.preventDefault());
+      el.addEventListener('click', () => this.activate(el));
+      p.appendChild(el); list.push(el);
+    }
+    document.body.appendChild(p);
+    const w = p.offsetWidth, h = p.offsetHeight;
+    let x, y;
+    if (parentRect) {
+      x = parentRect.right - 3; y = parentRect.top - 6;
+      if (x + w > innerWidth - 4) x = Math.max(4, parentRect.left - w + 3);
+    } else { x = pos.x; y = pos.y; }
+    if (x + w > innerWidth - 4) x = Math.max(4, innerWidth - w - 4);
+    if (y + h > innerHeight - 4) y = Math.max(4, innerHeight - h - 4);
+    p.style.left = x + 'px'; p.style.top = y + 'px';
+    this.panels[level] = { el: p, items: list, hl: -1 };
+    return this.panels[level];
+  },
+  closePanels(level) { while (this.panels.length > level) { const P = this.panels.pop(); if (P) P.el.remove(); } },
+  close() {
+    clearTimeout(this.timer);
+    this.closePanels(0); this.top = -1;
+    $$('#menubar > button').forEach(b => b.classList.remove('open'));
+  },
+  setHl(level, idx) {
+    const P = this.panels[level]; if (!P || !P.items.length) return;
+    idx = (idx + P.items.length) % P.items.length;
+    P.items.forEach((el, k) => el.classList.toggle('hl', k === idx)); P.hl = idx;
+    P.items[idx].scrollIntoView({ block: 'nearest' });
+  },
+  hover(el) {
+    const level = el._level, P = this.panels[level];
+    this.setHl(level, P.items.indexOf(el));
+    clearTimeout(this.timer);
+    if (el._it.sub) this.timer = setTimeout(() => this.openSub(el), 120);
+    else this.timer = setTimeout(() => this.closePanels(level + 1), 120);
+  },
+  openSub(el) {
+    const it = el._it;
+    if (this.panels[el._level + 1] && this.panels[el._level + 1].owner === el) return;
+    const items = typeof it.sub === 'function' ? it.sub() : it.sub;
+    const P = this.openPanel(el._level + 1, items, null, el.getBoundingClientRect());
+    P.owner = el;
+  },
+  activate(el) {
+    const it = el._it;
+    if (it.sub) { this.openSub(el); this.setHl(el._level + 1, 0); return; }
+    this.close();
+    if (!it.act) return;
+    try { const r = it.act(); if (r && typeof r.catch === 'function') r.catch(err => handleError(err)); }
+    catch (err) { handleError(err); }
+  },
+  onKey(e) {
+    if (this.top < 0) {
+      if (e.key === 'F10' && $('#helpModal').hidden && $('#askModal').hidden) { e.preventDefault(); this.openTop(0); this.setHl(0, 0); }
+      return;
+    }
+    const lvl = this.panels.length - 1, P = this.panels[lvl], n = MENU_DEFS.length;
+    if (!P) return;
+    switch (e.key) {
+      case 'Escape': if (lvl > 0) this.closePanels(lvl); else this.close(); break;
+      case 'ArrowDown': this.setHl(lvl, P.hl + 1); break;
+      case 'ArrowUp': this.setHl(lvl, P.hl < 0 ? -1 : P.hl - 1); break;
+      case 'ArrowRight': {
+        const el = P.items[P.hl];
+        if (el && el._it.sub) { this.openSub(el); this.setHl(lvl + 1, 0); }
+        else { this.openTop((this.top + 1) % n); this.setHl(0, 0); }
+        break;
+      }
+      case 'ArrowLeft':
+        if (lvl > 0) this.closePanels(lvl);
+        else { this.openTop((this.top - 1 + n) % n); this.setHl(0, 0); }
+        break;
+      case 'Enter': case ' ': { const el = P.items[P.hl]; if (el) this.activate(el); break; }
+      case 'Tab': this.close(); return;
+      case 'F10': this.close(); break;
+      default:
+        // huruf: lompat ke item yang diawali huruf itu
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const ch = e.key.toLowerCase();
+          const start = P.hl + 1;
+          for (let k = 0; k < P.items.length; k++) {
+            const el = P.items[(start + k) % P.items.length];
+            if (el._it.label.toLowerCase().startsWith(ch)) { this.setHl(lvl, (start + k) % P.items.length); break; }
+          }
+          break;
+        }
+        return;
+    }
+    e.preventDefault(); e.stopPropagation();
+  }
+};
+Menu.init();

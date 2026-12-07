@@ -348,6 +348,7 @@ function geometryChanged(which, quiet) {
  * ===================================================================== */
 async function openFile(file) {
   const name = file.name, lower = name.toLowerCase();
+  const mode = S.importMode; S.importMode = null;
   if (/\.(dwg|dwf|rvt|skp|pdf|png|jpe?g|gif|bmp|tiff?|docx?|xlsx?|zip|rar)$/i.test(lower)) {
     const ext = lower.split('.').pop().toUpperCase();
     toast(ext === 'DWG' ? 'File DWG tidak bisa dibaca langsung. Di AutoCAD: Save As → pilih tipe "DXF", lalu buka file .dxf-nya di sini.'
@@ -378,17 +379,18 @@ async function openFile(file) {
   if (proj) { await loadProject(proj); return; }
   if (res) {
     if (res.geographic) toast('Koordinat lintang/bujur diproyeksikan ke meter (lokal).', 'ok');
-    await importLayers(res, name);
+    await importLayers(res, name, mode);
   }
 }
-async function importLayers(res, fname) {
+async function importLayers(res, fname, mode) {
   const layers = Array.from(res.layers.values()).filter(l => l.segs.length);
   if (!layers.length) {
     toast(`Tidak ada garis yang bisa dibaca dari ${fname}. ` + ((res.warnings || []).join(' ') || 'Pastikan gambar berada di model space dan berupa garis/polyline (bukan teks, arsiran, atau objek 3D).'), 'err', 10000);
     return;
   }
   let replace = true;
-  if (S.layers.length) {
+  if (S.layers.length && mode === 'add') replace = false;
+  else if (S.layers.length) {
     const v = await ask('Membuka file baru', `File <b>${escapeHtml(fname)}</b> berisi ${layers.length} layer. Apa yang dilakukan dengan denah yang sekarang?`,
       [{ label: 'Batal', value: null }, { label: 'Tambahkan sebagai layer baru', value: 'add' }, { label: 'Ganti denah', value: 'replace', kind: 'primary' }]);
     if (!v) { toast('Impor dibatalkan.'); return; }

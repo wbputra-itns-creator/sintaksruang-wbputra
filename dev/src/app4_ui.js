@@ -495,6 +495,8 @@ const HELP = {
     <li>Pilih <b>atribut</b> di panel kanan, atur warna/kelas, lalu <b>Ekspor</b> PNG (dengan legenda & skala) atau CSV untuk diolah di Excel/SPSS.</li>
     <li><b>Simpan proyek</b> untuk melanjutkan nanti (file <code>.srproj.json</code>).</li>
   </ol>
+  <h3>Baris menu</h3>
+  <p>Semua fitur juga tersedia di baris menu atas: <b>File</b> (buka, contoh, simpan, ekspor, skala), <b>Edit</b> (batalkan, pilih, hapus, gambar, peran layer), <b>Tampilan</b> (zoom, panel, warna, layer), <b>Peta</b> (Denah/VGA/Axial/Segmen dan atribut), <b>Alat</b>, <b>Analisis</b> (VGA, isovist, axial, segmen, agen), dan <b>Bantuan</b>. Menu bisa dibuka dengan <kbd>F10</kbd> lalu dijelajahi dengan tombol panah. Item yang redup belum bisa dipakai; bila diklik, aplikasi menjelaskan langkah yang perlu dilakukan lebih dulu.</p>
   <h3>Tips</h3>
   <ul>
     <li>Navigasi: roda mouse = zoom, seret = geser, tombol <em>Paskan</em> (Z) untuk melihat seluruh denah.</li>
@@ -576,7 +578,11 @@ const HELP = {
     <tr><td><kbd>Shift</kbd>+klik</td><td>Tambah ke pilihan</td><td><kbd>Shift</kbd>+seret</td><td>Pilih area</td></tr>
     <tr><td><kbd>Delete</kbd></td><td>Hapus garis terpilih (denah)</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Batalkan</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Batal gambar / kosongkan pilihan</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Simpan proyek</td></tr>
-  </table>`
+    <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Buka file</td><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Pilih semua di peta aktif</td></tr>
+    <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Tab Denah / VGA / Axial / Segmen</td><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Atribut sebelumnya / berikutnya</td></tr>
+    <tr><td><kbd>F10</kbd></td><td>Buka baris menu (lalu tombol panah)</td><td><kbd>F1</kbd></td><td>Panduan</td></tr>
+  </table>
+  <p>Di Mac, gunakan <kbd>⌘</kbd> sebagai pengganti <kbd>Ctrl</kbd>.</p>`
 };
 function showHelp(tab) {
   $('#helpModal').hidden = false;
@@ -589,14 +595,15 @@ function showHelp(tab) {
  * ===================================================================== */
 function init() {
   bindDisplay();
-  $('#btnOpen').onclick = () => $('#fileInput').click();
-  $('#emptyOpen').onclick = () => $('#fileInput').click();
-  $('#dropZone').onclick = () => $('#fileInput').click();
+  $('#btnOpen').onclick = () => openFileDialog();
+  $('#emptyOpen').onclick = () => openFileDialog();
+  $('#dropZone').onclick = () => openFileDialog();
+  $('#btnExportPng').onclick = () => S.layers.length ? exportPNG() : toast('Belum ada peta untuk diekspor. Buka denah atau contoh terlebih dahulu.');
   $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; };
   const dz = document.body;
   dz.addEventListener('dragover', e => { e.preventDefault(); $('#dropZone').classList.add('over'); });
   dz.addEventListener('dragleave', e => { if (e.target === dz || !dz.contains(e.relatedTarget)) $('#dropZone').classList.remove('over'); });
-  dz.addEventListener('drop', e => { e.preventDefault(); $('#dropZone').classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+  dz.addEventListener('drop', e => { e.preventDefault(); $('#dropZone').classList.remove('over'); const f = e.dataTransfer.files[0]; S.importMode = null; if (f) openFile(f); });
   // dropdown
   $$('[data-dd]').forEach(b => b.addEventListener('click', (e) => {
     e.stopPropagation();

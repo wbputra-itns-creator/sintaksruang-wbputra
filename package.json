@@ -1,0 +1,15 @@
+{
+  "name": "sintaksruang",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Analisis space syntax (VGA, isovist, axial, segmen, agen) di browser",
+  "scripts": {
+    "build": "node dev/build.js",
+    "test": "node dev/test/algo.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

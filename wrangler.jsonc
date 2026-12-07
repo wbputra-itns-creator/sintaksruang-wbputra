@@ -1,0 +1,17 @@
+// Konfigurasi Cloudflare Workers (static assets) untuk SintaksRuang.
+// "name" HARUS sama dengan nama Worker di dasbor Cloudflare.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sintaksruang",
+  "compatibility_date": "2025-10-01",
+  // Situs statis murni: tidak ada skrip Worker, hanya isi folder public/ yang diunggah.
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page"
+  },
+  // Domain kustom yang sudah terpasang. Hapus blok ini bila domain diatur dari dasbor
+  // atau bila deploy gagal karena domain.
+  "routes": [
+    { "pattern": "sintaksruang.iclass.id", "custom_domain": true }
+  ]
+}
