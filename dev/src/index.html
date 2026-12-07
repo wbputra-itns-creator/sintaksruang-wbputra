@@ -75,8 +75,10 @@
         <button class="btn run" id="btnRunVGA">▶ Jalankan VGA</button>
         <div class="sub">Dari sel terpilih <small>(klik sel / <kbd>Shift</kbd>+seret)</small>:</div>
         <div class="btnrow">
-          <button class="btn sm" id="btnVisStep">Visual step depth</button>
-          <button class="btn sm" id="btnMetStep">Metric step depth</button>
+          <button class="btn sm" id="btnVisStep">Visual</button>
+          <button class="btn sm" id="btnMetStep">Metric</button>
+          <button class="btn sm" id="btnAngStep">Angular</button>
+          <small style="align-self:center">step depth</small>
         </div>
       </div>
     </details>
@@ -88,6 +90,9 @@
         <div class="row"><label>Toleransi sambungan</label><input type="text" inputmode="decimal" id="axTol" value="0"><span class="unit">satuan</span></div>
         <div class="row"><label>Radius (langkah)</label><input type="text" id="axRadii" value="n,3"><small>pisahkan koma</small></div>
         <label class="chk"><input type="checkbox" id="axChoice" checked> Hitung Choice (betweenness)</label>
+        <div class="row ind"><label>Cara Choice</label><select id="axChoiceMode"><option value="official">Seperti depthmapX</option><option value="exact">Eksak (semua jalur)</option></select></div>
+        <label class="chk"><input type="checkbox" id="axLocal" checked> Ukuran lokal (Control, Controllability)</label>
+        <label class="chk"><input type="checkbox" id="axFull"> RA, RRA, Total Depth, RA [Penn]</label>
         <button class="btn run" id="btnRunAxial">▶ Jalankan analisis axial</button>
         <div class="btnrow"><button class="btn sm" id="btnAxStep">Step depth dari garis terpilih</button></div>
       </div>
@@ -101,31 +106,33 @@
             <option value="axial">Garis axial → pecah di perpotongan</option>
             <option value="centre">As jalan (road centre line)</option>
           </select></div>
-        <div class="row" id="stubRow"><label>Hapus stub &lt;</label><input type="text" inputmode="decimal" id="segStub" value="40" style="width:60px"><span class="unit">% panjang garis</span></div>
+        <div class="row" id="stubRow"><label class="chk" style="margin:0"><input type="checkbox" id="segStubOn"> Hapus stub &lt;</label><input type="text" inputmode="decimal" id="segStub" value="40" style="width:60px" disabled><span class="unit">% panjang garis</span></div>
         <label class="chk" id="splitRow" hidden><input type="checkbox" id="segSplit" checked> Pecah juga di perpotongan tanpa titik sambung</label>
-        <div class="row"><label>Radius metrik</label><input type="text" id="segRadii" value="n,400,800,1200"><small>n = global</small></div>
+        <div class="row"><label>Jenis radius</label><select id="segRadType"><option value="metric">Metrik (jarak)</option><option value="steps">Langkah (topologis)</option><option value="angular">Sudut (90° = 1)</option></select></div>
+        <div class="row"><label>Radius</label><input type="text" id="segRadii" value="n,400,800,1200"><small>n = global</small></div>
         <label class="chk"><input type="checkbox" id="segChoice" checked> Hitung Choice → NACH</label>
+        <div class="row ind"><label>Cara Choice</label><select id="segChoiceMode"><option value="official">Seperti depthmapX</option><option value="exact">Eksak (semua jalur)</option></select></div>
         <button class="btn run" id="btnRunSeg">▶ Jalankan analisis segmen</button>
-        <div class="btnrow"><button class="btn sm" id="btnSegStep">Angular step depth dari terpilih</button></div>
+        <div class="btnrow"><button class="btn sm" id="btnSegStep">Angular</button><button class="btn sm" id="btnSegTopo">Topologis</button><button class="btn sm" id="btnSegMet">Metrik</button><small style="align-self:center">step depth</small></div>
       </div>
     </details>
 
     <details class="step" id="stepAgent">
       <summary><i>5</i>Simulasi agen (gate count)</summary>
       <div class="body">
-        <p class="tip small">Butuh peta VGA. Agen dilepas dari sel acak (atau sel terpilih), memilih tujuan acak dalam medan pandangnya, berjalan 3 langkah, lalu memilih lagi.</p>
+        <p class="tip small">Aturan "standard" depthmapX: agen dilepas di sel acak (atau sel terpilih), memilih satu sel terlihat secara acak dalam medan pandangnya, lalu berjalan ke arahnya; setiap langkah ada peluang 1/(langkah sebelum belok) untuk memilih arah baru. Nilai bawaan = bawaan depthmapX.</p>
         <div class="grid2">
-          <label>Agen dilepas / langkah<input type="text" inputmode="decimal" id="agRate" value="0,2"></label>
-          <label>Total langkah waktu<input type="text" inputmode="numeric" id="agSteps" value="3000"></label>
-          <label>Umur agen (langkah)<input type="text" inputmode="numeric" id="agLife" value="500"></label>
-          <label>Medan pandang (°)<input type="text" inputmode="numeric" id="agFov" value="170"></label>
+          <label>Laju pelepasan agen<input type="text" inputmode="decimal" id="agRate" value="0,1"></label>
+          <label>Total langkah waktu<input type="text" inputmode="numeric" id="agSteps" value="5000"></label>
+          <label>Umur agen (langkah)<input type="text" inputmode="numeric" id="agLife" value="1000"></label>
+          <label>Medan pandang (bin dari 32)<select id="agFov"><option value="1">1 bin (≈11°)</option><option value="3">3 bin (≈34°)</option><option value="5">5 bin (≈56°)</option><option value="7">7 bin (≈79°)</option><option value="9">9 bin (≈101°)</option><option value="11">11 bin (≈124°)</option><option value="13">13 bin (≈146°)</option><option value="15" selected>15 bin (≈169°)</option><option value="17">17 bin (≈191°)</option><option value="19">19 bin (≈214°)</option><option value="21">21 bin (≈236°)</option><option value="23">23 bin (≈259°)</option><option value="25">25 bin (≈281°)</option><option value="27">27 bin (≈304°)</option><option value="29">29 bin (≈326°)</option><option value="31">31 bin (≈349°)</option><option value="32">32 bin (≈360°)</option></select></label>
           <label>Langkah sebelum belok<input type="text" inputmode="numeric" id="agTurn" value="3"></label>
           <label>Kecepatan animasi<select id="agSpeed"><option value="5">pelan</option><option value="25" selected>sedang</option><option value="150">cepat</option><option value="0">tanpa animasi</option></select></label>
         </div>
         <div class="btnrow"><button class="btn run" id="btnAgents">▶ Jalankan agen</button><button class="btn sm" id="btnAgentsStop" disabled>■ Hentikan</button></div>
       </div>
     </details>
-    <div class="credit">Terinspirasi oleh <b>depthmapX</b> (UCL Space Syntax). Semua perhitungan berjalan di komputer Anda — file tidak diunggah ke mana pun.</div>
+    <div class="credit">Mengikuti algoritma <b>depthmapX</b> (UCL Space Syntax) · GPL-3.0. Semua perhitungan berjalan di komputer Anda — file tidak diunggah ke mana pun.</div>
   </aside>
 
   <!-- ================= KANVAS ================= -->

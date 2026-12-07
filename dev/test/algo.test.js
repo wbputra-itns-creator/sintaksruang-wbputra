@@ -80,19 +80,19 @@ function setupVGA(walls, s, seedX, seedY) {
     const d = new Int32Array(n).fill(-1); d[s] = 0; const q = [s];
     for (let h = 0; h < q.length; h++) for (const v of adj[q[h]]) if (d[v] < 0) { d[v] = d[q[h]] + 1; q.push(v); }
     let td = 0, nc = 0; for (const v of q) { td += d[v]; nc++; }
-    if (R.td[s] !== td || R.nc[s] !== nc) bad++;
+    if (Math.abs(R.md[s] * (R.nc[s] - 1) - td) > 1e-6 || R.nc[s] !== nc) bad++;
     if (!(isNaN(R.integ[s]) && isNaN(integrationHH(td, nc))) && !near(R.integ[s], integrationHH(td, nc))) bad++;
     // clustering exact
     const k = adj[s].length; let sum = 0;
     const set = new Set(adj[s]);
     for (const v of adj[s]) for (const w of adj[v]) if (set.has(w)) sum++;
     const cc = k > 1 ? sum / (k * (k - 1)) : NaN;
-    if (k <= 256 && !(isNaN(cc) && isNaN(R.clust[s])) && !near(cc, R.clust[s], 1e-9)) { bad++; if (bad < 5) console.log('clust', s, cc, R.clust[s]); }
-    if (k > 256 && Math.abs(cc - R.clust[s]) > 0.05) { bad++; console.log('clust sampled', cc, R.clust[s]); }
+    if (!(isNaN(cc) && isNaN(R.clust[s])) && !near(cc, R.clust[s], 1e-9)) { bad++; if (bad < 5) console.log('clust', s, cc, R.clust[s]); }
+    if (k > 256 && !near(cc, R.clust[s], 1e-9)) { bad++; console.log('clust', cc, R.clust[s]); }
     let ctl = 0; for (const v of adj[s]) ctl += 1 / adj[v].length;
     if (!near(ctl, R.control[s], 1e-9)) bad++;
-    const h1 = q.filter(v => d[v] === 1).length, h2 = q.filter(v => d[v] === 2).length;
-    if (!near(R.ctrlab[s], h1 / (h1 + h2), 1e-9)) bad++;
+    const uni = new Set(); for (const v of adj[s]) for (const w of adj[v]) uni.add(w);
+    if (k > 1 && !near(R.ctrlab[s], k / uni.size, 1e-9)) bad++;
   }
   ok(bad === 0, 'ukuran VGA cocok dengan BFS naif, bad=' + bad);
 
@@ -104,14 +104,14 @@ function setupVGA(walls, s, seedX, seedY) {
     const d = new Int32Array(n).fill(-1); d[s] = 0; const q = [s];
     for (let h = 0; h < q.length; h++) for (const v of adj[q[h]]) if (d[v] < 0) { d[v] = d[q[h]] + 1; q.push(v); }
     let td = 0, nc = 0; for (const v of q) if (d[v] <= 2) { td += d[v]; nc++; }
-    if (R2.td[s] !== td || R2.nc[s] !== nc) bad2++;
+    if (Math.abs(R2.md[s] * (R2.nc[s] - 1) - td) > 1e-6 || R2.nc[s] !== nc) bad2++;
   }
   ok(bad2 === 0, 'VGA radius 2');
 
   // isovist props sanity: sel di ruang kosong
   const px = new Float64Array(n), py = new Float64Array(n);
   for (let f = 0; f < n; f++) { px[f] = cx(f); py[f] = cy(f); }
-  const ictx = Tasks.iso.init({ segs, bbox: Geo.bboxOf([segs]), px, py, rays: 360 });
+  const ictx = Tasks.iso.init({ segs, bbox: Geo.bboxOf([segs]), px, py });
   const I = Tasks.iso.run(ictx, 0, n);
   ok(I.area.every(a => a > 0 && a <= 300.01), 'luas isovist dalam batas ruang 20x15');
   // bandingkan dengan isovist eksak di beberapa titik
@@ -120,8 +120,8 @@ function setupVGA(walls, s, seedX, seedY) {
     const ex = Geo.isovist(px[f], py[f], segs, Geo.bboxOf([segs]));
     maxErr = Math.max(maxErr, Math.abs(ex.area - I.area[f]) / ex.area);
   }
-  console.log('isovist ray vs exact max rel err:', maxErr.toFixed(4));
-  ok(maxErr < 0.05, 'isovist 360 sinar dekat ke eksak');
+  console.log('isovist sel vs titik eksak max rel err:', maxErr.toFixed(6));
+  ok(maxErr < 1e-4, 'isovist per sel = isovist eksak');
 }
 
 // ---------- Uji 3: axial rantai 5 garis ----------
@@ -130,12 +130,12 @@ function setupVGA(walls, s, seedX, seedY) {
   const lines = new Float64Array([0, 0, 10, 0, 9, -1, 9, 10, 8, 9, 20, 9, 19, 10, 19, -5, 18, -4, 30, -4]);
   const { st, adj } = Geo.axialGraph(lines, 0);
   ok(st[5] === 8, 'chain edges 8 (4 pasang), got ' + st[5]);
-  const c = Tasks.axial.init({ N: 5, adjStart: st, adj, radii: [-1, 1], choice: true });
+  const c = Tasks.axial.init({ N: 5, adjStart: st, adj, radii: [-1, 1], choice: true, choiceMode: 'exact' });
   const R = Tasks.axial.run(c, 0, 5);
   // TD dari C (indeks 2): 1+1+2+2 = 6
   ok(R.td[0][2] === 6 && R.nc[0][2] === 5, 'TD C');
   ok(R.td[0][0] === 10, 'TD A = 1+2+3+4');
-  const ch = R.choice[0].map(v => v / 2);
+  const ch = R.choice[0].map(v => v / 2); // exact = pasangan berurutan; /2 = tak berurutan
   ok(ch[2] === 4 && ch[1] === 3 && ch[0] === 0, 'choice rantai: ' + Array.from(ch));
   ok(R.nc[1][2] === 3 && R.td[1][2] === 2, 'radius 1');
   // HH integration A: md = 2.5, ra = 2*(1.5)/3=1, D5
@@ -160,7 +160,7 @@ function setupVGA(walls, s, seedX, seedY) {
   // persegi (loop 4 sisi)
   const sq = Geo.buildSegmentMap(new Float64Array([0, 0, 10, 0, 10, 0, 10, 10, 10, 10, 0, 10, 0, 10, 0, 0]), { tol: 0, stubPct: 0, split: true });
   ok(sq.N === 4, 'persegi 4');
-  const c2 = Tasks.seg.init({ N: sq.N, len: sq.len, outStart: sq.outStart, outTo: sq.outTo, outW: sq.outW, inStart: sq.inStart, inFrom: sq.inFrom, inW: sq.inW, radii: [-1, 15], choice: true });
+  const c2 = Tasks.seg.init({ N: sq.N, len: sq.len, outStart: sq.outStart, outTo: sq.outTo, outW: sq.outW, inStart: sq.inStart, inFrom: sq.inFrom, inW: sq.inW, radii: [-1, 15], choice: true, choiceMode: 'exact' });
   const R2 = Tasks.seg.run(c2, 0, sq.N);
   for (let s = 0; s < 4; s++) {
     ok(near(R2.td[0][s], 1 + 1 + 2), 'persegi TD=4: ' + R2.td[0][s]);
@@ -170,7 +170,7 @@ function setupVGA(walls, s, seedX, seedY) {
   }
   // rantai lurus 3 segmen: choice tengah = 1
   const ch3 = Geo.segmentGraph(new Float64Array([0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 3, 0]), new Int32Array([0, 1, 2]), 1e-9);
-  const c3 = Tasks.seg.init({ N: 3, len: ch3.len, outStart: ch3.outStart, outTo: ch3.outTo, outW: ch3.outW, inStart: ch3.inStart, inFrom: ch3.inFrom, inW: ch3.inW, radii: [-1], choice: true });
+  const c3 = Tasks.seg.init({ N: 3, len: ch3.len, outStart: ch3.outStart, outTo: ch3.outTo, outW: ch3.outW, inStart: ch3.inStart, inFrom: ch3.inFrom, inW: ch3.inW, radii: [-1], choice: true, choiceMode: 'exact' });
   const R3 = Tasks.seg.run(c3, 0, 3);
   ok(near(R3.choice[0][1] / 2, 1) && R3.choice[0][0] === 0, 'rantai lurus choice: ' + Array.from(R3.choice[0]));
   ok(near(R3.td[0][0], 0), 'rantai lurus TD 0');
@@ -197,6 +197,25 @@ function setupVGA(walls, s, seedX, seedY) {
 {
   const m = Geo.mergeCollinear(new Float64Array([0, 0, 1, 0, 1, 0, 2, 0, 3, 0, 4, 0, 0, 1, 0, 2]), 1e-6);
   ok(m.length === 12, 'merge collinear -> 3 ruas, got ' + m.length / 4);
+}
+
+// ---------- Uji 7: kecocokan dengan depthmapX resmi (nilai rujukan dari depthmapXcli 0.8.0) ----------
+{
+  // RNG pafrand
+  let g = 1n; const M = 0x71A7FA85n, C = 0xF5E958B9n, MASK = (1n << 64n) - 1n;
+  const r = new W.PafRand(1); let okR = true;
+  for (let k = 0; k < 2000; k++) { g = (M * g + C) & MASK; if (Number((g >> 32n) & 0x0FFFFFFFn) !== r.next()) { okR = false; break; } }
+  ok(okR, 'PafRand sama dengan LCG depthmapX');
+  // grid 4x4 garis: T1024 Choice resmi
+  const gl = []; for (let i = 0; i < 4; i++) { gl.push(-5, i * 100, 305, i * 100); gl.push(i * 100, -5, i * 100, 305); }
+  const SM = Geo.buildSegmentMap(new Float64Array(gl), { tol: 0, stubPct: 0.4, split: true });
+  const R = Tasks.seg.run(Tasks.seg.init({ N: SM.N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, radii: [-1], choice: true, choiceMode: 'official', radiusType: 'metric' }), 0, SM.N);
+  const expect = { '50,0': 0, '150,0': 13, '250,0': 12, '50,300': 16, '150,300': 37, '250,300': 28, '150,200': 25, '200,150': 25 };
+  let bad = 0;
+  for (let i = 0; i < SM.N; i++) { const k = ((SM.segs[4 * i] + SM.segs[4 * i + 2]) / 2) + ',' + ((SM.segs[4 * i + 1] + SM.segs[4 * i + 3]) / 2); if (k in expect && R.choice[0][i] !== expect[k]) bad++; }
+  ok(bad === 0 && R.td[0].every(v => v === 30), 'tulip choice resmi pada grid');
+  const RE = Tasks.seg.run(Tasks.seg.init({ N: SM.N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, radii: [-1], choice: true, choiceMode: 'exact' }), 0, SM.N);
+  ok(Math.abs(RE.choice[0].reduce((a, b) => a + b) - 1048) < 1e-9, 'choice eksak grid = brute force (1048)');
 }
 
 console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');

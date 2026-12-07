@@ -1,3 +1,6 @@
+/* SintaksRuang — alur analisis & simulasi agen. Aturan agen "standard" dan
+ * step depth metrik/sudut VGA diterjemahkan dari depthmapX/salalib (GPL-3.0,
+ * © UCL, A. Turner, T. Varoudis, P. Koutsolampros). GPL-3.0 — lihat LICENSE. */
 /* =====================================================================
  * bagian 3: analisis (VGA, isovist, axial, segmen, step depth, agen)
  * ===================================================================== */
@@ -94,7 +97,7 @@ function changeGrid(s) {
 }
 
 /* ---------- perkiraan beban VGA (dikalibrasi pada laptop 1 inti) ---------- */
-const VGA_K = { vis: 5e-9, glob: 4.2e-12, loc: 4.6e-12, iso: 4e-5 };
+const VGA_K = { vis: 5e-9, glob: 4.2e-12, loc: 6e-12, iso: 1.2e-4 };
 function workersEff() { return Pool.inline ? 1 : Pool.size > 1 ? Pool.size * 0.85 : 1; }
 function maxCells() { return CAN_SHARE ? 70000 : 50000; }
 function vgaOpts() { return { global: $('#vgaGlobal').checked, local: $('#vgaLocal').checked, iso: $('#vgaIso').checked }; }
@@ -243,54 +246,55 @@ async function runVGA() {
   const needGraph = opt.global || opt.local || !V.matrix || V.matrixVersion !== V.version;
   if (needGraph && !(await checkVgaBudget(opt, 'VGA', runVGA))) return;
   const n = countFilled();
-  const phases = 1 + ((opt.global || opt.local) ? 1 : 0) + (opt.iso ? 1 : 0);
+  const phases = 2 + (opt.iso ? 1 : 0);
   let ph = 0;
   const lab = (t) => `Tahap ${++ph}/${phases}: ${t}`;
   const done = await withBusy('Menjalankan VGA', async () => {
     await ensureMatrix(lab('membangun graf visibilitas'));
     const N = V.n, W = V.W;
-    if (opt.global || opt.local) {
-      const keys = ['conn', 'td', 'nc', 'md', 'integ', 'ent', 'control', 'ctrlab', 'clust'];
+    {
+      const keys = ['conn', 'fm', 'sm', 'nc', 'md', 'integ', 'integP', 'integT', 'ent', 'rent', 'control', 'ctrlab', 'clust'];
       const R = {}; keys.forEach(k => R[k] = new Float64Array(N));
-      const L = lab('menghitung ' + [opt.global && 'integrasi', opt.local && 'ukuran lokal'].filter(Boolean).join(' & '));
+      const L = (opt.global || opt.local) ? lab('menghitung ' + [opt.global && 'integrasi', opt.local && 'ukuran lokal'].filter(Boolean).join(' & ')) : lab('connectivity & momen titik');
       setProgress(0, L);
-      await Pool.run('vga', { matrix: V.matrix, n: N, W, radius: rad, local: opt.local, global: opt.global }, N, {
+      await Pool.run('vga', { matrix: V.matrix, n: N, W, radius: rad, local: opt.local, global: opt.global, px: V.px, py: V.py }, N, {
         maxWorkers: matrixWorkers(V),
         onResult: (a, b, res) => keys.forEach(k => R[k].set(res[k], a)),
         onProgress: p => setProgress(p, L)
       });
       setAttr(V, 'Connectivity', R.conn);
+      setAttr(V, 'Point First Moment', R.fm);
+      setAttr(V, 'Point Second Moment', R.sm);
       if (opt.global) {
         const suf = rad > 0 ? ' R' + rad : '';
         setAttr(V, 'Visual Integration [HH]' + suf, R.integ);
+        setAttr(V, 'Visual Integration [P-value]' + suf, R.integP);
+        setAttr(V, 'Visual Integration [Tekl]' + suf, R.integT);
         setAttr(V, 'Visual Mean Depth' + suf, R.md);
         setAttr(V, 'Visual Node Count' + suf, R.nc);
-        setAttr(V, 'Visual Total Depth' + suf, R.td);
         setAttr(V, 'Visual Entropy' + suf, R.ent);
+        setAttr(V, 'Visual Relativised Entropy' + suf, R.rent);
       }
       if (opt.local) {
         setAttr(V, 'Visual Clustering Coefficient', R.clust);
         setAttr(V, 'Visual Control', R.control);
         setAttr(V, 'Visual Controllability', R.ctrlab);
       }
-      S.disp.vga.attr = opt.global ? 'Visual Integration [HH]' + (rad > 0 ? ' R' + rad : '') : 'Connectivity';
-    } else {
-      const conn = new Float64Array(N);
-      for (let u = 0; u < N; u++) { let c = 0; for (let x = 0; x < W; x++) c += popcnt(V.matrix[u * W + x]); conn[u] = c; }
-      setAttr(V, 'Connectivity', conn);
+      S.disp.vga.attr = opt.global ? 'Visual Integration [HH]' + (rad > 0 ? ' R' + rad : '') : opt.local ? 'Visual Clustering Coefficient' : 'Connectivity';
     }
     if (opt.iso) {
-      const keys = ['area', 'perim', 'compact', 'maxr', 'minr', 'meanr', 'drift'];
+      const keys = ['area', 'perim', 'compact', 'maxr', 'minr', 'occ', 'drift', 'driftAng'];
       const R = {}; keys.forEach(k => R[k] = new Float64Array(N));
       const L = lab('properti isovist');
       setProgress(0, L);
-      await Pool.run('iso', { segs: segsByRole('wall'), bbox: planBBox(), px: V.px, py: V.py, rays: 360 }, N, {
+      await Pool.run('iso', { segs: segsByRole('wall'), bbox: planBBox(), px: V.px, py: V.py }, N, {
         onResult: (a, b, res) => keys.forEach(k => R[k].set(res[k], a)),
         onProgress: p => setProgress(p, L)
       });
-      setAttr(V, 'Isovist Area', R.area); setAttr(V, 'Isovist Perimeter', R.perim); setAttr(V, 'Isovist Compactness', R.compact);
-      setAttr(V, 'Isovist Max Radial', R.maxr); setAttr(V, 'Isovist Min Radial', R.minr); setAttr(V, 'Isovist Mean Radial', R.meanr);
-      setAttr(V, 'Isovist Drift Magnitude', R.drift);
+      setAttr(V, 'Isovist Area', R.area); setAttr(V, 'Isovist Compactness', R.compact);
+      setAttr(V, 'Isovist Drift Angle', R.driftAng); setAttr(V, 'Isovist Drift Magnitude', R.drift);
+      setAttr(V, 'Isovist Min Radial', R.minr); setAttr(V, 'Isovist Max Radial', R.maxr);
+      setAttr(V, 'Isovist Occlusivity', R.occ); setAttr(V, 'Isovist Perimeter', R.perim);
       if (!opt.global && !opt.local) S.disp.vga.attr = 'Isovist Area';
     }
     S.active = 'vga';
@@ -304,7 +308,7 @@ function selectionList() {
 }
 async function vgaStepDepth(kind) {
   const V = S.vga;
-  const name = kind === 'visual' ? 'Visual step depth' : 'Metric step depth';
+  const name = kind === 'visual' ? 'Visual step depth' : kind === 'metric' ? 'Metric step depth' : 'Angular step depth';
   if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
   if (!V || countFilled() < 2) { toast('Isi ruang dan jalankan VGA dulu.', 'warn'); return; }
   if (S.active !== 'vga') { setActive('vga'); toast('Peta VGA dibuka. Klik sel (atau Shift+seret area) sebagai titik asal, lalu klik "' + name + '" lagi.', 'warn', 7000); return; }
@@ -316,8 +320,8 @@ async function vgaStepDepth(kind) {
     setProgress(null, 'Menghitung kedalaman dari ' + fmtInt(nSel) + ' sel…');
     await nextPaint();
     const n = V.n, W = V.W, M = V.matrix, G = V.grid;
-    const dep = new Float64Array(n).fill(NaN);
     if (kind === 'visual') {
+      const dep = new Float64Array(n).fill(NaN);
       let fr = selectionList(); fr.forEach(f => dep[f] = 0);
       let d = 0;
       while (fr.length) {
@@ -332,29 +336,65 @@ async function vgaStepDepth(kind) {
         fr = nx;
       }
       setAttr(V, 'Visual Step Depth', dep); S.disp.vga.attr = 'Visual Step Depth';
-    } else {
-      const moves = [];
-      const gcd = (a, b) => b ? gcd(b, a % b) : a;
-      for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) {
-        if ((!di && !dj) || gcd(Math.abs(di), Math.abs(dj)) !== 1) continue;
-        moves.push([di, dj, Math.hypot(di, dj) * G.s]);
+      return;
+    }
+    // metric / angular: Dijkstra pada graf visibilitas seperti depthmapX — perluasan hanya dari titik asal
+    // dan dari sel di/dekat dinding (sel "blocked" atau bertetangga dengannya)
+    const corner = new Uint8Array(n);
+    for (let f = 0; f < n; f++) {
+      const c = V.cellGrid[f], i = c % G.w, j = (c / G.w) | 0;
+      let b = V.blocked[c];
+      for (let dj = -1; dj <= 1 && !b; dj++) for (let di = -1; di <= 1 && !b; di++) {
+        const ni = i + di, nj = j + dj; if (ni >= 0 && nj >= 0 && ni < G.w && nj < G.h && V.blocked[nj * G.w + ni]) b = 1;
       }
-      const H = new MinHeap();
-      for (const f of S.sel) { dep[f] = 0; H.push(0, f); }
-      const done = new Uint8Array(n);
-      while (H.size) {
-        const u = H.pop(), du = H.lastKey;
-        if (done[u]) continue; done[u] = 1;
-        const c = V.cellGrid[u], i = c % G.w, j = (c / G.w) | 0;
-        for (const [di, dj, w] of moves) {
-          const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= G.w || nj >= G.h) continue;
-          const v = V.cellIdx[nj * G.w + ni]; if (v < 0 || done[v]) continue;
-          if (!((M[u * W + (v >>> 5)] >>> (v & 31)) & 1)) continue;
-          const nd = du + w;
-          if (!(nd >= dep[v])) { dep[v] = nd; H.push(nd, v); }
+      corner[f] = b;
+    }
+    const px = V.px, py = V.py;
+    const turn = (v, u, last) => {
+      if (last < 0) return 0;
+      const ax = px[v] - px[u], ay = py[v] - py[u], bx = px[u] - px[last], by = py[u] - py[last];
+      const cs = (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) + 1e-300);
+      return Math.acos(Math.max(-1, Math.min(1, cs))) / (Math.PI / 2);
+    };
+    const dist = new Float64Array(n).fill(-1), cum = new Float64Array(n), done = new Uint8Array(n);
+    const outLen = new Float64Array(n).fill(NaN), outAng = new Float64Array(n).fill(NaN);
+    const H = new MinHeap();
+    const roots = selectionList();
+    for (const f of roots) { H.push(0, [f, -1, 0]); if (kind === 'angular') cum[f] = 0; }
+    while (H.size) {
+      const [u, last, du] = H.pop(), key = H.lastKey;
+      if (done[u]) continue;
+      if (key === 0 || corner[u]) {
+        const b = u * W;
+        for (let w = 0; w < W; w++) {
+          let bits = M[b + w];
+          while (bits) {
+            const t = bits & -bits; const v = (w << 5) + 31 - Math.clz32(t); bits ^= t;
+            if (done[v]) continue;
+            if (kind === 'metric') {
+              const nd = du + Math.hypot(px[v] - px[u], py[v] - py[u]);
+              if (dist[v] < 0 || nd < dist[v]) { dist[v] = nd; cum[v] = cum[u] + turn(v, u, last); H.push(nd, [v, u, nd]); }
+            } else {
+              const na = cum[u] + turn(v, u, last);
+              if (dist[v] < 0 || na < cum[v]) { dist[v] = 0; cum[v] = na; H.push(na, [v, u, 0]); }
+            }
+          }
         }
       }
-      setAttr(V, 'Metric Step Depth', dep); S.disp.vga.attr = 'Metric Step Depth';
+      done[u] = 1;
+      outLen[u] = kind === 'metric' ? du : NaN; outAng[u] = cum[u];
+    }
+    if (kind === 'metric') {
+      setAttr(V, 'Metric Step Shortest-Path Angle', outAng);
+      setAttr(V, 'Metric Step Shortest-Path Length', outLen);
+      if (roots.length === 1) {
+        const r0 = roots[0], sl = new Float64Array(n);
+        for (let f = 0; f < n; f++) sl[f] = Math.hypot(px[f] - px[r0], py[f] - py[r0]);
+        setAttr(V, 'Metric Straight-Line Distance', sl);
+      }
+      S.disp.vga.attr = 'Metric Step Shortest-Path Length';
+    } else {
+      setAttr(V, 'Angular Step Depth', outAng); S.disp.vga.attr = 'Angular Step Depth';
     }
   });
   if (ok) toast(`${name} dihitung dari ${fmtInt(nSel)} sel terpilih.`, 'ok');
@@ -380,42 +420,56 @@ async function runAxial() {
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
   const radii = parseRadii($('#axRadii').value, false);
-  const choice = $('#axChoice').checked;
+  const choice = $('#axChoice').checked, mode = $('#axChoiceMode').value, local = $('#axLocal').checked, full = $('#axFull').checked;
   let resultMsg = null;
   await withBusy('Analisis axial', async (prog) => {
     const N = lines.length / 4;
     prog(null, `Mencari perpotongan ${fmtInt(N)} garis…`);
     await nextPaint();
     const G = Geo.axialGraph(lines, tol);
-    prog(0, `Menghitung kedalaman & choice (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
-    const nr = radii.length;
-    const td = radii.map(() => new Float64Array(N)), nc = radii.map(() => new Float64Array(N)), ent = radii.map(() => new Float64Array(N)), ch = radii.map(() => new Float64Array(N));
-    await Pool.run('axial', { N, adjStart: G.st, adj: G.adj, radii, choice }, N, {
+    prog(0, `Menghitung kedalaman${choice ? ' & choice' : ''} (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
+    const nr = radii.length, keys = ['td', 'nc', 'ent', 'rent', 'harm', 'intens', 'maxd'];
+    const A = {}; keys.forEach(k => A[k] = radii.map(() => new Float64Array(N)));
+    const ctrlab = new Float64Array(N), ch = radii.map(() => new Float64Array(N));
+    const official = choice && mode === 'official';
+    await Pool.run('axial', { N, adjStart: G.st, adj: G.adj, radii, choice, choiceMode: mode }, N, {
+      maxWorkers: official ? 1 : 99, chunksPerWorker: official ? 1 : 6,
       onResult: (a, b, res) => {
-        for (let q = 0; q < nr; q++) {
-          td[q].set(res.td[q], a); nc[q].set(res.nc[q], a); ent[q].set(res.ent[q], a);
-          if (choice) { const src = res.choice[q], dst = ch[q]; for (let i = 0; i < N; i++) dst[i] += src[i]; }
-        }
+        for (let q = 0; q < nr; q++) keys.forEach(k => A[k][q].set(res[k][q], a));
+        ctrlab.set(res.ctrlab, a);
+        if (choice) for (let q = 0; q < nr; q++) { const src = res.choice[q], dst = ch[q]; for (let i = 0; i < N; i++) dst[i] += src[i]; }
       }, onProgress: prog
     });
-    const M = { lines, st: G.st, adj: G.adj, N, tol, attrs: new Map(), attrNames: [], stale: false };
-    const deg = new Float64Array(N), len = new Float64Array(N), ctl = new Float64Array(N);
+    const M = { lines, st: G.st, adj: G.adj, N, tol, attrs: new Map(), attrNames: [], stale: false, choiceMode: mode };
+    const deg = new Float64Array(N), len = new Float64Array(N), ctl = new Float64Array(N).fill(NaN);
     for (let i = 0; i < N; i++) { deg[i] = G.st[i + 1] - G.st[i]; len[i] = Math.hypot(lines[4 * i + 2] - lines[4 * i], lines[4 * i + 3] - lines[4 * i + 1]); }
-    for (let i = 0; i < N; i++) { let c = 0; for (let e = G.st[i]; e < G.st[i + 1]; e++) c += 1 / deg[G.adj[e]]; ctl[i] = deg[i] ? c : NaN; }
-    setAttr(M, 'Connectivity', deg); setAttr(M, 'Line Length', len); setAttr(M, 'Control', ctl);
+    for (let i = 0; i < N; i++) { if (!deg[i]) continue; let c = 0; for (let e = G.st[i]; e < G.st[i + 1]; e++) c += 1 / deg[G.adj[e]]; ctl[i] = c; }
+    setAttr(M, 'Connectivity', deg); setAttr(M, 'Line Length', len);
+    if (local) { setAttr(M, 'Control', ctl); setAttr(M, 'Controllability', ctrlab); }
+    // urutan kolom per radius mengikuti depthmapX
     for (let q = 0; q < nr; q++) {
       const suf = radii[q] > 0 ? ' R' + radii[q] : '';
-      const integ = new Float64Array(N), md = new Float64Array(N);
-      for (let i = 0; i < N; i++) { integ[i] = integrationHH(td[q][i], nc[q][i]); md[i] = nc[q][i] > 1 ? td[q][i] / (nc[q][i] - 1) : NaN; }
-      setAttr(M, 'Integration [HH]' + suf, integ);
-      setAttr(M, 'Mean Depth' + suf, md);
-      setAttr(M, 'Node Count' + suf, nc[q]);
-      setAttr(M, 'Total Depth' + suf, td[q]);
-      setAttr(M, 'Entropy' + suf, ent[q]);
+      const td = A.td[q], nc = A.nc[q];
+      const mk = (fn) => { const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = fn(td[i], nc[i], i); return o; };
+      const ra = mk((t, n) => { const md = t / (n - 1); return n > 2 && md > 1 ? 2 * (md - 1) / (n - 2) : NaN; });
       if (choice) {
-        const c = ch[q].map(v => v / 2), cn = new Float64Array(N);
-        for (let i = 0; i < N; i++) { const k = nc[q][i]; cn[i] = k > 2 ? c[i] / ((k - 1) * (k - 2) / 2) : NaN; }
-        setAttr(M, 'Choice' + suf, c); setAttr(M, 'Choice [Norm]' + suf, cn);
+        setAttr(M, 'Choice' + suf, ch[q]);
+        setAttr(M, 'Choice [Norm]' + suf, mk((t, n, i) => n > 2 ? 2 * ch[q][i] / ((n - 1) * (n - 2)) : NaN));
+      }
+      setAttr(M, 'Entropy' + suf, A.ent[q]);
+      setAttr(M, 'Integration [HH]' + suf, mk((t, n, i) => isFinite(ra[i]) ? dValue(n) / ra[i] : NaN));
+      setAttr(M, 'Integration [P-value]' + suf, mk((t, n, i) => isFinite(ra[i]) ? pValue(n) / ra[i] : NaN));
+      setAttr(M, 'Integration [Tekl]' + suf, mk((t, n, i) => isFinite(ra[i]) && t - n + 1 > 1 ? teklInteg(n, t) : NaN));
+      setAttr(M, 'Intensity' + suf, A.intens[q]);
+      setAttr(M, 'Harmonic Mean Depth' + suf, A.harm[q]);
+      setAttr(M, 'Mean Depth' + suf, mk((t, n) => n > 1 ? t / (n - 1) : NaN));
+      setAttr(M, 'Node Count' + suf, nc);
+      setAttr(M, 'Relativised Entropy' + suf, A.rent[q]);
+      if (full) {
+        setAttr(M, 'RA [Penn]' + suf, mk((t, n, i) => { if (!isFinite(ra[i])) return NaN; const dmin = n - 1, dmax = palmtree(n, A.maxd[q][i]); return dmax !== dmin ? (dmax - t) / (dmax - dmin) : NaN; }));
+        setAttr(M, 'RA' + suf, ra);
+        setAttr(M, 'RRA' + suf, mk((t, n, i) => isFinite(ra[i]) ? ra[i] / dValue(n) : NaN));
+        setAttr(M, 'Total Depth' + suf, td);
       }
     }
     const comp = components(N, G.st, G.adj);
@@ -429,7 +483,7 @@ async function runAxial() {
     if (comp > 1) msg += ` Perhatian: peta terpecah menjadi ${comp} kelompok yang tidak tersambung — cek garis yang tidak bersentuhan (naikkan toleransi bila perlu).`;
     resultMsg = [msg, comp > 1 ? 'warn' : 'ok', comp > 1 ? 10000 : 5000];
     if (S.disp.axial.lw < 1.5) S.disp.axial.lw = 2;
-  }, { note: `${fmtInt(lines.length / 4)} garis · radius ${radii.map(r => r > 0 ? r : 'n').join(', ')}` });
+  }, { note: `${fmtInt(lines.length / 4)} garis · radius ${radii.map(r => r > 0 ? r : 'n').join(', ')}${choice ? ' · choice ' + (mode === 'official' ? 'seperti depthmapX' : 'eksak') : ''}` });
   if (resultMsg) toast(...resultMsg);
   zoomFitIfEmptyView();
 }
@@ -457,6 +511,12 @@ function axialStepDepth() {
 function zoomFitIfEmptyView() { const bb = contentBBox(); if (bb && (S.view.k === 1 && S.view.cx === 0)) zoomFit(); }
 
 /* ---------------- Segmen ---------------- */
+function radiusText(type, r) {
+  if (!(r > 0)) return '';
+  if (type === 'steps') return ' R' + Math.round(r) + ' step';
+  const f = r > 100 ? r.toFixed(0) : r < 0.1 ? r.toFixed(4) : r.toFixed(2);
+  return ' R' + f + (type === 'metric' ? ' metric' : '');
+}
 async function runSeg() {
   const lines = segsByRole('axial');
   if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
@@ -464,12 +524,13 @@ async function runSeg() {
   if (!lines.length) { toast('Belum ada garis axial / as jalan. Ubah peran layer menjadi "Axial / As jalan" di panel kiri.', 'err', 9000); openStep('stepPlan'); return; }
   const src = $('#segSrc').value;
   let stub = 0;
-  if (src === 'axial') { const v = readNum('segStub', { label: 'Hapus stub', min: 0, max: 100, example: '40' }); if (v === null) return; stub = v / 100; }
+  if (src === 'axial' && $('#segStubOn').checked) { const v = readNum('segStub', { label: 'Hapus stub', min: 0, max: 100, example: '40' }); if (v === null) return; stub = v / 100; }
   const split = src === 'axial' ? true : $('#segSplit').checked;
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
+  const rtype = $('#segRadType').value;
   const radii = parseRadii($('#segRadii').value, true);
-  const choice = $('#segChoice').checked;
+  const choice = $('#segChoice').checked, mode = $('#segChoiceMode').value;
   let resultMsg = null;
   await withBusy('Analisis segmen', async (prog) => {
     prog(null, `Memotong ${fmtInt(lines.length / 4)} garis menjadi segmen…`);
@@ -478,70 +539,91 @@ async function runSeg() {
     prog(0, `Menghitung sudut terpendek untuk ${fmtInt(SM.N)} segmen (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
     const N = SM.N, nr = radii.length;
     if (!N) throw new Error('Peta segmen kosong.');
-    const td = radii.map(() => new Float64Array(N)), nc = radii.map(() => new Float64Array(N)), tl = radii.map(() => new Float64Array(N)), ch = radii.map(() => new Float64Array(N));
-    await Pool.run('seg', { N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, radii, choice }, N, {
+    const td = radii.map(() => new Float64Array(N)), nc = radii.map(() => new Float64Array(N)), ch = radii.map(() => new Float64Array(N));
+    await Pool.run('seg', { N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, radii, choice, choiceMode: mode, radiusType: rtype }, N, {
       onResult: (a, b, res) => {
         for (let q = 0; q < nr; q++) {
-          td[q].set(res.td[q], a); nc[q].set(res.nc[q], a); tl[q].set(res.tl[q], a);
+          td[q].set(res.td[q], a); nc[q].set(res.nc[q], a);
           if (choice) { const s = res.choice[q], d = ch[q]; for (let i = 0; i < N; i++) d[i] += s[i]; }
         }
       }, onProgress: prog
     });
-    const M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol });
-    setAttr(M, 'Segment Length', Float64Array.from(SM.len));
-    setAttr(M, 'Connectivity', Float64Array.from(SM.conn));
+    const M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol, rtype, choiceMode: mode });
+    const angConn = new Float64Array(N), conn = new Float64Array(N);
+    for (let i = 0; i < N; i++) for (const st of [2 * i, 2 * i + 1]) for (let e = SM.outStart[st]; e < SM.outStart[st + 1]; e++) { conn[i]++; angConn[i] += SM.outX[e]; }
+    setAttr(M, 'Angular Connectivity', angConn);
     setAttr(M, 'Axial Line Ref', Float64Array.from(SM.parent));
+    setAttr(M, 'Connectivity', conn);
+    setAttr(M, 'Segment Length', Float64Array.from(SM.len));
     let first = null;
     for (let q = 0; q < nr; q++) {
-      const suf = radii[q] > 0 ? ' R' + radii[q] + ' metric' : '';
+      const suf = radiusText(rtype, radii[q]);
       const TD = td[q], NC = nc[q];
-      const md = new Float64Array(N), integ = new Float64Array(N), nain = new Float64Array(N);
+      const integ = new Float64Array(N), nain = new Float64Array(N), tdo = new Float64Array(N);
       for (let i = 0; i < N; i++) {
-        md[i] = NC[i] > 1 ? TD[i] / (NC[i] - 1) : NaN;
-        integ[i] = TD[i] > 0 ? NC[i] * NC[i] / TD[i] : NaN;
+        tdo[i] = NC[i] > 1 ? TD[i] : NaN;
+        integ[i] = TD[i] > 1e-9 ? NC[i] * NC[i] / TD[i] : NaN;
         nain[i] = Math.pow(NC[i], 1.2) / (TD[i] + 2);
       }
-      setAttr(M, 'T1024 Total Depth' + suf, TD);
-      setAttr(M, 'T1024 Mean Depth' + suf, md);
-      setAttr(M, 'T1024 Node Count' + suf, NC);
-      setAttr(M, 'T1024 Total Length' + suf, tl[q]);
+      if (choice) setAttr(M, 'T1024 Choice' + suf, ch[q]);
       setAttr(M, 'T1024 Integration' + suf, integ);
-      setAttr(M, 'NAIN' + suf, nain);
+      setAttr(M, 'T1024 Node Count' + suf, NC);
+      setAttr(M, 'T1024 Total Depth' + suf, tdo);
       if (choice) {
-        const c = ch[q].map(v => v / 2), nach = new Float64Array(N);
-        for (let i = 0; i < N; i++) nach[i] = Math.log(c[i] + 1) / Math.log(TD[i] + 3);
-        setAttr(M, 'T1024 Choice' + suf, c); setAttr(M, 'NACH' + suf, nach);
+        const nach = new Float64Array(N);
+        for (let i = 0; i < N; i++) nach[i] = Math.log(ch[q][i] + 1) / Math.log(TD[i] + 3);
+        setAttr(M, 'NACH' + suf, nach);
         if (!first) first = 'NACH' + suf;
-      } else if (!first) first = 'NAIN' + suf;
+      }
+      setAttr(M, 'NAIN' + suf, nain);
+      if (!first) first = 'NAIN' + suf;
     }
     S.seg = M; S.sel.clear(); S.active = 'seg';
     S.disp.seg.attr = first;
     setScatterDefaults('seg');
     resultMsg = `Analisis segmen selesai: ${fmtInt(N)} segmen. Atribut ditampilkan: ${first}.`;
-  }, { note: `${fmtInt(lines.length / 4)} garis · radius ${radii.map(r => r > 0 ? r + ' ' + unitLabel() : 'n').join(', ')}` });
+  }, { note: `${fmtInt(lines.length / 4)} garis · radius ${({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[rtype]} ${radii.map(r => r > 0 ? r : 'n').join(', ')}${choice ? ' · choice ' + (mode === 'official' ? 'seperti depthmapX' : 'eksak') : ''}` });
   if (resultMsg) toast(resultMsg, 'ok', 5000);
 }
-function segStepDepth() {
+function segStepDepth(kind) {
+  kind = kind || 'angular';
   const M = S.seg;
+  const name = { angular: 'Angular step depth', topological: 'Topological step depth', metric: 'Metric step depth' }[kind];
   if (!M) { toast('Jalankan analisis segmen terlebih dahulu.', 'warn'); return; }
-  if (S.active !== 'seg') { setActive('seg'); toast('Peta Segmen dibuka. Klik segmen asal, lalu klik "Angular step depth" lagi.', 'warn'); return; }
-  if (!S.sel.size) { toast('Pilih segmen asal dulu: klik segmen di peta (Shift+klik untuk beberapa), lalu klik "Angular step depth" lagi.', 'warn', 7000); setTool('select'); return; }
+  if (S.active !== 'seg') { setActive('seg'); toast('Peta Segmen dibuka. Klik segmen asal, lalu klik "' + name + '" lagi.', 'warn'); return; }
+  if (!S.sel.size) { toast('Pilih segmen asal dulu: klik segmen di peta (Shift+klik untuk beberapa), lalu klik "' + name + '" lagi.', 'warn', 7000); setTool('select'); return; }
   const N = M.N, INF = 1e18;
-  const dist = new Float64Array(2 * N).fill(INF);
-  const H = new MinHeap();
-  for (const s of S.sel) { dist[2 * s] = 0; dist[2 * s + 1] = 0; H.push(0, 2 * s); H.push(0, 2 * s + 1); }
-  while (H.size) {
-    const u = H.pop(), du = H.lastKey;
-    if (du > dist[u]) continue;
-    for (let e = M.outStart[u]; e < M.outStart[u + 1]; e++) {
-      const v = M.outTo[e], nd = du + M.outW[e] / 512;
-      if (nd < dist[v]) { dist[v] = nd; H.push(nd, v); }
+  const dep = new Float64Array(N).fill(NaN);
+  if (kind === 'angular') {
+    const dist = new Float64Array(2 * N).fill(INF), H = new MinHeap();
+    for (const s of S.sel) { dist[2 * s] = 0; dist[2 * s + 1] = 0; H.push(0, 2 * s); H.push(0, 2 * s + 1); }
+    while (H.size) {
+      const u = H.pop(), du = H.lastKey;
+      if (du > dist[u]) continue;
+      for (let e = M.outStart[u]; e < M.outStart[u + 1]; e++) { const v = M.outTo[e], nd = du + M.outW[e] / 256; if (nd < dist[v]) { dist[v] = nd; H.push(nd, v); } }
     }
+    for (let i = 0; i < N; i++) { const d = Math.min(dist[2 * i], dist[2 * i + 1]); if (d < INF) dep[i] = d; }
+    setAttr(M, 'Angular Step Depth', dep); S.disp.seg.attr = 'Angular Step Depth';
+  } else {
+    // tetangga segmen (tanpa arah)
+    const nb = Array.from({ length: N }, () => new Set());
+    for (let st = 0; st < 2 * N; st++) for (let e = M.outStart[st]; e < M.outStart[st + 1]; e++) nb[st >> 1].add(M.outTo[e] >> 1);
+    const H = new MinHeap();
+    for (const s of S.sel) { dep[s] = 0; H.push(0, s); }
+    const done = new Uint8Array(N);
+    while (H.size) {
+      const u = H.pop(), du = H.lastKey;
+      if (done[u]) continue; done[u] = 1;
+      for (const v of nb[u]) {
+        const nd = du + (kind === 'topological' ? 1 : (M.len[u] + M.len[v]) / 2);
+        if (!(nd >= dep[v])) { dep[v] = nd; H.push(nd, v); }
+      }
+    }
+    const col = kind === 'topological' ? 'Topological Step Depth' : 'Metric Step Depth';
+    setAttr(M, col, dep); S.disp.seg.attr = col;
   }
-  const dep = new Float64Array(N);
-  for (let i = 0; i < N; i++) { const d = Math.min(dist[2 * i], dist[2 * i + 1]); dep[i] = d >= INF ? NaN : d; }
-  setAttr(M, 'Angular Step Depth', dep); S.disp.seg.attr = 'Angular Step Depth'; refreshAll();
-  toast(`Angular step depth dihitung dari ${S.sel.size} segmen terpilih.`, 'ok');
+  refreshAll();
+  toast(`${name} dihitung dari ${S.sel.size} segmen terpilih.`, 'ok');
 }
 
 /* ---------------- Agen ---------------- */
@@ -551,20 +633,22 @@ async function startAgents() {
   if (!S.layers.length) { toast('Buka denah terlebih dahulu.'); return; }
   const V = S.vga;
   if (!V || countFilled() < 2) { toast('Simulasi agen butuh ruang yang sudah diisi: klik di dalam denah dengan alat "Isi ruang" (sudah aktif), lalu jalankan agen lagi.', 'warn', 8000); setTool('fill'); return; }
-  const rate = readNum('agRate', { label: 'Agen dilepas / langkah', min: 0.001, max: 50, example: '0,2' }); if (rate === null) return;
-  const total = readNum('agSteps', { label: 'Total langkah waktu', min: 10, max: 1e6, int: true, example: '3000' }); if (total === null) return;
-  const life = readNum('agLife', { label: 'Umur agen', min: 5, max: 1e6, int: true, example: '500' }); if (life === null) return;
-  const fov = readNum('agFov', { label: 'Medan pandang', min: 10, max: 360, example: '170' }); if (fov === null) return;
+  const rate = readNum('agRate', { label: 'Laju pelepasan agen', min: 0.0001, max: 50, example: '0,1' }); if (rate === null) return;
+  const total = readNum('agSteps', { label: 'Total langkah waktu', min: 10, max: 1e6, int: true, example: '5000' }); if (total === null) return;
+  const life = readNum('agLife', { label: 'Umur agen', min: 5, max: 1e6, int: true, example: '1000' }); if (life === null) return;
   const turn = readNum('agTurn', { label: 'Langkah sebelum belok', min: 1, max: 1000, int: true, example: '3' }); if (turn === null) return;
+  const bins = parseInt($('#agFov').value, 10) || 15;
   if ((!V.matrix || V.matrixVersion !== V.version)) {
     if (!(await checkVgaBudget({}, 'Simulasi agen', startAgents))) return;
     const ok = await withBusy('Menyiapkan simulasi agen', () => ensureMatrix());
     if (!ok) return;
   }
   vgaIndex();
-  const P = { rate, total, life, fov: fov * Math.PI / 180, turn, speed: parseInt($('#agSpeed').value) };
+  if (!V.conn || V.conn.length !== V.n) { V.conn = new Int32Array(V.n); for (let u = 0; u < V.n; u++) { let c = 0; for (let x = 0; x < V.W; x++) c += popcnt(V.matrix[u * V.W + x]); V.conn[u] = c; } }
+  if (!V.attrs.has('Connectivity')) setAttr(V, 'Connectivity', Float64Array.from(V.conn));
+  const P = { rate, total, life, steps: turn, vbin: bins >= 32 ? -1 : (bins - 1) / 2, speed: parseInt($('#agSpeed').value) };
   const fromSel = S.sel.size && S.active === 'vga';
-  const st = { P, t: 0, acc: 0, list: [], gate: new Float64Array(V.n), rng: mulberry32(20240607), frames: 0, sources: fromSel ? Array.from(S.sel) : null, t0: performance.now() };
+  const st = { P, t: 0, list: [], gate: new Float64Array(V.n), rng: mulberry32(20240607), frames: 0, sources: fromSel ? Array.from(S.sel) : null, cum: new Int32Array(V.W) };
   S.agents = st; S.active = 'vga';
   $('#btnAgents').disabled = true; $('#btnAgentsStop').disabled = false;
   $('#agentPill').hidden = false;
@@ -595,49 +679,69 @@ function stopAgents(silent) {
   $('#agentPill').hidden = true;
   hideProgress(); refreshAll();
 }
+/* ---- aturan agen "standard" depthmapX ---- */
+const binOf = (dx, dy) => { let a = Math.atan2(dy, dx); if (a < 0) a += 2 * Math.PI; return Math.floor(a / (Math.PI / 16)) & 31; };
 function agentVisible(V, a, b) { return a === b || ((V.matrix[a * V.W + (b >>> 5)] >>> (b & 31)) & 1) === 1; }
-function agentStep(st) {
-  const V = S.vga, G = V.grid, P = st.P, rng = st.rng;
-  st.acc += P.rate;
-  while (st.acc >= 1) {
-    st.acc -= 1;
-    const f = st.sources ? st.sources[Math.floor(rng() * st.sources.length)] : Math.floor(rng() * V.n);
-    const a = rng() * 2 * Math.PI;
-    st.list.push({ x: V.px[f], y: V.py[f], f, hx: Math.cos(a), hy: Math.sin(a), steps: 0, age: 0, fresh: true });
-    st.gate[f]++;
+function agentLook(st, ag, whole) {
+  const V = S.vga, W = V.W, M = V.matrix, base = ag.f * W, rng = st.rng;
+  const vbin = (whole || st.P.vbin < 0) ? 16 : st.P.vbin;
+  const hb = binOf(ag.hx, ag.hy);
+  const inFov = (v) => { if (vbin >= 16) return true; const d = (binOf(V.px[v] - V.px[ag.f], V.py[v] - V.py[ag.f]) - hb + 32) & 31; return d <= vbin || d >= 32 - vbin; };
+  const k = V.conn[ag.f];
+  if (k === 0) { ag.stuck = true; return; }
+  // pilih sel terlihat secara acak seragam dalam medan pandang (sampel penolakan, lalu pindai penuh)
+  const cum = st.cum; let acc = 0;
+  for (let w = 0; w < W; w++) { acc += popcnt(M[base + w]); cum[w] = acc; }
+  const nth = (r) => { let lo = 0, hi = W - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] > r) hi = mid; else lo = mid + 1; } let rr = r - (lo ? cum[lo - 1] : 0), b = M[base + lo]; while (rr-- > 0) b &= b - 1; return (lo << 5) + 31 - Math.clz32(b & -b); };
+  let target = -1;
+  for (let tries = 0; tries < 40 && target < 0; tries++) { const v = nth(Math.floor(rng() * k)); if (inFov(v)) target = v; }
+  if (target < 0) {
+    const cand = [];
+    for (let w = 0; w < W; w++) { let b = M[base + w]; while (b) { const t = b & -b; const v = (w << 5) + 31 - Math.clz32(t); b ^= t; if (inFov(v)) cand.push(v); } }
+    if (!cand.length) { if (!whole) return agentLook(st, ag, true); ag.stuck = true; return; }
+    target = cand[Math.floor(rng() * cand.length)];
   }
-  const maxD = Math.hypot(G.w, G.h) * G.s;
-  const step = G.s;
-  for (let q = st.list.length - 1; q >= 0; q--) {
-    const ag = st.list[q];
-    if (ag.steps <= 0) {
-      // lihat: sampel 12 arah dalam medan pandang, bobot ~ panjang^2 (≈ luas terlihat)
-      const fov = ag.fresh ? 2 * Math.PI : P.fov, h = Math.atan2(ag.hy, ag.hx);
-      const K = 12, ang = new Float64Array(K), wts = new Float64Array(K);
-      let tot = 0;
-      for (let k = 0; k < K; k++) {
-        const a = h + (rng() - 0.5) * fov, dx = Math.cos(a), dy = Math.sin(a);
-        let t = step * 0.5;
-        for (; t < maxD; t += step * 0.5) {
-          const c = cellAt(ag.x + dx * t, ag.y + dy * t), f2 = c >= 0 ? V.cellIdx[c] : -1;
-          if (f2 < 0 || !agentVisible(V, ag.f, f2)) break;
-        }
-        const L = t - step * 0.5;
-        ang[k] = a; wts[k] = L * L; tot += wts[k];
-      }
-      ag.fresh = false;
-      if (tot <= 0) { ag.hx = -ag.hx; ag.hy = -ag.hy; ag.steps = 1; }
+  const dx = V.px[target] - ag.x, dy = V.py[target] - ag.y, L = Math.hypot(dx, dy) || 1;
+  ag.hx = dx / L; ag.hy = dy / L;
+}
+function agentGood(V, from, to) {
+  if (to < 0) return false;
+  const G = V.grid, a = V.cellGrid[from], b = V.cellGrid[to];
+  if (Math.abs((a % G.w) - (b % G.w)) > 1 || Math.abs(((a / G.w) | 0) - ((b / G.w) | 0)) > 1) return false;
+  return agentVisible(V, from, to);
+}
+function poisson(rng, lambda) { // invcumpoisson(prandomr(), lambda) seperti depthmapX
+  const p = rng(); let f = Math.exp(-lambda), c = f, x = 0;
+  while (c < p && x < 1000) { x++; f *= lambda / x; c += f; }
+  return x;
+}
+function agentStep(st) {
+  const V = S.vga, G = V.grid, P = st.P, rng = st.rng, s = G.s;
+  const q = poisson(rng, P.rate);
+  for (let k = 0; k < q; k++) {
+    const f = st.sources ? st.sources[Math.floor(rng() * st.sources.length)] : Math.floor(rng() * V.n);
+    const ag = { x: V.px[f], y: V.py[f], f, hx: 1, hy: 0, frame: 0, stuck: false };
+    agentLook(st, ag, true);
+    st.list.push(ag);
+  }
+  for (let i = st.list.length - 1; i >= 0; i--) {
+    const ag = st.list[i];
+    ag.frame++;
+    if (rng() < 1 / P.steps) agentLook(st, ag, false);
+    if (!ag.stuck) {
+      const nx = ag.x + s * ag.hx, ny = ag.y + s * ag.hy;
+      const c = cellAt(nx, ny), nf = c >= 0 ? V.cellIdx[c] : -1;
+      let moved = false;
+      if (nf === ag.f) { ag.x = nx; ag.y = ny; }
+      else if (agentGood(V, ag.f, nf)) { ag.x = nx; ag.y = ny; ag.f = nf; moved = true; }
       else {
-        let r = rng() * tot, k = 0; while (k < K - 1 && r > wts[k]) { r -= wts[k]; k++; }
-        ag.hx = Math.cos(ang[k]); ag.hy = Math.sin(ang[k]); ag.steps = P.turn;
+        const tryRot = (ang) => { const ca = Math.cos(ang), sa = Math.sin(ang), vx = ag.hx * ca - ag.hy * sa, vy = ag.hx * sa + ag.hy * ca; const x2 = ag.x + s * vx, y2 = ag.y + s * vy, c2 = cellAt(x2, y2), f2 = c2 >= 0 ? V.cellIdx[c2] : -1; if (agentGood(V, ag.f, f2)) { ag.x = x2; ag.y = y2; ag.f = f2; return true; } return false; };
+        const first = rng() < 0.5 ? Math.PI / 4 : -Math.PI / 4;
+        moved = tryRot(first) || tryRot(-first);
       }
+      if (moved) st.gate[ag.f]++;
     }
-    const nx = ag.x + ag.hx * step, ny = ag.y + ag.hy * step;
-    const c = cellAt(nx, ny), f2 = c >= 0 ? V.cellIdx[c] : -1;
-    if (f2 < 0 || !agentVisible(V, ag.f, f2)) { ag.steps = 0; }
-    else { ag.x = nx; ag.y = ny; if (f2 !== ag.f) { st.gate[f2]++; ag.f = f2; } ag.steps--; }
-    ag.age++;
-    if (ag.age >= P.life) st.list.splice(q, 1);
+    if (ag.frame >= P.life) st.list.splice(i, 1);
   }
   st.t++;
 }

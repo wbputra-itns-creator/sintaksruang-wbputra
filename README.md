@@ -1,6 +1,6 @@
 # SintaksRuang — analisis space syntax di browser
 
-Aplikasi web untuk analisis **space syntax** yang terinspirasi oleh depthmapX. Aplikasi ini dibuat untuk mahasiswa arsitektur, perencanaan kota, dan desain interior. Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). Tidak perlu instalasi, tidak perlu server, dan file denah tidak diunggah ke mana pun.
+Aplikasi web untuk analisis **space syntax** yang mengikuti algoritma depthmapX (UCL). Hasil VGA, axial, dan segmen telah dicocokkan angka demi angka dengan `depthmapXcli` resmi (lihat *Kesesuaian dengan depthmapX*). Aplikasi ini dibuat untuk mahasiswa arsitektur, perencanaan kota, dan desain interior. Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). Tidak perlu instalasi, tidak perlu server, dan file denah tidak diunggah ke mana pun.
 
 ## Fitur
 
@@ -9,11 +9,11 @@ Aplikasi web untuk analisis **space syntax** yang terinspirasi oleh depthmapX. A
 | **Baris menu** | File, Edit, Tampilan, Peta, Alat, Analisis, Bantuan berisi semua fitur, lengkap dengan submenu, tanda centang, pintasan papan ketik (F10 + tombol panah), proyek baru, tambah layer dari file, pilih semua, dan sembunyikan panel |
 | **Impor** | DXF ASCII (LINE, LWPOLYLINE/POLYLINE + bulge, ARC, CIRCLE, ELLIPSE, SPLINE perkiraan, BLOCK/INSERT bersarang), GeoJSON (lintang/bujur diproyeksikan otomatis ke meter), TXT/CSV `x1,y1,x2,y2` |
 | **Layer** | Peran tiap layer: *Dinding*, *Axial / As jalan*, atau *Abaikan*. Skala mm/cm → meter. Alat gambar dinding & garis axial, hapus, dan *undo* |
-| **VGA** | Grid, isi ruang (*flood fill*), graf visibilitas; Connectivity, Visual Integration [HH], Mean Depth, Node Count, Total Depth, Entropy (radius n atau langkah), Clustering Coefficient, Control, Controllability; properti isovist (luas, keliling, kekompakan, radial maks/min/rata-rata, drift); Visual & Metric Step Depth |
+| **VGA** | Grid, isi ruang (*flood fill*, aturan sama dengan depthmapX), graf visibilitas; Connectivity, Point First/Second Moment, Visual Integration [HH] / [P-value] / [Tekl], Visual Mean Depth, Node Count, Entropy, Relativised Entropy (radius n atau langkah), Visual Clustering Coefficient, Control, Controllability; properti isovist eksak (Area, Perimeter, Compactness, Occlusivity, Drift Angle/Magnitude, Max/Min Radial); Visual, Metric, dan Angular Step Depth |
 | **Isovist** | Isovist eksak dari titik mana pun: luas, keliling, kekompakan, oklusivitas, drift |
-| **Axial** | Connectivity, Control, Integration [HH], Mean/Total Depth, Node Count, Entropy, Choice & Choice [Norm] untuk banyak radius (mis. `n,3`); Intelligibility (R²); Step Depth |
-| **Segmen** | Peta segmen dari garis axial (pecah di perpotongan + hapus stub) atau dari as jalan; analisis sudut tulip 1024 dengan radius metrik; T1024 Integration, Choice, Mean Depth, Node Count, Total Length, **NAIN** & **NACH**; Angular Step Depth |
-| **Agen** | Simulasi pergerakan agen (*gate counts*) dengan animasi |
+| **Axial** | Connectivity, Line Length, Control, Controllability, Integration [HH] / [P-value] / [Tekl], Mean Depth, Node Count, Entropy, Relativised Entropy, Harmonic Mean Depth, Intensity, Choice & Choice [Norm], serta (opsional) RA, RRA, Total Depth, RA [Penn] untuk banyak radius (mis. `n,3`); Choice mode *seperti depthmapX* atau *eksak*; Intelligibility (R²); Step Depth |
+| **Segmen** | Peta segmen dari garis axial (pecah di perpotongan, hapus stub opsional) atau dari as jalan; analisis sudut tulip 1024 dengan radius metrik, langkah, atau sudut; Angular Connectivity, Connectivity, Segment Length, Axial Line Ref, T1024 Choice / Integration / Node Count / Total Depth, **NAIN** & **NACH**; Angular, Topological, dan Metric Step Depth |
+| **Agen** | Simulasi agen aturan *standard* depthmapX (laju lepas 0,1; 5000 langkah; umur 1000; medan pandang 15 bin; belok tiap 3 langkah) dengan animasi; menghasilkan *Gate Counts* |
 | **Tampilan** | Skema warna (spektral ala depthmap, Axmanesque, Viridis, dll.), kelas kontinu, interval sama, atau kuantil, rentang manual, legenda, statistik, scatter plot + R² |
 | **Ekspor** | PNG (dengan legenda & skala), CSV atribut, GeoJSON (untuk QGIS), DXF garis, simpan/buka proyek (`.srproj.json`) |
 
@@ -103,17 +103,41 @@ Bila memakai Pages, buat proyek Pages yang terhubung ke repo ini. Kosongkan buil
   ```
 - **Mengganti nama aplikasi:** cari-dan-ganti teks `SintaksRuang` (judul, header, layar sambutan, konstanta `APP_NAME`) di `dev/src/`, lalu jalankan `npm run build`. Jangan ubah `PROJECT_ID`, karena konstanta ini menjadi penanda file proyek lama.
 
+## Kesesuaian dengan depthmapX
+
+Setiap modul diuji dengan menjalankan `depthmapXcli` 0.8.0 resmi dan aplikasi ini pada denah yang sama, lalu membandingkan nilainya sel per sel atau garis per garis.
+
+| Analisis | Data uji | Hasil |
+|---|---|---|
+| Sel terisi VGA | denah galeri, grid 0,5 m | 3.832 sel, posisi identik |
+| VGA global (Connectivity, Point Moments, Integration [HH]/[P-value]/[Tekl], Mean Depth, Node Count, Entropy, Relativised Entropy) | 3.832 sel | 100% identik |
+| VGA lokal (Clustering Coefficient, Control, Controllability) | grid 1 m, 852 sel | 100% identik |
+| Visual / Metric / Angular Step Depth | 3.832 sel | identik; *Metric Shortest-Path Angle* beda di 11 sel karena jalur setara (urutan pengambilan dari antrean) |
+| Properti isovist | 3.832 sel | ±97–99,7% sel identik; selisih hanya pada sel yang tepat segaris dengan ujung dinding |
+| Axial (Rn & R3, 34 kolom) | 25 garis | 31 kolom identik, termasuk Choice (generator acak depthmapX ikut ditiru); 3 sisanya lihat catatan di bawah |
+| Segmen tulip 1024 (radius metrik, langkah, sudut) | 66 segmen + grid uji | semua kolom identik, termasuk T1024 Choice |
+
+Dua kolom axial sengaja mengikuti kode sumber depthmapX terbaru (cabang *master*), bukan biner 0.8.0. Biner 0.8.0 mengisi **Integration [P-value]** dengan nilai yang sama dengan [HH] (bug), dan memakai rumus lama untuk **RA [Penn]** pada radius n.
+
+**Choice** dihitung untuk pasangan berurutan (A→B dan B→A), sama seperti depthmapX. Mode *seperti depthmapX* memilih satu jalur per pasangan (untuk axial, dengan pengacak yang sama seperti depthmapX), sehingga angkanya identik. Mode *eksak* membagi rata ke semua jalur terpendek yang setara.
+
 ## Catatan metode & batasan
 
-- **Visibilitas VGA:** dua sel saling terlihat bila ruas antar-pusat sel tidak memotong dinding (batas inklusif, sehingga pandangan tidak "bocor" lewat sudut dinding yang bertemu). Sel yang dilewati dinding tidak diisi. Implementasi ini sudah diuji sama persis dengan pengecekan brute-force.
-- **Integration [HH]:** RA = 2(MD−1)/(k−2), RRA = RA/D<sub>k</sub>, I = 1/RRA dengan nilai *diamond* D<sub>k</sub>. Jika semua elemen terhubung langsung (MD = 1), integrasi tak terhingga dan ditampilkan sebagai "tanpa nilai".
-- **Choice:** *betweenness* untuk pasangan tak berurutan, dengan pembagian rata bila ada beberapa rute terpendek.
-- **Segmen:** sudut dikuantisasi 1024 bin per 180° (90° = 1). Radius metrik diukur sepanjang rute dari titik tengah segmen asal ke titik tengah segmen tujuan. NAIN = NC<sup>1,2</sup>/(TD+2), NACH = log(CH+1)/log(TD+3).
-- **Clustering coefficient:** dihitung eksak bila konektivitas ≤ 256. Di atas itu, dipakai sampel 256 tetangga (galat median ≈ 1%, umumnya < 3%).
-- **Properti isovist per sel** memakai 360 sinar (galat luas < 5% terhadap isovist eksak). Alat *Isovist* untuk satu titik dihitung eksak.
-- **Agen** memakai aturan sederhana: memilih arah acak dalam medan pandang dengan bobot luas yang terlihat, berjalan *n* langkah, lalu memilih lagi. Hasilnya mirip, tetapi tidak identik, dengan agen depthmapX.
-- **Belum tersedia** (dibanding depthmapX desktop): pembuatan *all-line map* & reduksi *fewest-line*, peta konveks, *unlink*, VGA metrik/sudut, dan impor DWG/MIF. Garis axial perlu digambar sendiri (di CAD atau dengan alat gambar di aplikasi).
-- Angka hasil bisa sedikit berbeda dari depthmapX karena detail implementasi, misalnya posisi grid dan deteksi sambungan garis. Untuk perbandingan antar-desain, gunakan pengaturan yang sama.
+- **Hapus stub** pada peta segmen tidak aktif secara bawaan, sama dengan dialog depthmapX. Bila dicentang, nilai bawaannya 40%.
+- **Agen** memakai aturan *standard* depthmapX. Karena memakai bilangan acak, *gate counts* tidak akan sama persis antar-jalankan, tetapi polanya setara.
+- **Belum tersedia** (dibanding depthmapX desktop):
+  - pembuatan *all-line map* dan reduksi *fewest-line*;
+  - peta konveks, *pesh*, dan peta data;
+  - kalkulator atribut, *select by query*, dan *push values*;
+  - analisis VGA metrik, sudut, dan *through-vision* penuh (step depth-nya sudah ada);
+  - *link/unlink*;
+  - isovist sebagian dan isovist dari file;
+  - analisis berbobot;
+  - analisis segmen topologis/metrik penuh (step depth-nya sudah ada);
+  - tampilan 3D;
+  - mode pandang agen selain *standard*, dan jejak agen;
+  - skrip;
+  - impor NTF, MIF, CAT, RT1, dan GML.
 
 ## Batas ukuran (perkiraan)
 
@@ -130,4 +154,6 @@ Sebelum VGA dimulai, aplikasi memperkirakan memori dan waktu. Bila lebih dari ±
 
 ## Lisensi
 
-Kode aplikasi ini ditulis baru dan tidak menyalin kode depthmapX. depthmapX sendiri berlisensi GPL-3.0. Pilih lisensi untuk repo Anda, mis. MIT atau GPL-3.0, lalu tambahkan file `LICENSE` lewat **Add file → Create new file → LICENSE** di GitHub.
+Mesin analisis (`dev/src/worker.js`, `dev/src/geom.js`, dan bagian agen di `dev/src/app3_analysis.js`) memuat algoritma yang diterjemahkan dari kode sumber depthmapX. Contohnya kuantisasi tulip 1024, aturan pengambilan antrean dan penghitungan Choice segmen, pengacak `pafrand` untuk Choice axial, aturan isi ruang, dan aturan agen *standard*. depthmapX berlisensi **GNU GPL-3.0** (© 2000–2010 UCL, Alasdair Turner; © 2011–2012 Tasos Varoudis; © 2017–2018 Petros Koutsolampros). Karena itu, SintaksRuang juga dirilis dengan **GPL-3.0**. Teks lengkapnya ada di file `LICENSE` (disalin dari `releases/gplv3.txt` di kode sumber depthmapX).
+
+Konsekuensinya, siapa pun boleh memakai, mengubah, dan membagikan aplikasi ini, termasuk untuk kuliah. Namun, versi turunan yang dibagikan juga harus menyertakan kode sumbernya dengan lisensi yang sama. Untuk aplikasi web, cukup dengan membiarkan repo GitHub publik.

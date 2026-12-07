@@ -502,7 +502,7 @@ const HELP = {
     <li>Navigasi: roda mouse = zoom, seret = geser, tombol <em>Paskan</em> (Z) untuk melihat seluruh denah.</li>
     <li>Semua perhitungan berjalan di komputer Anda memakai beberapa inti CPU sekaligus. Tidak ada data yang diunggah.</li>
     <li>Bila isian VGA "bocor" ke luar bangunan, ada celah di dinding luar. Perbaiki dengan alat <em>Gambar dinding</em> lalu isi ulang.</li>
-    <li>Hasil di aplikasi ini mengikuti rumus space syntax standar; angka bisa berbeda tipis dari depthmapX karena detail implementasi (mis. cara grid diletakkan, cara sambungan garis dideteksi).</li>
+    <li>Hasil telah diuji langsung terhadap depthmapXcli resmi: VGA, axial, dan segmen (termasuk Choice) memberikan angka yang sama; isovist sama untuk ±98% sel (beda hanya pada sel yang tepat segaris dengan ujung dinding).</li>
   </ul>`,
   vga: `<h3>Visibility Graph Analysis (VGA)</h3>
   <p>Ruang dipecah menjadi grid sel. Dua sel saling terhubung bila garis lurus antara pusat keduanya tidak memotong dinding. Graf visibilitas ini kemudian dianalisis seperti graf space syntax.</p>
@@ -541,11 +541,14 @@ const HELP = {
     <tr><td>Integration [HH]</td><td>Kedekatan relatif suatu elemen ke semua elemen lain (Hillier &amp; Hanson). Tinggi = mudah dijangkau.</td><td><span class="formula">RA = 2(MD−1)/(k−2); RRA = RA/D<sub>k</sub>; I = 1/RRA</span><br><small>D<sub>k</sub> = 2{k[log₂((k+2)/3) − 1] + 1} / [(k−1)(k−2)]</small></td></tr>
     <tr><td>Node Count</td><td>Jumlah elemen yang terjangkau dalam radius (termasuk diri sendiri).</td><td>NC</td></tr>
     <tr><td>Entropy</td><td>Ketidakmerataan sebaran kedalaman.</td><td><span class="formula">−Σ p<sub>d</sub> log₂ p<sub>d</sub></span></td></tr>
-    <tr><td>Choice</td><td>Seberapa sering elemen dilewati rute terpendek antar semua pasangan (pergerakan "lewat").</td><td>betweenness, pasangan tak berurutan</td></tr>
+    <tr><td>Choice</td><td>Seberapa sering elemen dilewati rute terpendek antar semua pasangan (pergerakan "lewat").</td><td>pasangan berurutan (A→B dan B→A), seperti depthmapX. Mode <em>seperti depthmapX</em> memakai satu jalur per pasangan; mode <em>eksak</em> membagi rata antar jalur setara.</td></tr>
     <tr><td>Control</td><td>Seberapa besar elemen "menguasai" tetangganya.</td><td><span class="formula">Σ 1/k<sub>tetangga</sub></span></td></tr>
-    <tr><td>Visual Clustering Coefficient</td><td>Proporsi pasangan tetangga yang juga saling melihat — tinggi di ruang cembung, rendah di persimpangan.</td><td>sampel 256 tetangga bila k &gt; 256</td></tr>
-    <tr><td>Visual Controllability</td><td>Rasio sel terlihat langsung terhadap sel dalam 2 langkah.</td><td><span class="formula">n₁ / (n₁ + n₂)</span></td></tr>
-    <tr><td>Isovist Area, Perimeter, Compactness, Drift, Max/Min Radial</td><td>Bentuk bidang pandang dari tiap sel (360 sinar).</td><td><span class="formula">kekompakan = 4πA/P²</span></td></tr>
+    <tr><td>Visual Clustering Coefficient</td><td>Proporsi pasangan tetangga yang juga saling melihat — tinggi di ruang cembung, rendah di persimpangan.</td><td>eksak</td></tr>
+    <tr><td>Controllability</td><td>Rasio elemen terhubung langsung terhadap elemen dalam 2 langkah.</td><td>VGA: k / |gabungan tetangga para tetangga|; axial: n₁/(n₁+n₂)</td></tr>
+    <tr><td>Integration [P-value], [Tekl]</td><td>Varian normalisasi integrasi (nilai-P Hillier & Hanson; Teklenburg dkk.).</td><td><span class="formula">P: RA/P<sub>k</sub>, P<sub>k</sub> = 2(k − log₂k − 1)/[(k−1)(k−2)]</span><br><span class="formula">Tekl: ln(½(k−2)) / ln(TD − k + 1)</span></td></tr>
+    <tr><td>Relativised Entropy, Harmonic Mean Depth, Intensity</td><td>Ukuran sebaran kedalaman tambahan seperti di depthmapX.</td><td>rumus Turner (2001)</td></tr>
+    <tr><td>Point First / Second Moment</td><td>Jumlah jarak / kuadrat jarak ke semua sel yang terlihat.</td><td>Σd, Σd²</td></tr>
+    <tr><td>Isovist Area, Perimeter, Compactness, Occlusivity, Drift Angle/Magnitude, Max/Min Radial</td><td>Bentuk bidang pandang eksak dari tiap sel.</td><td><span class="formula">kekompakan = 4πA/P²</span></td></tr>
     <tr><td>T1024 Integration</td><td>Integrasi sudut (segmen).</td><td><span class="formula">NC² / TD</span></td></tr>
     <tr><td>NAIN</td><td>Normalised angular integration.</td><td><span class="formula">NC<sup>1,2</sup> / (TD + 2)</span></td></tr>
     <tr><td>NACH</td><td>Normalised angular choice.</td><td><span class="formula">log(CH + 1) / log(TD + 3)</span></td></tr>
@@ -646,13 +649,18 @@ function init() {
   $('#btnRunAxial').onclick = runAxial;
   $('#btnAxStep').onclick = axialStepDepth;
   $('#btnRunSeg').onclick = runSeg;
-  $('#btnSegStep').onclick = segStepDepth;
+  $('#btnSegStep').onclick = () => segStepDepth('angular');
+  $('#btnSegTopo').onclick = () => segStepDepth('topological');
+  $('#btnSegMet').onclick = () => segStepDepth('metric');
+  $('#btnAngStep').onclick = () => vgaStepDepth('angular');
   $('#btnAgents').onclick = startAgents;
   $('#btnAgentsStop').onclick = () => { if (!S.agents) { toast('Tidak ada simulasi agen yang berjalan.'); return; } stopAgents(); };
   $('#agentStop').onclick = () => stopAgents();
   $('#btnCancel').onclick = () => { if (S.busy) Pool.cancel(); if (S.agents) stopAgents(); };
   $('#ldCancel').onclick = () => { $('#ldCancel').disabled = true; $('#ldCancel').textContent = 'Membatalkan…'; Pool.cancel(); };
   const syncSeg = () => { const ax = $('#segSrc').value === 'axial'; $('#stubRow').hidden = !ax; $('#splitRow').hidden = ax; };
+  $('#segStubOn').addEventListener('change', () => { $('#segStub').disabled = !$('#segStubOn').checked; status($('#segStubOn').checked ? 'Stub axial yang lebih pendek dari ' + $('#segStub').value + '% akan dihapus.' : 'Stub axial tidak dihapus (bawaan depthmapX).'); });
+  $('#segRadType').addEventListener('change', () => { const t = $('#segRadType').value; $('#segRadii').value = t === 'metric' ? 'n,400,800,1200' : t === 'steps' ? 'n,3,5' : 'n,1,2'; status('Jenis radius segmen: ' + ({ metric: 'metrik', steps: 'langkah (topologis)', angular: 'sudut' })[t] + '.'); });
   $('#segSrc').addEventListener('change', syncSeg); $('#segSrc').addEventListener('sync', syncSeg); syncSeg();
   window.addEventListener('resize', () => { resize(); drawLegend(); drawScatter(); });
   new ResizeObserver(() => resize()).observe($('#stage'));

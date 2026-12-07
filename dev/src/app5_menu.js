@@ -121,7 +121,7 @@ function showScatter() {
 function showAbout() {
   const cores = navigator.hardwareConcurrency || '?';
   ask('Tentang ' + APP_NAME, `<p><b>${APP_NAME}</b> versi ${APP_VERSION} — analisis space syntax di browser: VGA, isovist, peta axial, analisis segmen sudut, dan simulasi agen.</p>
-    <p>Terinspirasi oleh <b>depthmapX</b> (UCL Space Syntax). Kode ditulis ulang dari nol; rumus mengikuti Hillier &amp; Hanson (1984), Turner dkk. (2001), dan Hillier, Yang &amp; Turner (2012).</p>
+    <p>Mengikuti algoritma <b>depthmapX</b> (UCL Space Syntax) dan telah dicocokkan angka demi angka dengan depthmapXcli resmi untuk VGA, isovist, axial, dan segmen. Sebagian algoritma diterjemahkan dari kode sumber depthmapX (© UCL, Alasdair Turner, Tasos Varoudis, Petros Koutsolampros) sehingga aplikasi ini dirilis dengan lisensi <b>GPL-3.0</b>.</p>
     <table><tr><td>Inti CPU terdeteksi</td><td>${cores}</td></tr><tr><td>Worker perhitungan</td><td>${Pool.inline ? 'mode satu-utas' : Pool.size}</td></tr>
     <tr><td>Memori bersama (SharedArrayBuffer)</td><td>${CAN_SHARE ? 'aktif' : 'tidak aktif'}</td></tr><tr><td>Batas aman VGA</td><td>${fmtInt(maxCells())} sel</td></tr></table>
     <p><small>Semua perhitungan berjalan di komputer Anda; file tidak diunggah ke mana pun.</small></p>`,
@@ -234,24 +234,35 @@ const MENU_DEFS = [
         { label: 'Jalankan VGA', act: () => { openStep('stepVGA'); return runVGA(); }, dim: !countFilled() },
         '-',
         { label: 'Visual step depth dari pilihan', act: () => vgaStepDepth('visual'), dim: !(ready && S.sel.size && S.active === 'vga') },
-        { label: 'Metric step depth dari pilihan', act: () => vgaStepDepth('metric'), dim: !(ready && S.sel.size && S.active === 'vga') }] },
+        { label: 'Metric step depth dari pilihan', act: () => vgaStepDepth('metric'), dim: !(ready && S.sel.size && S.active === 'vga') },
+        { label: 'Angular step depth dari pilihan', act: () => vgaStepDepth('angular'), dim: !(ready && S.sel.size && S.active === 'vga') }] },
       { label: 'Isovist dari titik', key: 'I', act: () => setTool('isovist') },
       '-',
       { label: 'Axial', sub: () => [
         { label: 'Toleransi sambungan…', act: () => focusInput('stepAxial', 'axTol', 'Ketik toleransi sambungan (0 bila garis sudah saling memotong).') },
         { label: 'Radius axial…', act: () => focusInput('stepAxial', 'axRadii', 'Ketik radius dipisah koma, mis. n,3') },
         { label: 'Hitung Choice', check: $('#axChoice').checked, act: () => toggleCheck('axChoice', 'Choice axial') },
+        { label: 'Choice seperti depthmapX', radio: $('#axChoiceMode').value === 'official', act: () => { $('#axChoiceMode').value = 'official'; status('Choice axial: seperti depthmapX.'); } },
+        { label: 'Choice eksak (semua jalur setara)', radio: $('#axChoiceMode').value === 'exact', act: () => { $('#axChoiceMode').value = 'exact'; status('Choice axial: eksak.'); } },
+        { label: 'Ukuran lokal (Control, Controllability)', check: $('#axLocal').checked, act: () => toggleCheck('axLocal', 'Ukuran lokal axial') },
+        { label: 'RA, RRA, Total Depth, RA [Penn]', check: $('#axFull').checked, act: () => toggleCheck('axFull', 'Keluaran lengkap axial') },
         '-',
         { label: 'Jalankan analisis axial', act: () => { openStep('stepAxial'); return runAxial(); } },
         { label: 'Step depth dari garis terpilih', act: axialStepDepth, dim: !(S.axial && S.active === 'axial' && S.sel.size) }] },
       { label: 'Segmen (sudut)', sub: () => [
         { label: 'Sumber: garis axial', radio: $('#segSrc').value === 'axial', act: () => { $('#segSrc').value = 'axial'; $('#segSrc').dispatchEvent(new Event('change')); status('Sumber segmen: garis axial.'); } },
         { label: 'Sumber: as jalan', radio: $('#segSrc').value === 'centre', act: () => { $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change')); status('Sumber segmen: as jalan.'); } },
-        { label: 'Radius metrik…', act: () => focusInput('stepSeg', 'segRadii', 'Ketik radius metrik dipisah koma, mis. n,400,800,1200') },
+        '-',
+        ...[['metric', 'Radius metrik'], ['steps', 'Radius langkah (topologis)'], ['angular', 'Radius sudut']].map(([v, l]) => ({ label: l, radio: $('#segRadType').value === v, act: () => { $('#segRadType').value = v; $('#segRadType').dispatchEvent(new Event('change')); } })),
+        { label: 'Nilai radius…', act: () => focusInput('stepSeg', 'segRadii', 'Ketik radius dipisah koma, mis. n,400,800,1200') },
         { label: 'Hitung Choice (NACH)', check: $('#segChoice').checked, act: () => toggleCheck('segChoice', 'Choice segmen') },
+        { label: 'Choice seperti depthmapX', radio: $('#segChoiceMode').value === 'official', act: () => { $('#segChoiceMode').value = 'official'; status('Choice segmen: seperti depthmapX.'); } },
+        { label: 'Choice eksak (semua jalur setara)', radio: $('#segChoiceMode').value === 'exact', act: () => { $('#segChoiceMode').value = 'exact'; status('Choice segmen: eksak.'); } },
         '-',
         { label: 'Jalankan analisis segmen', act: () => { openStep('stepSeg'); return runSeg(); } },
-        { label: 'Angular step depth dari pilihan', act: segStepDepth, dim: !(S.seg && S.active === 'seg' && S.sel.size) }] },
+        { label: 'Angular step depth dari pilihan', act: () => segStepDepth('angular'), dim: !(S.seg && S.active === 'seg' && S.sel.size) },
+        { label: 'Topological step depth dari pilihan', act: () => segStepDepth('topological'), dim: !(S.seg && S.active === 'seg' && S.sel.size) },
+        { label: 'Metric step depth dari pilihan', act: () => segStepDepth('metric'), dim: !(S.seg && S.active === 'seg' && S.sel.size) }] },
       { label: 'Simulasi agen', sub: () => [
         { label: 'Pengaturan agen…', act: () => focusInput('stepAgent', 'agRate', 'Atur parameter agen di panel kiri, lalu klik "Jalankan agen".') },
         { label: 'Jalankan agen', act: () => { openStep('stepAgent'); return startAgents(); }, dim: !countFilled() || !!S.agents },

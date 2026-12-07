@@ -1,3 +1,6 @@
+/* SintaksRuang — geometri. Aturan isi ruang & kuantisasi sudut segmen
+ * diterjemahkan dari depthmapX/salalib (GPL-3.0, © UCL, A. Turner, T. Varoudis,
+ * P. Koutsolampros). Dirilis di bawah GPL-3.0 — lihat file LICENSE. */
 /* =====================================================================
  * SintaksRuang — geometri, impor/ekspor, warna
  * ===================================================================== */
@@ -65,37 +68,73 @@ Geo.makeGrid = function (bbox, s) {
   return { x0, y0, s, w, h };
 };
 Geo.blockCells = function (g, segs) {
+  // sel yang disentuh dinding (untuk tampilan) + daftar dinding per sel (untuk aturan isian ala depthmapX)
   const { x0, y0, s, w, h } = g;
   const blocked = new Uint8Array(w * h);
   const e = 1e-7;
-  for (let k = 0; k < segs.length; k += 4) {
-    const ax = segs[k], ay = segs[k + 1], bx = segs[k + 2], by = segs[k + 3];
-    let j0 = Math.floor((Math.min(ay, by) - y0) / s - e), j1 = Math.floor((Math.max(ay, by) - y0) / s + e);
-    j0 = Math.max(0, j0); j1 = Math.min(h - 1, j1);
-    for (let j = j0; j <= j1; j++) {
-      const yb0 = y0 + j * s - e * s, yb1 = y0 + (j + 1) * s + e * s;
-      let xa, xb;
-      if (Math.abs(by - ay) < 1e-12) { xa = Math.min(ax, bx); xb = Math.max(ax, bx); }
-      else {
-        let t0 = (yb0 - ay) / (by - ay), t1 = (yb1 - ay) / (by - ay);
-        if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
-        t0 = Math.max(0, t0); t1 = Math.min(1, t1);
-        if (t0 > t1) continue;
-        const p = ax + (bx - ax) * t0, q = ax + (bx - ax) * t1;
-        xa = Math.min(p, q); xb = Math.max(p, q);
+  const touch = (cb) => {
+    for (let k = 0; k < segs.length; k += 4) {
+      const ax = segs[k], ay = segs[k + 1], bx = segs[k + 2], by = segs[k + 3];
+      let j0 = Math.floor((Math.min(ay, by) - y0) / s - e), j1 = Math.floor((Math.max(ay, by) - y0) / s + e);
+      j0 = Math.max(0, j0); j1 = Math.min(h - 1, j1);
+      for (let j = j0; j <= j1; j++) {
+        const yb0 = y0 + j * s - e * s, yb1 = y0 + (j + 1) * s + e * s;
+        let xa, xb;
+        if (Math.abs(by - ay) < 1e-12) { xa = Math.min(ax, bx); xb = Math.max(ax, bx); }
+        else {
+          let t0 = (yb0 - ay) / (by - ay), t1 = (yb1 - ay) / (by - ay);
+          if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
+          t0 = Math.max(0, t0); t1 = Math.min(1, t1);
+          if (t0 > t1) continue;
+          const p = ax + (bx - ax) * t0, q = ax + (bx - ax) * t1;
+          xa = Math.min(p, q); xb = Math.max(p, q);
+        }
+        let i0 = Math.floor((xa - x0) / s - e), i1 = Math.floor((xb - x0) / s + e);
+        i0 = Math.max(0, i0); i1 = Math.min(w - 1, i1);
+        for (let i = i0; i <= i1; i++) cb(j * w + i, k >> 2);
       }
-      let i0 = Math.floor((xa - x0) / s - e), i1 = Math.floor((xb - x0) / s + e);
-      i0 = Math.max(0, i0); i1 = Math.min(w - 1, i1);
-      for (let i = i0; i <= i1; i++) blocked[j * w + i] = 1;
     }
-  }
+  };
+  const cnt = new Int32Array(w * h + 1);
+  touch((c) => { blocked[c] = 1; cnt[c + 1]++; });
+  for (let c = 0; c < w * h; c++) cnt[c + 1] += cnt[c];
+  const items = new Int32Array(cnt[w * h]), fp = cnt.slice(0, w * h);
+  touch((c, k) => { items[fp[c]++] = k; });
+  blocked.lines = { start: cnt, items, segs };
   return blocked;
 };
+/* ruas tertutup p1-p2 menyentuh/memotong dinding k (toleransi kecil) */
+function segTouch(segs, k, x1, y1, x2, y2, eps) {
+  const ax = segs[4 * k], ay = segs[4 * k + 1], bx = segs[4 * k + 2], by = segs[4 * k + 3];
+  const o = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const d1 = o(ax, ay, bx, by, x1, y1), d2 = o(ax, ay, bx, by, x2, y2), d3 = o(x1, y1, x2, y2, ax, ay), d4 = o(x1, y1, x2, y2, bx, by);
+  const la = Math.hypot(bx - ax, by - ay), lb = Math.hypot(x2 - x1, y2 - y1);
+  const sg = (v, L) => (v > eps * L ? 1 : v < -eps * L ? -1 : 0);
+  const s1 = sg(d1, la), s2 = sg(d2, la), s3 = sg(d3, lb), s4 = sg(d4, lb);
+  if (s1 * s2 < 0 && s3 * s4 < 0) return true;
+  const on = (px, py, qx, qy, rx, ry) => Math.min(px, qx) - eps <= rx && rx <= Math.max(px, qx) + eps && Math.min(py, qy) - eps <= ry && ry <= Math.max(py, qy) + eps;
+  if (s1 === 0 && on(ax, ay, bx, by, x1, y1)) return true;
+  if (s2 === 0 && on(ax, ay, bx, by, x2, y2)) return true;
+  if (s3 === 0 && on(x1, y1, x2, y2, ax, ay)) return true;
+  if (s4 === 0 && on(x1, y1, x2, y2, bx, by)) return true;
+  return false;
+}
+Geo.segTouch = segTouch;
+/* isian (flood fill) 8-arah seperti depthmapX: pindah ke sel tetangga diizinkan bila
+   garis pusat-ke-pusat tidak menyentuh dinding yang melewati salah satu sel */
 Geo.floodFill = function (g, blocked, filled, si, sj) {
-  const { w, h } = g;
+  const { w, h, x0, y0, s } = g;
   if (si < 0 || sj < 0 || si >= w || sj >= h) return 0;
   const start = sj * w + si;
-  if (blocked[start] || filled[start]) return 0;
+  if (filled[start]) return 0;
+  const L = blocked.lines, eps = s * 1e-9;
+  const cx = (c) => x0 + ((c % w) + 0.5) * s, cy = (c) => y0 + (((c / w) | 0) + 0.5) * s;
+  const crosses = (a, b) => {
+    if (!L) return !!(blocked[a] || blocked[b]);
+    const x1 = cx(a), y1 = cy(a), x2 = cx(b), y2 = cy(b);
+    for (const c of [a, b]) for (let p = L.start[c]; p < L.start[c + 1]; p++) if (segTouch(L.segs, L.items[p], x1, y1, x2, y2, eps)) return true;
+    return false;
+  };
   const q = new Int32Array(w * h);
   let head = 0, tail = 0, added = 0;
   q[tail++] = start; filled[start] = 1; added++;
@@ -106,7 +145,8 @@ Geo.floodFill = function (g, blocked, filled, si, sj) {
       const ni = i + di, nj = j + dj;
       if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
       const nc = nj * w + ni;
-      if (blocked[nc] || filled[nc]) continue;
+      if (filled[nc]) continue;
+      if ((blocked[nc] || blocked[c]) && crosses(c, nc)) continue;
       filled[nc] = 1; q[tail++] = nc; added++;
     }
   }
@@ -240,7 +280,7 @@ Geo.segmentGraph = function (segs, parent, jt) {
     }
   }
   // edge: state (a, keluar di ujung ea) -> state (b, masuk di ujung eb)
-  const edges = []; // [from, to, bins]
+  const edges = [], edgeX = []; // [from, to, bins], sudut/90°
   const conn = new Int32Array(N);
   const nbSets = Array.from({ length: N }, () => new Set());
   for (const nd of nodes) {
@@ -256,9 +296,11 @@ Geo.segmentGraph = function (segs, parent, jt) {
       if (eb === 1) { vx = -vx; vy = -vy; }
       const la = Math.hypot(ux, uy), lb = Math.hypot(vx, vy);
       let cs = (ux * vx + uy * vy) / (la * lb); cs = Math.max(-1, Math.min(1, cs));
-      const bins = Math.round(Math.acos(cs) / Math.PI * 1024);
+      // sama dengan depthmapX (tulip 1024, setengah lingkaran 513 bin): x = sudut/90°, bin = floor(x * 256.5)
+      const xw = 2 * Math.acos(cs) / Math.PI;
+      const bins = Math.floor(xw * 256.5);
       const from = 2 * a + (ea === 1 ? 0 : 1), to = 2 * b + (eb === 0 ? 0 : 1);
-      edges.push(from, to, bins);
+      edges.push(from, to, bins); edgeX.push(xw);
       nbSets[a].add(b);
     }
   }
@@ -267,14 +309,14 @@ Geo.segmentGraph = function (segs, parent, jt) {
   const outStart = new Int32Array(S + 1), inStart = new Int32Array(S + 1);
   for (let e = 0; e < Ecount; e++) { outStart[edges[3 * e] + 1]++; inStart[edges[3 * e + 1] + 1]++; }
   for (let i = 0; i < S; i++) { outStart[i + 1] += outStart[i]; inStart[i + 1] += inStart[i]; }
-  const outTo = new Int32Array(Ecount), outW = new Int32Array(Ecount), inFrom = new Int32Array(Ecount), inW = new Int32Array(Ecount);
+  const outTo = new Int32Array(Ecount), outW = new Int32Array(Ecount), outX = new Float64Array(Ecount), inFrom = new Int32Array(Ecount), inW = new Int32Array(Ecount);
   const po = outStart.slice(0, S), pi = inStart.slice(0, S);
   for (let e = 0; e < Ecount; e++) {
     const f = edges[3 * e], t = edges[3 * e + 1], w = edges[3 * e + 2];
-    outTo[po[f]] = t; outW[po[f]++] = w;
+    outTo[po[f]] = t; outX[po[f]] = edgeX[e]; outW[po[f]++] = w;
     inFrom[pi[t]] = f; inW[pi[t]++] = w;
   }
-  return { segs, parent, N, len, conn, outStart, outTo, outW, inStart, inFrom, inW };
+  return { segs, parent, N, len, conn, outStart, outTo, outW, outX, inStart, inFrom, inW };
 };
 
 /* ---------- isovist eksak dari satu titik ---------- */

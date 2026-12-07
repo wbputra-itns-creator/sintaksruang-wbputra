@@ -1,9 +1,15 @@
 /* =====================================================================
  * SintaksRuang — mesin analisis (berjalan di Web Worker)
  * VGA (visibility graph), properti isovist, analisis axial, analisis
- * segmen sudut (tulip 1024). Kode ditulis ulang dari nol; rumus mengikuti
- * literatur space syntax (Hillier & Hanson 1984; Turner dkk. 2001;
- * Hillier, Yang & Turner 2012).
+ * segmen sudut (tulip 1024), step depth.
+ *
+ * Sebagian algoritma diterjemahkan dari depthmapX/salalib (GPL-3.0):
+ *   Copyright (C) 2000-2010 University College London, Alasdair Turner
+ *   Copyright (C) 2011-2012 Tasos Varoudis
+ *   Copyright (C) 2017-2018 Petros Koutsolampros
+ * Program ini perangkat lunak bebas: Anda dapat mendistribusikan ulang
+ * dan/atau mengubahnya di bawah GNU General Public License versi 3 atau
+ * (sesuai pilihan Anda) versi yang lebih baru. Lihat file LICENSE.
  * ===================================================================== */
 'use strict';
 
@@ -151,6 +157,24 @@ const VisTask = {
 function dValue(k) {
   return 2 * (k * (Math.log2((k + 2) / 3) - 1) + 1) / ((k - 1) * (k - 2));
 }
+function pValue(k) { return 2 * (k - Math.log2(k) - 1) / ((k - 1) * (k - 2)); }
+function teklInteg(nc, td) { return Math.log(0.5 * (nc - 2)) / Math.log(td - nc + 1); }
+function palmtree(n, r) { if (n <= 1 || r <= 0) return 0; const rad = r < n - 1 ? r : n - 1; return rad * (n - 0.5 * (rad + 1)); }
+/* RNG depthmapX (pafrand): LCG 64-bit, g = 0x71A7FA85*g + 0xF5E958B9, keluaran (g>>32)&0x0FFFFFFF */
+function PafRand(seed) { this.hi = 0; this.lo = (seed === undefined ? 1 : seed) >>> 0; }
+PafRand.prototype.next = function () {
+  const M = 0x71A7FA85, lo = this.lo, hi = this.hi;
+  const a0 = lo & 0xffff, a1 = lo >>> 16, m0 = M & 0xffff, m1 = M >>> 16;
+  const mid = a0 * m1 + a1 * m0;
+  let low = a0 * m0 + (mid % 65536) * 65536;
+  let carry = Math.floor(low / 4294967296);
+  low = low % 4294967296;
+  let high = (a1 * m1 + Math.floor(mid / 65536) + carry + (Math.imul(M, hi) >>> 0)) % 4294967296;
+  low += 0xF5E958B9; carry = Math.floor(low / 4294967296); low = low % 4294967296;
+  high = (high + carry) % 4294967296;
+  this.lo = low; this.hi = high;
+  return high & 0x0FFFFFFF;
+};
 function integrationHH(td, nc) {
   if (nc < 3) return NaN;
   const md = td / (nc - 1);
@@ -165,7 +189,7 @@ function integrationHH(td, nc) {
 const VgaTask = {
   init(d) {
     const n = d.n, W = d.W, M = d.matrix;
-    const c = { n, W, M, radius: d.radius > 0 ? d.radius : Infinity, local: !!d.local, global: !!d.global };
+    const c = { n, W, M, radius: d.radius > 0 ? d.radius : Infinity, local: !!d.local, global: !!d.global, px: d.px, py: d.py };
     c.conn = new Int32Array(n); c.lo = new Int32Array(n); c.hi = new Int32Array(n);
     let spanSum = 0;
     for (let u = 0; u < n; u++) {
@@ -174,7 +198,7 @@ const VgaTask = {
       c.conn[u] = cnt; c.lo[u] = lo; c.hi[u] = hi; if (hi >= lo) spanSum += hi - lo + 1;
     }
     c.avgSpan = Math.max(1, spanSum / Math.max(1, n));
-    c.vis = new Uint32Array(W); c.fa = new Uint32Array(W); c.fb = new Uint32Array(W);
+    c.vis = new Uint32Array(W); c.fa = new Uint32Array(W); c.fb = new Uint32Array(W); c.U = new Uint32Array(W);
     c.hist = new Float64Array(4096);
     c.lastMask = (n & 31) ? ((1 << (n & 31)) - 1) : -1;
     return c;
@@ -222,66 +246,79 @@ const VgaTask = {
     return fCount > 0 ? depth : depth - 1;
   },
   run(c, from, to, progress) {
-    const len = to - from, { n, W, M, conn, lo, hi, hist } = c;
-    const R = {
-      conn: new Float64Array(len), td: new Float64Array(len), nc: new Float64Array(len),
-      md: new Float64Array(len), integ: new Float64Array(len), ent: new Float64Array(len),
-      control: new Float64Array(len), ctrlab: new Float64Array(len), clust: new Float64Array(len)
-    };
+    const len = to - from, { n, W, M, conn, lo, hi, hist, px, py, U } = c;
+    const keys = ['conn', 'fm', 'sm', 'nc', 'md', 'integ', 'integP', 'integT', 'ent', 'rent', 'control', 'ctrlab', 'clust'];
+    const R = {}; keys.forEach(k => R[k] = new Float64Array(len).fill(NaN));
     const radius = c.radius;
-    const need = c.global ? (c.local ? Math.max(radius, 2) : radius) : 2;
     let lastP = Date.now();
     for (let s = from; s < to; s++) {
       const i = s - from;
       R.conn[i] = conn[s];
-      if (c.global || c.local) {
-        const maxD = this.bfs(c, s, need);
-        if (c.global) {
-          let td = 0, nc = 1;
-          const lim = Math.min(maxD, radius, hist.length - 1);
-          for (let d = 1; d <= lim; d++) { td += d * hist[d]; nc += hist[d]; }
-          let ent = 0;
-          if (nc > 1) for (let d = 1; d <= lim; d++) { const p = hist[d] / (nc - 1); if (p > 0) ent -= p * Math.log2(p); }
-          R.td[i] = td; R.nc[i] = nc; R.md[i] = nc > 1 ? td / (nc - 1) : NaN;
-          R.integ[i] = integrationHH(td, nc); R.ent[i] = nc > 1 ? ent : NaN;
+      const base = s * W, l0 = lo[s], h0 = hi[s];
+      const k = conn[s];
+      // momen titik (jumlah jarak & kuadrat jarak ke sel terlihat) + ukuran lokal
+      let fm = 0, sm = 0, ctl = 0, clus = 0;
+      let uLo = W, uHi = -1;
+      if (c.local) U.fill(0);
+      for (let w = l0; w <= h0; w++) {
+        let b = M[base + w];
+        while (b) {
+          const t = b & -b; const v = (w << 5) + 31 - Math.clz32(t); b ^= t;
+          if (px) { const dd = Math.hypot(px[v] - px[s], py[v] - py[s]); fm += dd; sm += dd * dd; }
+          if (!c.local) continue;
+          ctl += 1 / conn[v];
+          const vb = v * W, vl = lo[v], vh = hi[v];
+          const l = vl > l0 ? vl : l0, h = vh < h0 ? vh : h0;
+          let cc = 0;
+          for (let x = l; x <= h; x++) { const a = M[base + x] & M[vb + x]; if (a) cc += popcnt(a); }
+          clus += cc;
+          for (let x = vl; x <= vh; x++) U[x] |= M[vb + x];
+          if (vl < uLo) uLo = vl; if (vh > uHi) uHi = vh;
         }
-        if (c.local) {
-          const h1 = hist[1] || 0, h2 = maxD >= 2 ? hist[2] : 0;
-          R.ctrlab[i] = (h1 + h2) > 0 ? h1 / (h1 + h2) : NaN;
+      }
+      if (px) { R.fm[i] = fm; R.sm[i] = sm; }
+      if (c.local && k > 1) {
+        let tot = 0; for (let x = uLo; x <= uHi; x++) if (U[x]) tot += popcnt(U[x]);
+        R.clust[i] = clus / (k * (k - 1)); R.control[i] = ctl; R.ctrlab[i] = tot > 0 ? k / tot : NaN;
+      }
+      if (c.global) {
+        const maxD = this.bfs(c, s, radius);
+        let td = 0, nc = 1;
+        const lim = Math.min(maxD, radius, hist.length - 1);
+        for (let d = 1; d <= lim; d++) { td += d * hist[d]; nc += hist[d]; }
+        R.nc[i] = nc;
+        if (nc > 1) {
+          const md = td / (nc - 1);
+          R.md[i] = md;
+          if (nc > 2 && md > 1) {
+            const ra = 2 * (md - 1) / (nc - 2);
+            R.integ[i] = 1 / (ra / dValue(nc));
+            R.integP[i] = 1 / (ra / pValue(nc));
+            if (td - nc + 1 > 1) R.integT[i] = teklInteg(nc, td);
+          }
+          let ent = 0, rent = 0, fact = 1;
+          for (let d = 1; d <= lim; d++) {
+            if (hist[d] > 0) {
+              const p = hist[d] / (nc - 1);
+              ent -= p * Math.log2(p);
+              fact *= (d + 1);
+              const q = (Math.pow(md, d) / fact) * Math.exp(-md);
+              rent += p * Math.log2(p / q);
+            }
+          }
+          R.ent[i] = ent; R.rent[i] = rent;
         }
         for (let d = 0; d <= Math.min(maxD + 1, hist.length - 1); d++) hist[d] = 0;
       }
-      if (c.local) {
-        const k = conn[s];
-        const base = s * W, l0 = lo[s], h0 = hi[s];
-        const p = k <= 256 ? 1 : 256 / k;
-        const rng = mulberry32((s * 2654435761) ^ 0x9e3779b9);
-        let ctl = 0, sum = 0, cnt = 0;
-        for (let w = l0; w <= h0; w++) {
-          let b = M[base + w];
-          while (b) {
-            const t = b & -b; const v = (w << 5) + 31 - Math.clz32(t); b ^= t;
-            ctl += 1 / conn[v];
-            if (k < 2) continue;
-            if (p < 1 && rng() >= p) continue;
-            const vb = v * W, l = lo[v] > l0 ? lo[v] : l0, h = hi[v] < h0 ? hi[v] : h0;
-            let cc = 0;
-            for (let x = l; x <= h; x++) { const a = M[base + x] & M[vb + x]; if (a) cc += popcnt(a); }
-            sum += cc; cnt++;
-          }
-        }
-        R.control[i] = k > 0 ? ctl : NaN;
-        R.clust[i] = (k >= 2 && cnt > 0) ? sum / cnt / (k - 1) : NaN;
-      }
       if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(i + 1); }
     }
-    R._transfer = Object.keys(R).filter(k => k[0] !== '_').map(k => R[k].buffer);
+    R._transfer = keys.map(k => R[k].buffer);
     return R;
   }
 };
 
 /* =====================================================================
- * 3) PROPERTI ISOVIST per sel (ray casting, 360 sinar default)
+ * 3) PROPERTI ISOVIST per sel (poligon isovist eksak)
  * ===================================================================== */
 function buildSegGrid(segs, bbox, target) {
   const m = segs.length >> 2;
@@ -338,59 +375,97 @@ function raySeg(segs, k, ox, oy, dx, dy) {
   const px = segs[4 * k], py = segs[4 * k + 1];
   const ex = segs[4 * k + 2] - px, ey = segs[4 * k + 3] - py;
   const den = dx * ey - dy * ex;
-  if (Math.abs(den) < 1e-15) return Infinity;
   const qx = px - ox, qy = py - oy;
+  const el = Math.abs(ex) + Math.abs(ey);
+  if (Math.abs(den) <= 1e-12 * el) {
+    // sejajar: bila segaris dengan sinar, dinding terlihat "dari ujung" -> berhenti di ujung terdekat
+    if (Math.abs(qx * dy - qy * dx) > 1e-9 * (Math.abs(qx) + Math.abs(qy) + el)) return Infinity;
+    const t1 = qx * dx + qy * dy, t2 = (qx + ex) * dx + (qy + ey) * dy;
+    const tn = Math.min(t1, t2), tf = Math.max(t1, t2);
+    if (tf <= 1e-9) return Infinity;
+    return tn > 1e-9 ? tn : Infinity;
+  }
   const t = (qx * ey - qy * ex) / den;
   const u = (qx * dy - qy * dx) / den;
   if (t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) return t;
   return Infinity;
 }
+/* poligon isovist eksak dari satu titik (sinar ke tiap ujung dinding ± eps) + ukuran ala depthmapX */
+function isoPoly(G, angs, ox, oy, segs, nEnd, eps) {
+  let k = 0;
+  for (let e = 0; e < nEnd; e++) {
+    const a = Math.atan2(segs[2 * e + 1] - oy, segs[2 * e] - ox);
+    angs[k++] = a - eps; angs[k++] = a; angs[k++] = a + eps;
+  }
+  const A = angs.subarray(0, k); A.sort();
+  return A;
+}
+function isoMeasures(G, A, ox, oy, xs, ys, ds) {
+  let m = 0, last = -Infinity;
+  for (let q = 0; q < A.length; q++) {
+    const a = A[q]; if (a - last < 1e-10) continue; last = a;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const t = castRay(G, ox, oy, dx, dy, Infinity);
+    if (t === Infinity) continue;
+    xs[m] = ox + dx * t; ys[m] = oy + dy * t; ds[m] = a; m++;
+  }
+  let area = 0, per = 0, occ = 0, cx = 0, cy = 0, maxr = 0, minr = Infinity;
+  for (let q = 0; q < m; q++) {
+    const q2 = (q + 1) % m;
+    const x1 = xs[q] - ox, y1 = ys[q] - oy, x2 = xs[q2] - ox, y2 = ys[q2] - oy;
+    const cr = x1 * y2 - x2 * y1;
+    area += cr; cx += (x1 + x2) * cr; cy += (y1 + y2) * cr;
+    const el = Math.hypot(x2 - x1, y2 - y1);
+    per += el;
+    let da = ds[q2] - ds[q]; if (da < 0) da += 2 * Math.PI;
+    const r1 = Math.hypot(x1, y1), r2 = Math.hypot(x2, y2);
+    if (da < 1e-5 && el > 1e-9 * (r1 + r2 + 1)) occ += el;
+    if (r1 > maxr) maxr = r1;
+    // jarak titik ke ruas tepi poligon (min radial versi depthmapX)
+    const ex = x2 - x1, ey = y2 - y1, L2 = ex * ex + ey * ey;
+    let tt = L2 > 0 ? -(x1 * ex + y1 * ey) / L2 : 0; tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+    const dl = Math.hypot(x1 + ex * tt, y1 + ey * tt);
+    if (dl < minr) minr = dl;
+  }
+  area /= 2;
+  const aa = Math.abs(area);
+  let driftMag = 0, driftAng = 0;
+  if (area !== 0) {
+    const gx = cx / (6 * area), gy = cy / (6 * area);
+    driftMag = Math.hypot(gx, gy);
+    driftAng = Math.atan2(gy, gx); if (driftAng < 0) driftAng += 2 * Math.PI; driftAng = driftAng * 180 / Math.PI;
+    if (driftAng >= 360 - 1e-6) driftAng = 0;
+  }
+  return { area: aa, per, occ, maxr, minr, driftMag, driftAng, m };
+}
 const IsoTask = {
   init(d) {
-    const pad = Math.max(d.bbox.x1 - d.bbox.x0, d.bbox.y1 - d.bbox.y0) * 0.05 + 1e-6;
-    const bb = { x0: d.bbox.x0 - pad, y0: d.bbox.y0 - pad, x1: d.bbox.x1 + pad, y1: d.bbox.y1 + pad };
-    const c = { G: buildSegGrid(new Float64Array(d.segs), bb), bb, px: d.px, py: d.py, rays: d.rays || 360 };
-    c.cos = new Float64Array(c.rays); c.sin = new Float64Array(c.rays);
-    for (let r = 0; r < c.rays; r++) { const a = (r + 0.5) * 2 * Math.PI / c.rays; c.cos[r] = Math.cos(a); c.sin[r] = Math.sin(a); }
-    c.hx = new Float64Array(c.rays); c.hy = new Float64Array(c.rays);
+    const b = d.bbox, pad = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-3 + 1e-6;
+    const bb = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
+    const walls = d.segs, m = walls.length >> 2;
+    const all = new Float64Array(walls.length + 16);
+    all.set(walls);
+    all.set([bb.x0, bb.y0, bb.x1, bb.y0, bb.x1, bb.y0, bb.x1, bb.y1, bb.x1, bb.y1, bb.x0, bb.y1, bb.x0, bb.y1, bb.x0, bb.y0], walls.length);
+    const nEnd = 2 * (m + 4);
+    const c = { G: buildSegGrid(all, bb, 2), all, nEnd, px: d.px, py: d.py, eps: 1e-6 };
+    c.angs = new Float64Array(3 * nEnd);
+    c.xs = new Float64Array(3 * nEnd); c.ys = new Float64Array(3 * nEnd); c.ds = new Float64Array(3 * nEnd);
     return c;
   },
   run(c, from, to, progress) {
-    const len = to - from, R = {
-      area: new Float64Array(len), perim: new Float64Array(len), compact: new Float64Array(len),
-      maxr: new Float64Array(len), minr: new Float64Array(len), drift: new Float64Array(len), meanr: new Float64Array(len)
-    };
-    const { G, bb, rays, hx, hy } = c;
+    const len = to - from, keys = ['area', 'perim', 'compact', 'maxr', 'minr', 'occ', 'drift', 'driftAng'];
+    const R = {}; keys.forEach(k => R[k] = new Float64Array(len));
     let lastP = Date.now();
     for (let f = from; f < to; f++) {
       const ox = c.px[f], oy = c.py[f];
-      let maxr = 0, minr = Infinity, sumr = 0;
-      for (let r = 0; r < rays; r++) {
-        const dx = c.cos[r], dy = c.sin[r];
-        // jarak ke batas kotak
-        const tb = Math.min(dx > 0 ? (bb.x1 - ox) / dx : dx < 0 ? (bb.x0 - ox) / dx : Infinity,
-          dy > 0 ? (bb.y1 - oy) / dy : dy < 0 ? (bb.y0 - oy) / dy : Infinity);
-        const t = castRay(G, ox, oy, dx, dy, tb);
-        hx[r] = ox + dx * t; hy[r] = oy + dy * t;
-        if (t > maxr) maxr = t; if (t < minr) minr = t; sumr += t;
-      }
-      let A = 0, P = 0, cx = 0, cy = 0;
-      for (let r = 0; r < rays; r++) {
-        const r2 = (r + 1) % rays;
-        const x1 = hx[r] - ox, y1 = hy[r] - oy, x2 = hx[r2] - ox, y2 = hy[r2] - oy;
-        const cr = x1 * y2 - x2 * y1;
-        A += cr; cx += (x1 + x2) * cr; cy += (y1 + y2) * cr;
-        P += Math.hypot(x2 - x1, y2 - y1);
-      }
-      A /= 2;
+      const A = isoPoly(c.G, c.angs, ox, oy, c.all, c.nEnd, c.eps);
+      const r = isoMeasures(c.G, A, ox, oy, c.xs, c.ys, c.ds);
       const i = f - from;
-      R.area[i] = Math.abs(A); R.perim[i] = P;
-      R.compact[i] = P > 0 ? 4 * Math.PI * Math.abs(A) / (P * P) : NaN;
-      R.maxr[i] = maxr; R.minr[i] = minr; R.meanr[i] = sumr / rays;
-      if (A !== 0) { cx /= (6 * A); cy /= (6 * A); R.drift[i] = Math.hypot(cx, cy); } else R.drift[i] = 0;
+      R.area[i] = r.area; R.perim[i] = r.per; R.compact[i] = r.per > 0 ? 4 * Math.PI * r.area / (r.per * r.per) : NaN;
+      R.maxr[i] = r.maxr; R.minr[i] = r.minr; R.occ[i] = r.occ; R.drift[i] = r.driftMag; R.driftAng[i] = r.driftAng;
       if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(i + 1); }
     }
-    R._transfer = Object.keys(R).filter(k => k[0] !== '_').map(k => R[k].buffer);
+    R._transfer = keys.map(k => R[k].buffer);
     return R;
   }
 };
@@ -401,18 +476,59 @@ const IsoTask = {
 const AxialTask = {
   init(d) {
     const N = d.N;
+    // depthmapX menyimpan sambungan terurut naik
+    const adj = Int32Array.from(d.adj);
+    for (let i = 0; i < N; i++) adj.subarray(d.adjStart[i], d.adjStart[i + 1]).sort();
     return {
-      N, st: d.adjStart, adj: d.adj, radii: d.radii, choice: !!d.choice,
+      N, st: d.adjStart, adj, radii: d.radii, choice: !!d.choice, mode: d.choiceMode || 'official',
       depth: new Int32Array(N), order: new Int32Array(N), sigma: new Float64Array(N), delta: new Float64Array(N),
       ch: d.choice ? d.radii.map(() => new Float64Array(N)) : null
     };
   },
+  /* choice persis seperti depthmapX: satu jalur per pasangan, dipilih acak dengan RNG pafrand (seed 1).
+     Harus dijalankan berurutan untuk semua akar (state RNG berlanjut antar akar). */
+  officialChoice(c, progress) {
+    const { N, st, adj } = c;
+    const order = c.radii.map((r, q) => [r, q]).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
+    const rnd = new PafRand(1);
+    const acc = order.map(() => new Float64Array(N));
+    const covered = new Uint8Array(N), prev = new Int32Array(N);
+    let lastP = Date.now();
+    for (let i = 0; i < N; i++) {
+      covered.fill(0); prev.fill(-1);
+      let a = [i], ap = [-1], b = [], bp = [];
+      covered[i] = 1; let depth = 1;
+      for (let r = 0; r < order.length; r++) {
+        const radius = order[r][0], cr = acc[r];
+        while (a.length) {
+          const pos = rnd.next() % a.length;
+          const index = a[pos], previous = ap[pos];
+          prev[index] = previous;
+          for (let e = st[index]; e < st[index + 1]; e++) {
+            const v = adj[e];
+            if (!covered[v]) {
+              covered[v] = 1; b.push(v); bp.push(index);
+              if (previous !== -1) { let here = index; while (here !== i) { cr[here] += 1; here = prev[here]; } }
+            }
+          }
+          a.splice(pos, 1); ap.splice(pos, 1);
+          if (!a.length) { a = b; ap = bp; b = []; bp = []; depth++; if (radius > 0 && depth > radius) break; }
+        }
+      }
+      if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(i + 1); }
+    }
+    for (let r = 1; r < order.length; r++) for (let k = 0; k < N; k++) acc[r][k] += acc[r - 1][k];
+    const out = c.radii.map(() => null);
+    order.forEach(([, q], r) => { out[q] = acc[r]; });
+    return out;
+  },
   run(c, from, to, progress) {
     const { N, st, adj, radii, depth, order, sigma, delta } = c;
     const len = to - from, nr = radii.length;
-    const out = { td: [], nc: [], ent: [] };
-    for (let q = 0; q < nr; q++) { out.td.push(new Float64Array(len)); out.nc.push(new Float64Array(len)); out.ent.push(new Float64Array(len)); }
-    if (c.choice) for (const a of c.ch) a.fill(0);
+    const out = { td: [], nc: [], ent: [], rent: [], harm: [], intens: [], maxd: [] };
+    for (let q = 0; q < nr; q++) for (const k of Object.keys(out)) out[k].push(new Float64Array(len).fill(NaN));
+    const ctrlab = new Float64Array(len).fill(NaN);
+    if (c.choice && c.mode === 'exact') for (const a of c.ch) a.fill(0);
     const hist = new Float64Array(N + 2);
     let lastP = Date.now();
     for (let s = from; s < to; s++) {
@@ -427,18 +543,36 @@ const AxialTask = {
           if (depth[v] === du + 1) sigma[v] += sigma[u];
         }
       }
-      for (let d = 0; d <= maxD; d++) hist[d] = 0;
+      for (let d = 0; d <= maxD + 1; d++) hist[d] = 0;
       for (let k = 1; k < tail; k++) hist[depth[order[k]]]++;
       const i = s - from;
+      if (hist[1] > 0) ctrlab[i] = hist[1] / (hist[1] + (maxD >= 2 ? hist[2] : 0));
       for (let q = 0; q < nr; q++) {
         const r = radii[q] > 0 ? radii[q] : Infinity;
         let td = 0, nc = 1;
         const lim = Math.min(maxD, r);
         for (let d = 1; d <= lim; d++) { td += d * hist[d]; nc += hist[d]; }
-        let ent = 0;
-        if (nc > 1) for (let d = 1; d <= lim; d++) { const p = hist[d] / (nc - 1); if (p > 0) ent -= p * Math.log2(p); }
-        out.td[q][i] = td; out.nc[q][i] = nc; out.ent[q][i] = nc > 1 ? ent : NaN;
-        if (c.choice) {
+        out.td[q][i] = td; out.nc[q][i] = nc; out.maxd[q][i] = lim;
+        if (nc > 1) {
+          // entropi, entropi relatif, harmonic mean depth, intensity — persis seperti depthmapX
+          const md = td / (nc - 1);
+          const size = Math.min(r + 1, maxD + 2);
+          let ent = 0, rent = 0, fact = 1, harm = 0;
+          for (let k = 0; k < size; k++) {
+            const cnt = k + 1 <= lim ? hist[k + 1] : 0;
+            if (cnt !== 0) {
+              const p = cnt / nc;
+              ent -= p * Math.log2(p);
+              fact *= (k + 1);
+              const qq = (Math.pow(md, k) / fact) * Math.exp(-md);
+              rent += p * Math.log2(p / qq);
+              harm += 1 / cnt;
+            }
+          }
+          out.ent[q][i] = ent; out.rent[q][i] = rent; out.harm[q][i] = size / harm;
+          out.intens[q][i] = td > nc ? nc * ent / (td - nc) : NaN;
+        }
+        if (c.choice && c.mode === 'exact') {
           const ch = c.ch[q];
           for (let k = 0; k < tail; k++) delta[order[k]] = 0;
           for (let k = tail - 1; k > 0; k--) {
@@ -453,19 +587,24 @@ const AxialTask = {
           }
         }
       }
-      if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(i + 1); }
+      if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress((i + 1) * (c.choice && c.mode === 'official' ? 0.5 : 1)); }
     }
-    const res = { td: out.td, nc: out.nc, ent: out.ent };
-    const tr = [];
-    out.td.concat(out.nc, out.ent).forEach(a => tr.push(a.buffer));
-    if (c.choice) { res.choice = c.ch.map(a => a.slice()); res.choice.forEach(a => tr.push(a.buffer)); }
+    const res = Object.assign({}, out, { ctrlab });
+    if (c.choice) {
+      res.choice = c.mode === 'official'
+        ? this.officialChoice(c, progress && ((k) => progress(len * 0.5 + k * 0.5)))
+        : c.ch.map(a => a.slice());
+    }
+    const tr = [ctrlab.buffer];
+    for (const k of Object.keys(out)) out[k].forEach(a => tr.push(a.buffer));
+    if (res.choice) res.choice.forEach(a => tr.push(a.buffer));
     res._transfer = tr;
     return res;
   }
 };
 
 /* =====================================================================
- * 5) ANALISIS SEGMEN SUDUT (tulip 1024 bin; 90 derajat = 512 bin = 1)
+ * 5) ANALISIS SEGMEN SUDUT (tulip 1024 seperti depthmapX: 90 derajat = 256 bin = 1)
  *    State = 2*seg + arah. Dial's algorithm, radius metrik opsional.
  * ===================================================================== */
 const SegTask = {
@@ -475,10 +614,97 @@ const SegTask = {
       N, len: d.len, oS: d.outStart, oT: d.outTo, oW: d.outW, iS: d.inStart, iF: d.inFrom, iW: d.inW,
       radii: d.radii, choice: !!d.choice,
       dist: new Int32Array(S), met: new Float64Array(S), sigma: new Float64Array(S), delta: new Float64Array(S),
-      done: new Uint8Array(S), order: new Int32Array(S), dmin: new Int32Array(N), sigT: new Float64Array(N),
+      done: new Uint8Array(S), order: new Int32Array(S), tmp: new Int32Array(S), indeg: new Int32Array(S), stamp: new Int32Array(S), stampN: 0,
+      dmin: new Int32Array(N), sigT: new Float64Array(N),
       buckets: Array.from({ length: 1025 }, () => []),
-      ch: d.choice ? d.radii.map(() => new Float64Array(N)) : null
+      ch: d.choice ? d.radii.map(() => new Float64Array(N)) : null,
+      mode: d.choiceMode || 'official', rtype: d.radiusType || 'metric',
+      unc: new Uint8Array(S), dep: new Int32Array(S), pRef: new Int32Array(S), pDir: new Int8Array(S), leaf: new Uint8Array(S), cc: new Uint8Array(S), chs: new Float64Array(S),
+      obins: Array.from({ length: 513 }, () => []),
+      ob: Array.from({ length: S }, (_, st) => { const l = []; for (let e = d.outStart[st]; e < d.outStart[st + 1]; e++) l.push(e); return l.sort((x, y) => (d.outTo[x] >> 1) - (d.outTo[y] >> 1)); })
     };
+  },
+  /* urutkan ulang state berjarak sama agar sisi berbobot 0 (lurus) diproses topologis */
+  topoGroups(c, oc) {
+    const { order, dist, done, oS, oT, oW, iS, iF, iW, tmp, indeg, stamp } = c;
+    let a = 0;
+    while (a < oc) {
+      let b = a + 1; const d = dist[order[a]];
+      while (b < oc && dist[order[b]] === d) b++;
+      if (b - a > 1) {
+        const id = ++c.stampN;
+        for (let k = a; k < b; k++) { stamp[order[k]] = id; indeg[order[k]] = 0; }
+        for (let k = a; k < b; k++) {
+          const y = order[k];
+          for (let e = iS[y]; e < iS[y + 1]; e++) if (iW[e] === 0 && stamp[iF[e]] === id && done[iF[e]]) indeg[y]++;
+        }
+        let head = a, tail = a;
+        for (let k = a; k < b; k++) if (indeg[order[k]] === 0) tmp[tail++] = order[k];
+        while (head < tail) {
+          const u = tmp[head++];
+          for (let e = oS[u]; e < oS[u + 1]; e++) {
+            const v = oT[e];
+            if (oW[e] === 0 && stamp[v] === id && --indeg[v] === 0) tmp[tail++] = v;
+          }
+        }
+        if (tail === b) for (let k = a; k < b; k++) order[k] = tmp[k];
+      }
+      a = b;
+    }
+  },
+  /* port algoritma tulip depthmapX (segmtulip.cpp): satu pohon jalur terpendek per akar,
+     tie-break: bin sudut, lalu jarak metrik terpendek (LIFO). Choice dihitung dari daun. */
+  officialRoot(c, s, R, rtype) {
+    const { N, len, oS, oT, oW, ob } = c;
+    const TB = 513, unc = c.unc, dep = c.dep, pRef = c.pRef, pDir = c.pDir, leaf = c.leaf, cc = c.cc, chs = c.chs;
+    unc.fill(1); dep.fill(0); pRef.fill(-1); leaf.fill(1); cc.fill(0);
+    const bins = c.obins; for (const b of bins) b.length = 0;
+    const rBins = rtype === 'angular' && isFinite(R) ? Math.floor(R * TB * 0.5) : R;
+    const ins = (arr, sd) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (sd.m > arr[mid].m) hi = mid; else lo = mid + 1; } arr.splice(lo, 0, sd); };
+    bins[0].push({ ref: s, dir: 0, pref: -1, pdir: 0, sd: 0, m: Math.fround(0.5 * len[s]) });
+    let depthlevel = 0, open = 1, cur = 0;
+    while (open) {
+      while (!bins[cur].length) { depthlevel++; cur++; if (cur === TB) cur = 0; }
+      const ld = bins[cur].pop(); open--;
+      const ref = ld.ref, d = ld.dir === 1 ? 0 : 1;
+      if (!unc[2 * ref + d]) continue;
+      if (ld.pref !== -1) { unc[2 * ref + d] = 0; dep[2 * ref + d] = depthlevel; pRef[2 * ref + d] = ld.pref; pDir[2 * ref + d] = ld.pdir; leaf[2 * ld.pref + (ld.pdir === 1 ? 0 : 1)] = 0; }
+      else { unc[2 * ref] = 0; unc[2 * ref + 1] = 0; }
+      for (let side = 0; side < 2; side++) {
+        if (side === 0 && ld.dir === -1) continue;
+        if (side === 1 && ld.dir === 1) continue;
+        const st = 2 * ref + side, lst = ob[st];
+        for (let q = 0; q < lst.length; q++) {
+          const e = lst[q], v = oT[e], cref = v >> 1, cdir = (v & 1) === 0 ? 1 : -1;
+          if (!unc[2 * cref + (cdir === 1 ? 0 : 1)]) continue;
+          const extra = oW[e], sl = len[cref];
+          if (isFinite(R)) {
+            if (rtype === 'angular' && depthlevel + extra > rBins) continue;
+            if (rtype === 'metric' && ld.m + sl * 0.5 > R) continue;
+            if (rtype === 'steps' && ld.sd >= R) continue;
+          }
+          ins(bins[(cur + TB + extra) % TB], { ref: cref, dir: cdir, pref: ref, pdir: side === 0 ? 1 : -1, sd: ld.sd + 1, m: Math.fround(ld.m + sl) });
+          open++;
+        }
+      }
+    }
+    let nc = 0, td = 0;
+    for (let j = 0; j < N; j++) {
+      const m0 = !unc[2 * j], m1 = !unc[2 * j + 1];
+      if (!(m0 || m1)) continue;
+      const dir = (m0 && m1) ? (dep[2 * j] < dep[2 * j + 1] ? 0 : 1) : (m0 ? 0 : 1);
+      nc++; td += dep[2 * j + dir];
+      if (c.choice && leaf[2 * j + dir] && j !== s) {
+        let hr = j, hd = dir === 0 ? 1 : -1, count = 0;
+        while (hr !== s && hr !== -1) {
+          const k = 2 * hr + (hd === 1 ? 0 : 1);
+          chs[k] += count;
+          if (!cc[k]) { count++; cc[k] = 1; }
+          const nr = pRef[k]; hd = pDir[k]; hr = nr;
+        }
+      }
+    }
+    return { nc, td };
   },
   run(c, from, to, progress) {
     const { N, len, oS, oT, oW, iS, iF, iW, radii, dist, met, sigma, delta, done, order, dmin, sigT, buckets } = c;
@@ -488,12 +714,24 @@ const SegTask = {
     for (let q = 0; q < nr; q++) { out.td.push(new Float64Array(L)); out.nc.push(new Float64Array(L)); out.tl.push(new Float64Array(L)); }
     if (c.choice) for (const a of c.ch) a.fill(0);
     let lastP = Date.now();
+    const rtype = c.rtype;
     for (let s = from; s < to; s++) {
       for (let q = 0; q < nr; q++) {
         const R = radii[q] > 0 ? radii[q] : Infinity;
-        dist.fill(INF); done.fill(0); sigma.fill(0);
+        if (c.mode === 'official') {
+          if (c.choice) c.chs.fill(0);
+          const r = this.officialRoot(c, s, R, rtype);
+          const i = s - from;
+          out.td[q][i] = r.td / 256; out.nc[q][i] = r.nc;
+          if (c.choice) { const ch = c.ch[q], chs = c.chs; for (let j = 0; j < N; j++) ch[j] += chs[2 * j] + chs[2 * j + 1]; }
+          continue;
+        }
+        const rB = rtype === 'angular' && isFinite(R) ? Math.floor(R * 513 * 0.5) : Infinity;
+        const segd = c.dep; if (rtype === 'steps') segd.fill(0);
+        dist.fill(INF); done.fill(0);
         let pending = 0, oc = 0;
-        for (const st0 of [2 * s, 2 * s + 1]) { dist[st0] = 0; met[st0] = 0; sigma[st0] = 1; buckets[0].push(st0); pending++; }
+        for (const st0 of [2 * s, 2 * s + 1]) { dist[st0] = 0; met[st0] = 0; buckets[0].push(st0); pending++; }
+        // 1) jarak sudut terpendek (Dial, bin tulip)
         let cur = 0;
         while (pending > 0) {
           const bk = buckets[cur % B];
@@ -501,39 +739,49 @@ const SegTask = {
             const u = bk.pop(); pending--;
             if (done[u] || dist[u] !== cur) continue;
             done[u] = 1; order[oc++] = u;
-            const su = u >> 1, mu = met[u] + len[su] / 2;
+            const mu = met[u] + len[u >> 1] / 2;
             for (let e = oS[u]; e < oS[u + 1]; e++) {
               const v = oT[e];
               const nm = mu + len[v >> 1] / 2;
-              if (nm > R) continue;
               const nd = cur + oW[e];
-              if (nd < dist[v]) {
-                dist[v] = nd; met[v] = nm; sigma[v] = sigma[u];
-                buckets[nd % B].push(v); pending++;
-              } else if (nd === dist[v]) {
-                sigma[v] += sigma[u]; if (nm < met[v]) met[v] = nm;
-              }
+              if (rtype === 'metric' && nm > R) continue;
+              if (rtype === 'angular' && nd > rB) continue;
+              if (rtype === 'steps' && ((u >> 1) === s ? 0 : segd[u]) >= R) continue;
+              if (nd < dist[v]) { dist[v] = nd; met[v] = nm; if (rtype === 'steps') segd[v] = ((u >> 1) === s ? 0 : segd[u]) + 1; buckets[nd % B].push(v); pending++; }
+              else if (nd === dist[v] && nm < met[v]) met[v] = nm;
             }
           }
           cur++;
         }
-        // agregasi per segmen
+        // 2) agregasi per segmen (arah dengan kedalaman terkecil)
         let td = 0, nc = 0, tl = 0;
         for (let k = 0; k < oc; k++) {
-          const u = order[k], sg = u >> 1;
-          const other = u ^ 1;
+          const u = order[k], sg = u >> 1, other = u ^ 1;
           const dO = done[other] ? dist[other] : INF;
           if (dist[u] < dO || (dist[u] === dO && (u & 1) === 0)) {
-            // hitung segmen sekali
-            const dm = Math.min(dist[u], dO);
-            dmin[sg] = dm;
-            sigT[sg] = (dist[u] === dm ? sigma[u] : 0) + (dO === dm ? sigma[other] : 0);
-            td += dm; nc++; tl += len[sg];
+            const dm = dist[u] < dO ? dist[u] : dO;
+            dmin[sg] = dm; td += dm; nc++; tl += len[sg];
           }
         }
         const i = s - from;
-        out.td[q][i] = td / 512; out.nc[q][i] = nc; out.tl[q][i] = tl;
+        out.td[q][i] = td / 256; out.nc[q][i] = nc; out.tl[q][i] = tl;
         if (c.choice) {
+          // 3) jumlah lintasan terpendek (sigma) dalam urutan topologis yang benar
+          this.topoGroups(c, oc);
+          const okEdge = (x, y, w) => done[x] && dist[x] + w === dist[y] && (R === Infinity || rtype !== 'metric' || met[x] + len[x >> 1] / 2 + len[y >> 1] / 2 <= R + 1e-9);
+          for (let k = 0; k < oc; k++) {
+            const y = order[k];
+            if ((y >> 1) === s) { sigma[y] = 1; continue; }
+            let sg = 0;
+            for (let e = iS[y]; e < iS[y + 1]; e++) { const x = iF[e]; if (okEdge(x, y, iW[e])) sg += sigma[x]; }
+            sigma[y] = sg;
+          }
+          for (let k = 0; k < oc; k++) {
+            const u = order[k], t = u >> 1;
+            if (dist[u] === dmin[t]) sigT[t] = 0;
+          }
+          for (let k = 0; k < oc; k++) { const u = order[k], t = u >> 1; if (dist[u] === dmin[t]) sigT[t] += sigma[u]; }
+          // 4) akumulasi dependensi (Brandes), pasangan berurutan seperti depthmapX
           const ch = c.ch[q];
           for (let k = 0; k < oc; k++) delta[order[k]] = 0;
           for (let k = oc - 1; k >= 0; k--) {
@@ -544,8 +792,8 @@ const SegTask = {
             if (coef !== 0) {
               for (let e = iS[y]; e < iS[y + 1]; e++) {
                 const x = iF[e];
-                if (!done[x]) continue;
-                if (dist[x] + iW[e] === dist[y]) delta[x] += sigma[x] * coef;
+                if ((x >> 1) === t) continue;
+                if (okEdge(x, y, iW[e])) delta[x] += sigma[x] * coef;
               }
             }
             if (t !== s) ch[t] += delta[y];
@@ -584,4 +832,4 @@ if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && s
     }
   };
 }
-if (typeof module !== 'undefined') module.exports = { Tasks, integrationHH, dValue, popcnt, buildSegGrid, castRay };
+if (typeof module !== 'undefined') module.exports = { Tasks, integrationHH, dValue, pValue, teklInteg, palmtree, PafRand, popcnt, buildSegGrid, castRay };
