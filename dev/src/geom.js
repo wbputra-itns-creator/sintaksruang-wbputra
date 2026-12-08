@@ -208,11 +208,15 @@ Geo.meetingPairs = function (lines, tol, cb) {
   }
 };
 
-/* graf axial (CSR) */
-Geo.axialGraph = function (lines, tol) {
+/* kunci pasangan garis tak berurutan */
+Geo.pairKey = (i, j) => i < j ? i + ',' + j : j + ',' + i;
+/* graf axial (CSR). opt.unlinks: Set kunci pasangan yang diputus; opt.links: [[i,j],...] sambungan manual */
+Geo.axialGraph = function (lines, tol, opt) {
   const L = lines.length >> 2;
+  const un = opt && opt.unlinks, lk = opt && opt.links;
   const nb = Array.from({ length: L }, () => []);
-  Geo.meetingPairs(lines, tol, (i, j) => { nb[i].push(j); nb[j].push(i); });
+  Geo.meetingPairs(lines, tol, (i, j) => { if (un && un.has(Geo.pairKey(i, j))) return; nb[i].push(j); nb[j].push(i); });
+  if (lk) for (const [i, j] of lk) if (i !== j && i < L && j < L && !nb[i].includes(j)) { nb[i].push(j); nb[j].push(i); }
   const st = new Int32Array(L + 1);
   for (let i = 0; i < L; i++) st[i + 1] = st[i] + nb[i].length;
   const adj = new Int32Array(st[L]);
@@ -222,10 +226,10 @@ Geo.axialGraph = function (lines, tol) {
 
 /* ---------- peta segmen dari garis (axial atau as jalan) ---------- */
 Geo.buildSegmentMap = function (lines, opt) {
-  const tol = opt.tol || 0, stub = opt.stubPct || 0, split = opt.split !== false;
+  const tol = opt.tol || 0, stub = opt.stubPct || 0, split = opt.split !== false, un = opt.unlinks || null;
   const L = lines.length >> 2;
   const params = Array.from({ length: L }, () => []);
-  if (split) Geo.meetingPairs(lines, tol, (i, j, ti, tj) => { params[i].push(ti); params[j].push(tj); });
+  if (split) Geo.meetingPairs(lines, tol, (i, j, ti, tj) => { if (un && un.has(Geo.pairKey(i, j))) return; params[i].push(ti); params[j].push(tj); });
   const segs = [], parent = [];
   let diag = 0;
   { const bb = Geo.bboxOf([lines]); if (bb) diag = Math.hypot(bb.x1 - bb.x0, bb.y1 - bb.y0); }
@@ -251,10 +255,10 @@ Geo.buildSegmentMap = function (lines, opt) {
       parent.push(i);
     }
   }
-  return Geo.segmentGraph(new Float64Array(segs), Int32Array.from(parent), jt);
+  return Geo.segmentGraph(new Float64Array(segs), Int32Array.from(parent), jt, un);
 };
 /* sambungan di titik ujung yang berimpit (toleransi jt) */
-Geo.segmentGraph = function (segs, parent, jt) {
+Geo.segmentGraph = function (segs, parent, jt, unlinks) {
   const N = segs.length >> 2;
   const cell = jt * 4;
   const hash = new Map();
@@ -289,6 +293,7 @@ Geo.segmentGraph = function (segs, parent, jt) {
       if (p === q) continue;
       const a = E[p] >> 1, ea = E[p] & 1, b = E[q] >> 1, eb = E[q] & 1;
       if (a === b) continue;
+      if (unlinks && parent[a] !== parent[b] && unlinks.has(Geo.pairKey(parent[a], parent[b]))) continue;
       // arah keluar dari a melalui ujung ea
       let ux = segs[4 * a + 2] - segs[4 * a], uy = segs[4 * a + 3] - segs[4 * a + 1];
       if (ea === 0) { ux = -ux; uy = -uy; }
@@ -297,7 +302,7 @@ Geo.segmentGraph = function (segs, parent, jt) {
       const la = Math.hypot(ux, uy), lb = Math.hypot(vx, vy);
       let cs = (ux * vx + uy * vy) / (la * lb); cs = Math.max(-1, Math.min(1, cs));
       // sama dengan depthmapX (tulip 1024, setengah lingkaran 513 bin): x = sudut/90°, bin = floor(x * 256.5)
-      const xw = 2 * Math.acos(cs) / Math.PI;
+      const xw = Math.fround(2 * Math.acos(cs) / Math.PI);
       const bins = Math.floor(xw * 256.5);
       const from = 2 * a + (ea === 1 ? 0 : 1), to = 2 * b + (eb === 0 ? 0 : 1);
       edges.push(from, to, bins); edgeX.push(xw);
@@ -309,14 +314,14 @@ Geo.segmentGraph = function (segs, parent, jt) {
   const outStart = new Int32Array(S + 1), inStart = new Int32Array(S + 1);
   for (let e = 0; e < Ecount; e++) { outStart[edges[3 * e] + 1]++; inStart[edges[3 * e + 1] + 1]++; }
   for (let i = 0; i < S; i++) { outStart[i + 1] += outStart[i]; inStart[i + 1] += inStart[i]; }
-  const outTo = new Int32Array(Ecount), outW = new Int32Array(Ecount), outX = new Float64Array(Ecount), inFrom = new Int32Array(Ecount), inW = new Int32Array(Ecount);
+  const outTo = new Int32Array(Ecount), outW = new Int32Array(Ecount), outX = new Float64Array(Ecount), inFrom = new Int32Array(Ecount), inW = new Int32Array(Ecount), inX = new Float64Array(Ecount);
   const po = outStart.slice(0, S), pi = inStart.slice(0, S);
   for (let e = 0; e < Ecount; e++) {
     const f = edges[3 * e], t = edges[3 * e + 1], w = edges[3 * e + 2];
     outTo[po[f]] = t; outX[po[f]] = edgeX[e]; outW[po[f]++] = w;
-    inFrom[pi[t]] = f; inW[pi[t]++] = w;
+    inFrom[pi[t]] = f; inX[pi[t]] = edgeX[e]; inW[pi[t]++] = w;
   }
-  return { segs, parent, N, len, conn, outStart, outTo, outW, outX, inStart, inFrom, inW };
+  return { segs, parent, N, len, conn, outStart, outTo, outW, outX, inStart, inFrom, inW, inX };
 };
 
 /* ---------- isovist eksak dari satu titik ---------- */
@@ -635,6 +640,93 @@ Geo.parseGeoJSON = function (obj, fname) {
   return { layers, geographic, origin: geographic ? [lon0, lat0] : null };
 };
 
+/* ---------- OpenStreetMap (respons Overpass API "out geom") ---------- */
+// proyeksi lokal ekuirektangular (meter) dengan titik asal [lon0, lat0]
+Geo.R_EARTH = 6371008.8;
+Geo.lonLatToLocal = function (lon, lat, o) { const k = Math.PI / 180; return [(lon - o[0]) * k * Geo.R_EARTH * Math.cos(o[1] * k), (lat - o[1]) * k * Geo.R_EARTH]; };
+Geo.localToLonLat = function (x, y, o) { const k = Math.PI / 180; return [o[0] + x / (k * Geo.R_EARTH * Math.cos(o[1] * k)), o[1] + y / (k * Geo.R_EARTH)]; };
+// potong ruas ke kotak (Liang–Barsky); kembalikan [x1,y1,x2,y2] atau null
+Geo.clipSeg = function (x1, y1, x2, y2, b) {
+  let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
+  const P = [-dx, dx, -dy, dy], Q = [x1 - b[0], b[2] - x1, y1 - b[1], b[3] - y1];
+  for (let i = 0; i < 4; i++) {
+    if (P[i] === 0) { if (Q[i] < 0) return null; continue; }
+    const r = Q[i] / P[i];
+    if (P[i] < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+  }
+  return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
+};
+/* kategori: fungsi tag -> kunci kategori (atau null) */
+Geo.OSM_CATS = {
+  major: { layer: 'OSM_JALAN_UTAMA', role: 'axial', color: 1, label: 'Jalan utama (arteri, kolektor)' },
+  minor: { layer: 'OSM_JALAN_LINGKUNGAN', role: 'axial', color: 2, label: 'Jalan lokal & lingkungan' },
+  foot: { layer: 'OSM_JALUR_PEJALAN', role: 'axial', color: 3, label: 'Jalur pejalan kaki & sepeda' },
+  building: { layer: 'OSM_BANGUNAN', role: 'wall', color: 8, label: 'Bangunan' },
+  water: { layer: 'OSM_AIR', role: 'ignore', color: 5, label: 'Sungai & badan air' },
+  rail: { layer: 'OSM_REL', role: 'ignore', color: 9, label: 'Rel kereta' },
+  green: { layer: 'OSM_TAMAN', role: 'ignore', color: 3, label: 'Taman & ruang hijau' }
+};
+Geo.OSM_HW = {
+  major: ['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link'],
+  minor: ['residential', 'unclassified', 'living_street', 'service', 'road'],
+  foot: ['pedestrian', 'footway', 'path', 'steps', 'cycleway', 'corridor', 'track']
+};
+Geo.osmCategory = function (t) {
+  if (!t) return null;
+  if (t.highway && t.area !== 'yes') { for (const k of ['major', 'minor', 'foot']) if (Geo.OSM_HW[k].includes(t.highway)) return k; }
+  if (t.building && t.building !== 'no') return 'building';
+  if (t.natural === 'water' || t.waterway === 'riverbank' || /^(river|canal|stream|drain)$/.test(t.waterway || '')) return 'water';
+  if (/^(rail|light_rail|subway|tram|narrow_gauge)$/.test(t.railway || '')) return 'rail';
+  if (/^(park|garden|playground|pitch)$/.test(t.leisure || '') || /^(grass|forest|recreation_ground|village_green)$/.test(t.landuse || '')) return 'green';
+  return null;
+};
+/* kueri Overpass QL untuk kategori terpilih; bbox = [selatan, barat, utara, timur] */
+Geo.overpassQuery = function (cats, bb) {
+  const B = '(' + bb.map(v => (+v).toFixed(7)).join(',') + ')';
+  const q = [];
+  const hw = []; for (const k of ['major', 'minor', 'foot']) if (cats.has(k)) hw.push(...Geo.OSM_HW[k]);
+  if (hw.length) q.push(`way["highway"~"^(${hw.join('|')})$"]${B};`);
+  if (cats.has('building')) q.push(`way["building"]${B};`, `relation["building"]${B};`);
+  if (cats.has('water')) q.push(`way["natural"="water"]${B};`, `relation["natural"="water"]${B};`, `way["waterway"~"^(river|canal|stream|drain|riverbank)$"]${B};`);
+  if (cats.has('rail')) q.push(`way["railway"~"^(rail|light_rail|subway|tram|narrow_gauge)$"]${B};`);
+  if (cats.has('green')) q.push(`way["leisure"~"^(park|garden|playground|pitch)$"]${B};`, `way["landuse"~"^(grass|forest|recreation_ground|village_green)$"]${B};`);
+  return `[out:json][timeout:90];\n(\n  ${q.join('\n  ')}\n);\nout geom;`;
+};
+/* ubah respons Overpass menjadi layer garis (meter lokal), dipotong ke bbox */
+Geo.parseOverpass = function (json, opt) {
+  const o = opt.origin, cats = opt.cats, bb = opt.bbox; // bb = [s,w,n,e]
+  const sw = Geo.lonLatToLocal(bb[1], bb[0], o), ne = Geo.lonLatToLocal(bb[3], bb[2], o);
+  const box = [sw[0], sw[1], ne[0], ne[1]];
+  const layers = new Map(), counts = {};
+  const add = (cat, geom) => {
+    if (!geom || geom.length < 2) return;
+    const C = Geo.OSM_CATS[cat];
+    if (!layers.has(C.layer)) layers.set(C.layer, { name: C.layer, segs: [], color: C.color, role: C.role });
+    const out = layers.get(C.layer).segs;
+    let prev = null;
+    for (const p of geom) {
+      if (!p || !isFinite(p.lat) || !isFinite(p.lon)) { prev = null; continue; }
+      const q = Geo.lonLatToLocal(p.lon, p.lat, o);
+      if (prev && (prev[0] !== q[0] || prev[1] !== q[1])) {
+        const c = Geo.clipSeg(prev[0], prev[1], q[0], q[1], box);
+        if (c && (c[0] !== c[2] || c[1] !== c[3])) out.push(c[0], c[1], c[2], c[3]);
+      }
+      prev = q;
+    }
+  };
+  for (const el of (json && json.elements) || []) {
+    const cat = Geo.osmCategory(el.tags);
+    if (!cat || !cats.has(cat)) continue;
+    if (el.type === 'way') { add(cat, el.geometry); counts[cat] = (counts[cat] || 0) + 1; }
+    else if (el.type === 'relation' && Array.isArray(el.members)) {
+      for (const m of el.members) if (m.type === 'way' && m.geometry) add(cat, m.geometry);
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+  }
+  for (const [k, L] of layers) if (!L.segs.length) layers.delete(k);
+  return { layers, geographic: true, origin: o, counts, osm: true, units: 6 };
+};
+
 /* ---------- teks / CSV: x1,y1,x2,y2 per baris ---------- */
 Geo.parseLinesText = function (text, fname) {
   const segs = [];
@@ -663,6 +755,129 @@ Geo.writeDXF = function (layerList) {
   return o.join('\n') + '\n';
   function fmt(v) { return (Math.round(v * 1e6) / 1e6).toString(); }
 };
+
+/* =====================================================================
+ * STATISTIK: regresi OLS (seperti JMP "Fit Model"), distribusi t & F,
+ * natural breaks (Jenks)
+ * ===================================================================== */
+const Stat = {};
+Stat.lgamma = function (x) { // Lanczos
+  const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - Stat.lgamma(1 - x);
+  x -= 1; let a = c[0]; const t = x + g + 0.5;
+  for (let i = 1; i < 9; i++) a += c[i] / (x + i);
+  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+};
+Stat.betacf = function (a, b, x) {
+  const MAXIT = 300, EPS = 3e-16, FPMIN = 1e-300;
+  let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap;
+  if (Math.abs(d) < FPMIN) d = FPMIN; d = 1 / d; let h = d;
+  for (let m = 1; m <= MAXIT; m++) {
+    const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; h *= d * c;
+    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d;
+    const del = d * c; h *= del; if (Math.abs(del - 1) < EPS) break;
+  }
+  return h;
+};
+Stat.ibeta = function (x, a, b) { // I_x(a,b) teregulasi
+  if (x <= 0) return 0; if (x >= 1) return 1;
+  const bt = Math.exp(Stat.lgamma(a + b) - Stat.lgamma(a) - Stat.lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? bt * Stat.betacf(a, b, x) / a : 1 - bt * Stat.betacf(b, a, 1 - x) / b;
+};
+Stat.pT2 = (t, df) => df > 0 && isFinite(t) ? Stat.ibeta(df / (df + t * t), df / 2, 0.5) : NaN;   // P(|T| > |t|)
+Stat.pF = (F, d1, d2) => d1 > 0 && d2 > 0 && isFinite(F) && F >= 0 ? Stat.ibeta(d2 / (d2 + d1 * F), d2 / 2, d1 / 2) : NaN; // P(F' > F)
+/* OLS dengan dekomposisi QR (Householder). X: array baris (tanpa kolom konstanta), y: array */
+Stat.ols = function (X, y) {
+  const n = y.length, k = X.length ? X[0].length : 0, p = k + 1;
+  if (n <= p) throw new Error(`Data terlalu sedikit: ${n} baris untuk ${p} parameter (perlu > ${p}).`);
+  // matriks kolom-mayor A (n×p) dengan kolom 1 = konstanta
+  const A = Array.from({ length: p }, (_, j) => Float64Array.from({ length: n }, (_, i) => j === 0 ? 1 : X[i][j - 1]));
+  const b = Float64Array.from(y);
+  const Rm = Array.from({ length: p }, () => new Float64Array(p));
+  for (let j = 0; j < p; j++) {
+    let nrm = 0; for (let i = j; i < n; i++) nrm += A[j][i] * A[j][i]; nrm = Math.sqrt(nrm);
+    const scale = Math.max(1, Math.sqrt(A[j].reduce((s, v) => s + v * v, 0)));
+    if (nrm < 1e-10 * scale) {
+      throw new Error('Variabel saling bergantung sempurna (kolinear) atau konstan. Hapus salah satu variabel X yang sama/berkorelasi sempurna.');
+    }
+    const alpha = A[j][j] > 0 ? -nrm : nrm;
+    const v = new Float64Array(n); for (let i = j; i < n; i++) v[i] = A[j][i]; v[j] -= alpha;
+    let vv = 0; for (let i = j; i < n; i++) vv += v[i] * v[i];
+    for (let c = j; c < p; c++) { let d = 0; for (let i = j; i < n; i++) d += v[i] * A[c][i]; d = 2 * d / vv; for (let i = j; i < n; i++) A[c][i] -= d * v[i]; }
+    { let d = 0; for (let i = j; i < n; i++) d += v[i] * b[i]; d = 2 * d / vv; for (let i = j; i < n; i++) b[i] -= d * v[i]; }
+    for (let c = j; c < p; c++) Rm[j][c] = A[c][j];
+  }
+  // beta = R^-1 Q'y
+  const beta = new Float64Array(p);
+  for (let j = p - 1; j >= 0; j--) { let s = b[j]; for (let c = j + 1; c < p; c++) s -= Rm[j][c] * beta[c]; beta[j] = s / Rm[j][j]; }
+  // R^-1 untuk (X'X)^-1 = R^-1 R^-T
+  const Ri = Array.from({ length: p }, () => new Float64Array(p));
+  for (let j = 0; j < p; j++) { Ri[j][j] = 1 / Rm[j][j]; for (let i = j - 1; i >= 0; i--) { let s = 0; for (let c = i + 1; c <= j; c++) s += Rm[i][c] * Ri[c][j]; Ri[i][j] = -s / Rm[i][i]; } }
+  const fitted = new Float64Array(n), resid = new Float64Array(n);
+  let ybar = 0; for (let i = 0; i < n; i++) ybar += y[i]; ybar /= n;
+  let sse = 0, sst = 0;
+  for (let i = 0; i < n; i++) {
+    let f = beta[0]; for (let j = 0; j < k; j++) f += beta[j + 1] * X[i][j];
+    fitted[i] = f; resid[i] = y[i] - f; sse += resid[i] * resid[i]; sst += (y[i] - ybar) * (y[i] - ybar);
+  }
+  const dfE = n - p, dfM = p - 1, mse = sse / dfE, ssm = sst - sse;
+  const se = new Float64Array(p), t = new Float64Array(p), pv = new Float64Array(p);
+  for (let j = 0; j < p; j++) { let s = 0; for (let c = j; c < p; c++) s += Ri[j][c] * Ri[j][c]; se[j] = Math.sqrt(s * mse); t[j] = beta[j] / se[j]; pv[j] = Stat.pT2(t[j], dfE); }
+  const r2 = sst > 0 ? 1 - sse / sst : NaN;
+  const F = dfM > 0 ? (ssm / dfM) / mse : NaN;
+  return { n, p, beta, se, t, p: pv, r2, r2adj: 1 - (1 - r2) * (n - 1) / dfE, rmse: Math.sqrt(mse), ybar, sse, sst, ssm, dfM, dfE, F, pF: Stat.pF(F, dfM, dfE), fitted, resid };
+};
+Stat.vif = function (X) {
+  const k = X[0].length; if (k < 2) return [1];
+  const out = [];
+  for (let j = 0; j < k; j++) {
+    const Xo = X.map(r => r.filter((_, c) => c !== j)), yj = X.map(r => r[j]);
+    try { const m = Stat.ols(Xo, yj); out.push(m.r2 < 1 ? 1 / (1 - m.r2) : Infinity); } catch (e) { out.push(Infinity); }
+  }
+  return out;
+};
+Stat.pearson = function (x, y) {
+  let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+  for (let i = 0; i < x.length; i++) { const a = x[i], b = y[i]; if (!isFinite(a) || !isFinite(b)) continue; n++; sx += a; sy += b; sxx += a * a; syy += b * b; sxy += a * b; }
+  const cov = sxy - sx * sy / n, vx = sxx - sx * sx / n, vy = syy - sy * sy / n;
+  return { r: cov / Math.sqrt(vx * vy), n };
+};
+/* Natural breaks (Jenks). vals: angka berhingga; k kelas. Mengembalikan batas atas tiap kelas (k nilai). */
+Stat.jenks = function (vals, k) {
+  let v = vals.filter(isFinite).sort((a, b) => a - b);
+  if (!v.length) return [];
+  if (v.length > 4000) { const m = 4000, s = []; for (let i = 0; i < m; i++) s.push(v[Math.round(i * (v.length - 1) / (m - 1))]); v = s; }
+  const n = v.length;
+  let uniq = 1; for (let i = 1; i < n; i++) if (v[i] !== v[i - 1]) uniq++;
+  k = Math.max(1, Math.min(k, uniq));
+  if (k === 1) return [v[n - 1]];
+  const lower = Array.from({ length: n + 1 }, () => new Int32Array(k + 1));
+  const varc = Array.from({ length: n + 1 }, () => new Float64Array(k + 1).fill(Infinity));
+  for (let j = 1; j <= k; j++) { lower[1][j] = 1; varc[1][j] = 0; }
+  for (let l = 2; l <= n; l++) {
+    let s1 = 0, s2 = 0, w = 0, vr = 0;
+    for (let m = 1; m <= l; m++) {
+      const i3 = l - m + 1, val = v[i3 - 1];
+      s2 += val * val; s1 += val; w++; vr = s2 - s1 * s1 / w;
+      const i4 = i3 - 1;
+      if (i4 !== 0) for (let j = 2; j <= k; j++) if (varc[l][j] >= vr + varc[i4][j - 1]) { lower[l][j] = i3; varc[l][j] = vr + varc[i4][j - 1]; }
+    }
+    lower[l][1] = 1; varc[l][1] = vr;
+  }
+  const br = new Array(k); br[k - 1] = v[n - 1];
+  let kk = n;
+  for (let j = k; j >= 2; j--) {
+    if (kk < 1 || !lower[kk] || lower[kk][j] < 1) { for (let q = j - 2; q >= 0; q--) br[q] = v[0]; break; }
+    const id = lower[kk][j] - 2; br[j - 2] = v[Math.max(0, id)]; kk = lower[kk][j] - 1;
+  }
+  // buang batas ganda (data dengan banyak nilai sama)
+  const out = []; for (const x of br) if (!out.length || x > out[out.length - 1]) out.push(x);
+  if (out[out.length - 1] !== v[n - 1]) out.push(v[n - 1]);
+  return out;
+};
+Geo.Stat = Stat;
 
 /* ---------- skema warna ---------- */
 Geo.SCHEMES = {

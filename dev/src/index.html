@@ -24,6 +24,8 @@
     <button class="btn" id="btnExportPng" title="Ekspor gambar peta (PNG). Ekspor lain ada di menu File → Ekspor"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>PNG</button>
     <button class="btn primary" id="btnHelp"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.01"/></svg>Panduan</button>
     <input type="file" id="fileInput" accept=".dxf,.geojson,.json,.txt,.csv" hidden>
+    <input type="file" id="tableFile" accept=".csv,.tsv,.txt" hidden>
+    <input type="file" id="pointsFile" accept=".csv,.geojson,.json" hidden>
   </nav>
 </header>
 
@@ -34,6 +36,7 @@
       <summary><i>1</i>Denah &amp; layer</summary>
       <div class="body">
         <div class="drop" id="dropZone">Seret file <b>DXF</b> / GeoJSON ke sini<br><small>atau klik <u>Buka file</u></small></div>
+        <button class="btn osmbtn" id="btnOsm" type="button" title="Unduh jalan, bangunan, dan sungai dari OpenStreetMap">🗺 Sisipkan peta dari OpenStreetMap</button>
         <div class="kv" id="planInfo"><span>Belum ada denah.</span></div>
         <div class="row" id="scaleRow" hidden>
           <label>Skala koordinat</label>
@@ -93,13 +96,16 @@
         <div class="row ind"><label>Cara Choice</label><select id="axChoiceMode"><option value="official">Seperti depthmapX</option><option value="exact">Eksak (semua jalur)</option></select></div>
         <label class="chk"><input type="checkbox" id="axLocal" checked> Ukuran lokal (Control, Controllability)</label>
         <label class="chk"><input type="checkbox" id="axFull"> RA, RRA, Total Depth, RA [Penn]</label>
+        <label class="chk" title="depthmapX 0.8.0 (rilis Windows) mengisi Integration [P-value] dengan nilai [HH] dan memakai kedalaman maksimum lain untuk RA [Penn]. Centang bila ingin angkanya persis sama dengan program desktop 0.8.0."><input type="checkbox" id="axCompat"> Samakan dengan depthmapX 0.8.0 (P-value, RA [Penn])</label>
+        <div class="row"><label>Link / Unlink</label><button class="btn sm" id="btnLinkTool" title="Seperti alat Join/Unlink depthmapX">✂ Pilih 2 garis</button><button class="btn sm" id="btnLinkClear">Hapus semua</button></div>
+        <p class="tip small" id="linkInfo">Unlink = dua garis yang berpotongan di gambar tetapi tidak tersambung di kenyataan (mis. jalan layang). Link = sambungan tanpa perpotongan (mis. tangga antar lantai). Berlaku juga untuk peta segmen.</p>
         <button class="btn run" id="btnRunAxial">▶ Jalankan analisis axial</button>
         <div class="btnrow"><button class="btn sm" id="btnAxStep">Step depth dari garis terpilih</button></div>
       </div>
     </details>
 
     <details class="step" id="stepSeg">
-      <summary><i>4</i>Analisis segmen (sudut)</summary>
+      <summary><i>4</i>Analisis segmen</summary>
       <div class="body">
         <div class="row"><label>Sumber</label>
           <select id="segSrc">
@@ -108,10 +114,14 @@
           </select></div>
         <div class="row" id="stubRow"><label class="chk" style="margin:0"><input type="checkbox" id="segStubOn"> Hapus stub &lt;</label><input type="text" inputmode="decimal" id="segStub" value="40" style="width:60px" disabled><span class="unit">% panjang garis</span></div>
         <label class="chk" id="splitRow" hidden><input type="checkbox" id="segSplit" checked> Pecah juga di perpotongan tanpa titik sambung</label>
-        <div class="row"><label>Jenis radius</label><select id="segRadType"><option value="metric">Metrik (jarak)</option><option value="steps">Langkah (topologis)</option><option value="angular">Sudut (90° = 1)</option></select></div>
-        <div class="row"><label>Radius</label><input type="text" id="segRadii" value="n,400,800,1200"><small>n = global</small></div>
-        <label class="chk"><input type="checkbox" id="segChoice" checked> Hitung Choice → NACH</label>
-        <div class="row ind"><label>Cara Choice</label><select id="segChoiceMode"><option value="official">Seperti depthmapX</option><option value="exact">Eksak (semua jalur)</option></select></div>
+        <div class="row"><label>Jenis analisis</label><select id="segType"><option value="tulip">Tulip (cepat)</option><option value="angular">Sudut penuh (lambat)</option><option value="topological">Topologis</option><option value="metric">Metrik</option></select></div>
+        <div class="row" id="segBinsRow"><label>Tulip bins</label><input type="text" inputmode="numeric" id="segBins" value="1024" style="width:70px"><small>4–1024; 1024 ≈ sudut penuh</small></div>
+        <div class="row" id="segRadTypeRow"><label>Jenis radius</label><select id="segRadType"><option value="metric">Metrik (jarak)</option><option value="steps">Langkah segmen</option><option value="angular">Sudut (90° = 1)</option></select></div>
+        <div class="row"><label>Radius</label><input type="text" id="segRadii" value="n,400,800,1200"><small id="segRadNote">n = global</small></div>
+        <label class="chk" id="segChoiceRow"><input type="checkbox" id="segChoice" checked> Hitung Choice → NACH</label>
+        <div class="row ind" id="segChoiceModeRow"><label>Cara Choice</label><select id="segChoiceMode"><option value="official">Seperti depthmapX</option><option value="exact">Eksak (semua jalur)</option></select></div>
+        <label class="chk" id="segWRow"><input type="checkbox" id="segWeighted"> Ukuran berbobot (weighted measures)</label>
+        <div class="row ind" id="segWByRow"><label>Bobot</label><select id="segWeightBy" disabled><option value="Segment Length">Segment Length</option></select></div>
         <button class="btn run" id="btnRunSeg">▶ Jalankan analisis segmen</button>
         <div class="btnrow"><button class="btn sm" id="btnSegStep">Angular</button><button class="btn sm" id="btnSegTopo">Topologis</button><button class="btn sm" id="btnSegMet">Metrik</button><small style="align-self:center">step depth</small></div>
       </div>
@@ -130,6 +140,15 @@
           <label>Kecepatan animasi<select id="agSpeed"><option value="5">pelan</option><option value="25" selected>sedang</option><option value="150">cepat</option><option value="0">tanpa animasi</option></select></label>
         </div>
         <div class="btnrow"><button class="btn run" id="btnAgents">▶ Jalankan agen</button><button class="btn sm" id="btnAgentsStop" disabled>■ Hentikan</button></div>
+      </div>
+    </details>
+
+    <details class="step" id="stepUpm">
+      <summary><i>6</i>Model kinerja urban (UPM)</summary>
+      <div class="body">
+        <p class="tip small">Tutorial UCL <em>Urban Performance Model</em>: model regresi yang menjelaskan dan memprediksi kinerja kota (mis. jumlah pejalan kaki) dari tata ruang, transportasi, guna lahan, dan desain. Kerjakan 10 tahap berurutan; ✔ muncul otomatis bila tahap selesai.</p>
+        <div class="btnrow"><button class="btn sm primary" id="upmTour" data-tip="Pemandu menyorot tombol yang harus diklik, tahap demi tahap.">▶ Pemandu langkah demi langkah</button><button class="btn sm" id="upmSample" data-tip="Membuat contoh lengkap: jaringan jalan, gate, dan data pengamatan tiruan — untuk latihan sebelum memakai data sendiri.">Contoh latihan</button></div>
+        <ol class="upm" id="upmList"></ol>
       </div>
     </details>
     <div class="credit">Mengikuti algoritma <b>depthmapX</b> (UCL Space Syntax) · GPL-3.0. Semua perhitungan berjalan di komputer Anda — file tidak diunggah ke mana pun.</div>
@@ -180,13 +199,17 @@
     <section class="card">
       <h3>Tampilan</h3>
       <div class="row"><label>Atribut</label><select id="attrSel"></select></div>
+      <div class="btnrow attrbtns"><button class="btn sm" id="btnColAdd" title="Tambah kolom (Attributes → Add Column)">＋ Kolom</button><button class="btn sm" id="btnColEdit" title="Isi kolom dengan rumus (Attributes → Edit Column)">ƒ Rumus</button><button class="btn sm" id="btnColRen" title="Ganti nama kolom">Nama</button><button class="btn sm" id="btnColDel" title="Hapus kolom">Hapus</button><button class="btn sm" id="btnQuery" title="Pilih elemen dengan kueri (Select by Query)">Kueri</button></div>
       <div class="row"><label>Warna</label><select id="schemeSel"></select><label class="chk inline"><input type="checkbox" id="invertChk"> balik</label></div>
       <div class="row"><label>Kelas</label>
-        <select id="modeSel"><option value="continuous">Kontinu</option><option value="equal">Interval sama</option><option value="quantile">Kuantil</option></select>
+        <select id="modeSel"><option value="continuous">Kontinu</option><option value="equal">Interval sama</option><option value="quantile">Kuantil</option><option value="jenks">Natural breaks (Jenks)</option></select>
         <input type="text" inputmode="numeric" id="classN" value="7" style="width:52px"></div>
       <div class="row"><label>Rentang</label>
         <label class="chk inline"><input type="checkbox" id="rangeAuto" checked> otomatis (min–maks)</label></div>
       <div class="row rng"><input type="text" inputmode="decimal" id="rangeMin" disabled title="Minimum"><span class="unit">s/d</span><input type="text" inputmode="decimal" id="rangeMax" disabled title="Maksimum"></div>
+      <div class="row chkrow"><label class="chk inline" data-tip="Tulis nilai atribut di tengah tiap garis/sel (seperti label tematik MapInfo). Perbesar peta bila terlalu rapat."><input type="checkbox" id="lblChk"> Label nilai</label><label class="chk inline" data-tip="Sembunyikan elemen tanpa nilai, mis. untuk peta pergerakan yang hanya berisi gate."><input type="checkbox" id="hideNanChk"> Sembunyikan tanpa nilai</label></div>
+      <div class="row chkrow"><label class="chk inline" data-tip="Dua peta berdampingan dengan tampilan yang sama: kiri = atribut di atas, kanan = atribut pilihan. Untuk membandingkan bentuk kota dan kinerja kota (observasi vs prediksi)."><input type="checkbox" id="cmpChk"> Bandingkan</label><select id="cmpAttr" disabled></select></div>
+      <div class="row" id="basemapRow"><label class="chk" style="margin:0"><input type="checkbox" id="basemapChk" disabled> Peta latar OSM</label><input type="range" id="basemapOp" min="0.1" max="1" step="0.05" value="0.6" title="Kecerahan peta latar" disabled></div>
       <div class="row" id="lwRow"><label>Tebal</label><input type="range" id="lineW" min="0.5" max="8" step="0.5" value="2"></div>
       <canvas id="legend" width="260" height="62"></canvas>
       <div class="stats" id="stats"></div>
@@ -238,11 +261,84 @@
   </div>
 </div>
 
+<div class="modal" id="modelModal" hidden>
+  <div class="osmbox mdbox" role="dialog" aria-labelledby="mdTitle">
+    <div class="osmhead"><h3 id="mdTitle">Model kinerja urban — regresi <small class="muted" id="mdMap"></small></h3><button class="iconbtn" id="mdClose" title="Tutup">✕</button></div>
+    <div class="osmmain">
+      <div class="mdleft">
+        <div class="row"><label>Y (respons)</label><select id="mdY" data-tip="Data kinerja urban, mis. pergerakan pejalan kaki per jam di gate."></select></div>
+        <div class="row ind"><label>Transformasi</label><select id="mdYtr" data-tip="SOP UCL: Log_pedmov = Log(pedmov + 2) — log natural."></select></div>
+        <div class="row"><label>Baris</label><div class="mdrows"><label class="chk inline"><input type="radio" name="mdRows" value="valid" checked> Y terisi</label><label class="chk inline" data-tip="Seperti kueri MapInfo pedmov &gt; 0 (tabel pedmov)."><input type="radio" name="mdRows" value="pos"> Y &gt; 0</label><label class="chk inline"><input type="radio" name="mdRows" value="sel"> Terpilih</label></div></div>
+        <h4>X (faktor) <small class="muted" id="mdXcount"></small></h4>
+        <input type="text" id="mdXq" placeholder="Saring kolom… (mis. R800, step, Frontages)">
+        <div class="mdxs" id="mdXs"></div>
+        <div class="btnrow"><button class="btn" id="mdFitXY" data-tip="JMP: Analyze → Fit Y by X. Scatter plot dan regresi sederhana dengan satu X.">Fit Y by X</button><button class="btn primary" id="mdFit" data-tip="JMP: Analyze → Fit Model. Regresi berganda dengan semua X yang dicentang.">Jalankan model</button></div>
+        <h4>Model tersimpan</h4>
+        <div id="mdSaved"></div>
+      </div>
+      <div class="mdright" id="mdOut"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="tableModal" hidden>
+  <div class="osmbox tbbox" role="dialog" aria-labelledby="tbTitle">
+    <div class="osmhead"><h3 id="tbTitle">Tabel data</h3><button class="iconbtn" id="tbClose" title="Tutup">✕</button></div>
+    <div class="tbtools">
+      <div class="row"><label>Baris</label><select id="tbRows"><option value="gates">Gate saja</option><option value="sel">Elemen terpilih</option><option value="all">Semua elemen</option></select>
+        <button class="btn sm" id="tbAddCol" data-tip="Seperti Table → Maintenance → Table Structure → Add Field.">＋ Kolom</button>
+        <button class="btn sm" id="tbHourly" data-tip="Seperti Table → Update Column: hitungan 5/10 menit → per jam.">Hitungan → per jam</button>
+        <button class="btn sm" id="tbImport" data-tip="Tempelkan data dari Excel/Spreadsheet (CSV) ke peta lewat Gate_ID, Ref, atau koordinat.">Impor CSV…</button>
+        <span class="muted small" id="tbInfo"></span><button class="btn sm" id="tbPrev">‹</button><button class="btn sm" id="tbNext">›</button></div>
+      <div class="tbchips" id="tbCols"></div>
+      <p class="tip small">Ketik angka langsung di sel (Enter = baris berikutnya), atau salin blok dari Excel lalu tempel (Ctrl+V) di sel pertama. Sel kosong = tanpa nilai.</p>
+    </div>
+    <div class="tbgrid" id="tbGrid"></div>
+    <div class="askbtns" style="padding:10px 16px"><button class="btn primary" id="tbDone">Selesai</button></div>
+  </div>
+</div>
+
+<div class="modal" id="osmModal" hidden>
+  <div class="osmbox" role="dialog" aria-labelledby="osmTitle">
+    <div class="osmhead"><h3 id="osmTitle">Sisipkan peta dari OpenStreetMap</h3><button class="iconbtn" id="osmClose" title="Tutup" aria-label="Tutup">✕</button></div>
+    <div class="osmmain">
+      <div class="osmmap" id="osmMap">
+        <div id="osmTiles"></div>
+        <div id="osmExisting" class="osmexisting" hidden title="Denah yang sudah ada"></div>
+        <div id="osmRect" class="osmrect" hidden></div>
+        <div class="osmzoom"><button type="button" id="osmZin" title="Perbesar">+</button><button type="button" id="osmZout" title="Perkecil">−</button><span id="osmZoom"></span></div>
+        <div class="osmattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">kontributor OpenStreetMap</a></div>
+      </div>
+      <div class="osmside">
+        <div class="row"><input type="text" id="osmQ" placeholder="Cari tempat atau koordinat (−6.2, 106.8)" style="flex:1"><button class="btn sm" id="osmSearchBtn" type="button">Cari</button></div>
+        <div id="osmResults" class="osmresults"></div>
+        <div class="btnrow"><button class="btn sm" id="osmLocate" type="button">📍 Lokasi saya</button><button class="btn sm" id="osmRectBtn" type="button">⬚ Pilih area</button><button class="btn sm" id="osmClearRect" type="button">Pakai tampilan peta</button></div>
+        <p class="tip small" id="osmHint"></p>
+        <div class="osminfo" id="osmInfo"></div>
+        <h4>Data yang disisipkan</h4>
+        <div id="osmCats" class="osmcats">
+          <label class="chk"><input type="checkbox" value="major" checked> Jalan utama <small>→ Axial / As jalan</small></label>
+          <label class="chk"><input type="checkbox" value="minor" checked> Jalan lokal &amp; lingkungan <small>→ Axial / As jalan</small></label>
+          <label class="chk"><input type="checkbox" value="foot"> Jalur pejalan kaki &amp; sepeda <small>→ Axial / As jalan</small></label>
+          <label class="chk"><input type="checkbox" value="building" checked> Bangunan <small>→ Dinding</small></label>
+          <label class="chk"><input type="checkbox" value="water"> Sungai &amp; badan air <small>→ Abaikan</small></label>
+          <label class="chk"><input type="checkbox" value="rail"> Rel kereta <small>→ Abaikan</small></label>
+          <label class="chk"><input type="checkbox" value="green"> Taman &amp; ruang hijau <small>→ Abaikan</small></label>
+        </div>
+        <p class="tip small">Koordinat diubah ke meter. Jalan OSM adalah garis tengah jalan (<em>road centre line</em>): cocok untuk analisis <b>segmen</b>. Untuk analisis axial, gambar garis axial di atas peta latar. Data © kontributor OpenStreetMap (ODbL); cantumkan atribusi ini di laporan.</p>
+        <div class="askbtns"><button class="btn" id="osmCancel" type="button">Batal</button><button class="btn primary" id="osmGo" type="button">Sisipkan ke denah</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="helpModal" hidden>
   <div class="modalbox">
     <button class="close" id="helpClose" aria-label="Tutup">×</button>
     <div class="helptabs" id="helpTabs">
       <button data-h="mulai" class="on">Mulai cepat</button>
+      <button data-h="tutorial">Tutorial UCL</button>
+      <button data-h="upm">Model kinerja urban</button>
       <button data-h="vga">VGA</button>
       <button data-h="axial">Axial</button>
       <button data-h="segmen">Segmen</button>

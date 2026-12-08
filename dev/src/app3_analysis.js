@@ -9,7 +9,14 @@ function setAttr(M, name, arr) {
   if (!M.attrNames.includes(name)) M.attrNames.push(name);
   if (M.statCache) M.statCache.delete(name);
   if (M.orderCache) M.orderCache.delete(name);
+  if (M.jenksCache) for (const k of Array.from(M.jenksCache.keys())) if (k.startsWith(name + '|')) M.jenksCache.delete(k);
   if (M === S.vga) M.imgKey = null;
+}
+/* sidik jari geometri, agar peta yang sama dipakai ulang (kolom buatan pengguna tidak hilang) */
+function geomSig(arr, extra) {
+  let h1 = 0x811c9dc5, h2 = 0;
+  for (let i = 0; i < arr.length; i++) { const v = Math.round(arr[i] * 1e6); h1 = Math.imul(h1 ^ (v & 0xffff), 16777619); h1 = Math.imul(h1 ^ (v >>> 16), 16777619); h2 = (h2 + v * (i + 1)) % 2147483647; }
+  return arr.length + ':' + (h1 >>> 0) + ':' + h2 + ':' + JSON.stringify(extra || '');
 }
 function pearsonR2(x, y) {
   let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
@@ -420,13 +427,14 @@ async function runAxial() {
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
   const radii = parseRadii($('#axRadii').value, false);
-  const choice = $('#axChoice').checked, mode = $('#axChoiceMode').value, local = $('#axLocal').checked, full = $('#axFull').checked;
+  const choice = $('#axChoice').checked, mode = $('#axChoiceMode').value, local = $('#axLocal').checked, full = $('#axFull').checked, compat = $('#axCompat').checked;
   let resultMsg = null;
   await withBusy('Analisis axial', async (prog) => {
     const N = lines.length / 4;
     prog(null, `Mencari perpotongan ${fmtInt(N)} garis…`);
     await nextPaint();
-    const G = Geo.axialGraph(lines, tol);
+    const LK = resolveLinks(lines);
+    const G = Geo.axialGraph(lines, tol, LK);
     prog(0, `Menghitung kedalaman${choice ? ' & choice' : ''} (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
     const nr = radii.length, keys = ['td', 'nc', 'ent', 'rent', 'harm', 'intens', 'maxd'];
     const A = {}; keys.forEach(k => A[k] = radii.map(() => new Float64Array(N)));
@@ -440,7 +448,10 @@ async function runAxial() {
         if (choice) for (let q = 0; q < nr; q++) { const src = res.choice[q], dst = ch[q]; for (let i = 0; i < N; i++) dst[i] += src[i]; }
       }, onProgress: prog
     });
-    const M = { lines, st: G.st, adj: G.adj, N, tol, attrs: new Map(), attrNames: [], stale: false, choiceMode: mode };
+    const sig = geomSig(lines, [tol, linkSignature()]);
+    const reuse = S.axial && S.axial.sig === sig;
+    const M = reuse ? Object.assign(S.axial, { stale: false, choiceMode: mode, st: G.st, adj: G.adj }) : { lines: Float64Array.from(lines), st: G.st, adj: G.adj, N, tol, attrs: new Map(), attrNames: [], stale: false, choiceMode: mode, sig };
+    if (reuse && M.statCache) M.statCache.clear(); if (reuse && M.orderCache) M.orderCache.clear();
     const deg = new Float64Array(N), len = new Float64Array(N), ctl = new Float64Array(N).fill(NaN);
     for (let i = 0; i < N; i++) { deg[i] = G.st[i + 1] - G.st[i]; len[i] = Math.hypot(lines[4 * i + 2] - lines[4 * i], lines[4 * i + 3] - lines[4 * i + 1]); }
     for (let i = 0; i < N; i++) { if (!deg[i]) continue; let c = 0; for (let e = G.st[i]; e < G.st[i + 1]; e++) c += 1 / deg[G.adj[e]]; ctl[i] = c; }
@@ -458,7 +469,8 @@ async function runAxial() {
       }
       setAttr(M, 'Entropy' + suf, A.ent[q]);
       setAttr(M, 'Integration [HH]' + suf, mk((t, n, i) => isFinite(ra[i]) ? dValue(n) / ra[i] : NaN));
-      setAttr(M, 'Integration [P-value]' + suf, mk((t, n, i) => isFinite(ra[i]) ? pValue(n) / ra[i] : NaN));
+      // depthmapX 0.8.0: kolom P-value berisi nilai [HH] (bug yang sudah diperbaiki di kode sumber terbaru)
+      setAttr(M, 'Integration [P-value]' + suf, mk((t, n, i) => isFinite(ra[i]) ? (compat ? dValue(n) : pValue(n)) / ra[i] : NaN));
       setAttr(M, 'Integration [Tekl]' + suf, mk((t, n, i) => isFinite(ra[i]) && t - n + 1 > 1 ? teklInteg(n, t) : NaN));
       setAttr(M, 'Intensity' + suf, A.intens[q]);
       setAttr(M, 'Harmonic Mean Depth' + suf, A.harm[q]);
@@ -466,7 +478,8 @@ async function runAxial() {
       setAttr(M, 'Node Count' + suf, nc);
       setAttr(M, 'Relativised Entropy' + suf, A.rent[q]);
       if (full) {
-        setAttr(M, 'RA [Penn]' + suf, mk((t, n, i) => { if (!isFinite(ra[i])) return NaN; const dmin = n - 1, dmax = palmtree(n, A.maxd[q][i]); return dmax !== dmin ? (dmax - t) / (dmax - dmin) : NaN; }));
+        // master: kedalaman terdalam yang tercapai; 0.8.0: radius, atau kedalaman terdalam + 1 untuk radius n
+        setAttr(M, 'RA [Penn]' + suf, mk((t, n, i) => { if (!isFinite(ra[i])) return NaN; const dmin = n - 1, dmax = palmtree(n, compat ? (radii[q] > 0 ? radii[q] : A.maxd[q][i] + 1) : A.maxd[q][i]); return dmax !== dmin ? (dmax - t) / (dmax - dmin) : NaN; }));
         setAttr(M, 'RA' + suf, ra);
         setAttr(M, 'RRA' + suf, mk((t, n, i) => isFinite(ra[i]) ? ra[i] / dValue(n) : NaN));
         setAttr(M, 'Total Depth' + suf, td);
@@ -517,113 +530,181 @@ function radiusText(type, r) {
   const f = r > 100 ? r.toFixed(0) : r < 0.1 ? r.toFixed(4) : r.toFixed(2);
   return ' R' + f + (type === 'metric' ? ' metric' : '');
 }
+const SEG_TYPES = { tulip: 'Tulip', angular: 'Sudut penuh', topological: 'Topologis', metric: 'Metrik' };
+function segBaseWeights(M) {
+  const out = new Map();
+  if (M) for (const n of M.attrNames) out.set(n, M.attrs.get(n));
+  return out;
+}
+function refreshSegWeightOptions() {
+  const sel = $('#segWeightBy'); if (!sel) return;
+  const cur = sel.value || 'Segment Length';
+  const names = S.seg && !S.seg.stale ? S.seg.attrNames.slice() : ['Segment Length', 'Connectivity', 'Angular Connectivity'];
+  if (!names.includes('Segment Length')) names.unshift('Segment Length');
+  sel.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  sel.value = names.includes(cur) ? cur : 'Segment Length';
+}
+function syncSegType() {
+  const t = $('#segType').value, tulip = t === 'tulip';
+  $('#segBinsRow').hidden = !tulip; $('#segRadTypeRow').hidden = !tulip;
+  $('#segChoiceRow').hidden = !tulip; $('#segChoiceModeRow').hidden = !tulip;
+  $('#segWRow').hidden = !tulip; $('#segWByRow').hidden = !tulip;
+  $('#segRadNote').textContent = t === 'angular' ? 'satuan sudut (90° = 1), mis. n,1,2' : t === 'tulip' ? 'n = global' : 'meter; n = global (1 radius = 1 kali hitung)';
+}
 async function runSeg() {
   const lines = segsByRole('axial');
   if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
   if (!S.layers.length) { toast('Buka denah atau contoh "Jaringan jalan" terlebih dahulu.'); return; }
   if (!lines.length) { toast('Belum ada garis axial / as jalan. Ubah peran layer menjadi "Axial / As jalan" di panel kiri.', 'err', 9000); openStep('stepPlan'); return; }
-  const src = $('#segSrc').value;
+  const src = $('#segSrc').value, at = $('#segType').value;
   let stub = 0;
   if (src === 'axial' && $('#segStubOn').checked) { const v = readNum('segStub', { label: 'Hapus stub', min: 0, max: 100, example: '40' }); if (v === null) return; stub = v / 100; }
   const split = src === 'axial' ? true : $('#segSplit').checked;
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
-  const rtype = $('#segRadType').value;
+  let bins = 1024;
+  if (at === 'tulip') { const v = readNum('segBins', { label: 'Tulip bins', min: 4, max: 1024, int: true, example: '1024' }); if (v === null) return; bins = v; }
+  const rtype = at === 'tulip' ? $('#segRadType').value : at === 'angular' ? 'angular' : 'metric';
   const radii = parseRadii($('#segRadii').value, true);
-  const choice = $('#segChoice').checked, mode = $('#segChoiceMode').value;
+  const choice = at === 'tulip' ? $('#segChoice').checked : at !== 'angular', mode = $('#segChoiceMode').value;
+  const weighted = at === 'tulip' && $('#segWeighted').checked, wName = weighted ? $('#segWeightBy').value : null;
   let resultMsg = null;
   await withBusy('Analisis segmen', async (prog) => {
     prog(null, `Memotong ${fmtInt(lines.length / 4)} garis menjadi segmen…`);
     await nextPaint();
-    const SM = Geo.buildSegmentMap(lines, { tol, stubPct: stub, split });
-    prog(0, `Menghitung sudut terpendek untuk ${fmtInt(SM.N)} segmen (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
-    const N = SM.N, nr = radii.length;
-    if (!N) throw new Error('Peta segmen kosong.');
-    const td = radii.map(() => new Float64Array(N)), nc = radii.map(() => new Float64Array(N)), ch = radii.map(() => new Float64Array(N));
-    await Pool.run('seg', { N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, radii, choice, choiceMode: mode, radiusType: rtype }, N, {
-      onResult: (a, b, res) => {
-        for (let q = 0; q < nr; q++) {
-          td[q].set(res.td[q], a); nc[q].set(res.nc[q], a);
-          if (choice) { const s = res.choice[q], d = ch[q]; for (let i = 0; i < N; i++) d[i] += s[i]; }
+    const LK = resolveLinks(lines);
+    const sig = geomSig(lines, [src, stub, split, tol, linkSignature()]);
+    let M;
+    if (S.seg && S.seg.sig === sig) {
+      M = S.seg; M.stale = false; if (M.statCache) M.statCache.clear(); if (M.orderCache) M.orderCache.clear();
+    } else {
+      const SM = Geo.buildSegmentMap(lines, { tol, stubPct: stub, split, unlinks: LK.unlinks });
+      if (!SM.N) throw new Error('Peta segmen kosong.');
+      M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol, sig });
+      const N0 = SM.N, angConn = new Float64Array(N0), conn = new Float64Array(N0);
+      for (let i = 0; i < N0; i++) for (const st of [2 * i, 2 * i + 1]) for (let e = SM.outStart[st]; e < SM.outStart[st + 1]; e++) { conn[i]++; angConn[i] += SM.outX[e]; }
+      setAttr(M, 'Angular Connectivity', angConn);
+      setAttr(M, 'Axial Line Ref', Float64Array.from(SM.parent));
+      setAttr(M, 'Connectivity', conn);
+      setAttr(M, 'Segment Length', Float64Array.from(SM.len));
+    }
+    const N = M.N, nr = radii.length;
+    let weights = null;
+    if (weighted) { weights = M.attrs.get(wName); if (!weights) throw new Error(`Kolom bobot "${wName}" tidak ada di peta segmen ini.`); }
+    prog(0, `${SEG_TYPES[at]}: ${fmtInt(N)} segmen (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
+    const data = { N, len: M.len, outStart: M.outStart, outTo: M.outTo, outX: M.outX, inStart: M.inStart, inFrom: M.inFrom, inX: M.inX, parent: M.parent,
+      radii, choice, choiceMode: mode, radiusType: rtype, analysis: at, bins, weights };
+    const R = {};
+    const alloc = (k, n) => { R[k] = Array.from({ length: n }, () => new Float64Array(N)); };
+    let first = null, order = radii;
+    if (at === 'tulip') {
+      ['td', 'nc', 'tw', 'twd', 'ch', 'chw'].forEach(k => alloc(k, nr));
+      await Pool.run('seg', data, N, {
+        onResult: (a, b, res) => {
+          for (let q = 0; q < nr; q++) {
+            R.td[q].set(res.td[q], a); R.nc[q].set(res.nc[q], a); R.tw[q].set(res.tw[q], a); R.twd[q].set(res.twd[q], a);
+            if (choice) { const s1 = res.choice[q], d1 = R.ch[q]; for (let i = 0; i < N; i++) d1[i] += s1[i]; }
+            if (choice && weighted) { const s2 = res.choiceW[q], d2 = R.chw[q]; for (let i = 0; i < N; i++) d2[i] += s2[i]; }
+          }
+        }, onProgress: prog
+      });
+      const T = 'T' + bins;
+      for (let q = 0; q < nr; q++) {
+        const suf = radiusText(rtype, radii[q]);
+        const TD = R.td[q], NC = R.nc[q];
+        const integ = new Float64Array(N), nain = new Float64Array(N), tdo = new Float64Array(N);
+        for (let i = 0; i < N; i++) {
+          tdo[i] = NC[i] > 1 ? TD[i] : NaN;
+          integ[i] = TD[i] > 1e-9 ? NC[i] * NC[i] / TD[i] : NaN;
+          nain[i] = Math.pow(NC[i], 1.2) / (TD[i] + 2);
         }
-      }, onProgress: prog
-    });
-    const M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol, rtype, choiceMode: mode });
-    const angConn = new Float64Array(N), conn = new Float64Array(N);
-    for (let i = 0; i < N; i++) for (const st of [2 * i, 2 * i + 1]) for (let e = SM.outStart[st]; e < SM.outStart[st + 1]; e++) { conn[i]++; angConn[i] += SM.outX[e]; }
-    setAttr(M, 'Angular Connectivity', angConn);
-    setAttr(M, 'Axial Line Ref', Float64Array.from(SM.parent));
-    setAttr(M, 'Connectivity', conn);
-    setAttr(M, 'Segment Length', Float64Array.from(SM.len));
-    let first = null;
-    for (let q = 0; q < nr; q++) {
-      const suf = radiusText(rtype, radii[q]);
-      const TD = td[q], NC = nc[q];
-      const integ = new Float64Array(N), nain = new Float64Array(N), tdo = new Float64Array(N);
-      for (let i = 0; i < N; i++) {
-        tdo[i] = NC[i] > 1 ? TD[i] : NaN;
-        integ[i] = TD[i] > 1e-9 ? NC[i] * NC[i] / TD[i] : NaN;
-        nain[i] = Math.pow(NC[i], 1.2) / (TD[i] + 2);
+        if (choice) setAttr(M, T + ' Choice' + suf, R.ch[q]);
+        setAttr(M, T + ' Integration' + suf, integ);
+        setAttr(M, T + ' Node Count' + suf, NC);
+        setAttr(M, T + ' Total Depth' + suf, tdo);
+        if (weighted) {
+          const tw = R.tw[q], twd = R.twd[q], wi = new Float64Array(N), wtd = new Float64Array(N), twt = new Float64Array(N);
+          for (let i = 0; i < N; i++) {
+            const ok = NC[i] > 1;
+            wtd[i] = ok ? twd[i] : NaN; twt[i] = ok ? tw[i] : NaN;
+            wi[i] = TD[i] > 1e-9 ? tw[i] * tw[i] / twd[i] : NaN;
+          }
+          if (choice) setAttr(M, `${T} Choice [${wName} Wgt]${suf}`, R.chw[q]);
+          setAttr(M, `${T} Integration [${wName} Wgt]${suf}`, wi);
+          setAttr(M, `${T} Total Depth [${wName} Wgt]${suf}`, wtd);
+          setAttr(M, `${T} Total ${wName}${suf}`, twt);
+        }
+        if (choice) {
+          const nach = new Float64Array(N);
+          for (let i = 0; i < N; i++) nach[i] = Math.log(R.ch[q][i] + 1) / Math.log(TD[i] + 3);
+          setAttr(M, 'NACH' + suf, nach);
+          if (!first) first = 'NACH' + suf;
+        }
+        setAttr(M, 'NAIN' + suf, nain);
+        if (!first) first = 'NAIN' + suf;
       }
-      if (choice) setAttr(M, 'T1024 Choice' + suf, ch[q]);
-      setAttr(M, 'T1024 Integration' + suf, integ);
-      setAttr(M, 'T1024 Node Count' + suf, NC);
-      setAttr(M, 'T1024 Total Depth' + suf, tdo);
-      if (choice) {
-        const nach = new Float64Array(N);
-        for (let i = 0; i < N; i++) nach[i] = Math.log(ch[q][i] + 1) / Math.log(TD[i] + 3);
-        setAttr(M, 'NACH' + suf, nach);
-        if (!first) first = 'NACH' + suf;
+    } else if (at === 'angular') {
+      order = radii.filter(r => r > 0).sort((x, y) => x - y); if (radii.some(r => !(r > 0))) order.push(-1);
+      const no = order.length;
+      ['md', 'nc', 'tdep'].forEach(k => alloc(k, no));
+      await Pool.run('seg', data, N, {
+        onResult: (a, b, res) => { for (let q = 0; q < no; q++) { R.md[q].set(res.md[q], a); R.nc[q].set(res.nc[q], a); R.tdep[q].set(res.tdep[q], a); } },
+        onProgress: prog
+      });
+      for (let q = 0; q < no; q++) {
+        const suf = radiusText('angular', order[q]);
+        setAttr(M, 'Angular Mean Depth' + suf, R.md[q]);
+        setAttr(M, 'Angular Node Count' + suf, R.nc[q]);
+        setAttr(M, 'Angular Total Depth' + suf, R.tdep[q]);
+        first = 'Angular Mean Depth' + suf;
       }
-      setAttr(M, 'NAIN' + suf, nain);
-      if (!first) first = 'NAIN' + suf;
+    } else {
+      ['md', 'wmd', 'td', 'total', 'wtotal', 'ch', 'chw'].forEach(k => alloc(k, nr));
+      await Pool.run('seg', data, N, {
+        onResult: (a, b, res) => {
+          for (let q = 0; q < nr; q++) {
+            for (const k of ['md', 'wmd', 'td', 'total', 'wtotal']) R[k][q].set(res[k][q], a);
+            const c1 = res.choice[q], c2 = res.choiceW[q], d1 = R.ch[q], d2 = R.chw[q];
+            for (let i = 0; i < N; i++) { d1[i] += c1[i]; d2[i] += c2[i]; }
+          }
+        }, onProgress: prog
+      });
+      const P = at === 'topological' ? 'Topological ' : 'Metric ';
+      for (let q = 0; q < nr; q++) {
+        const suf = radii[q] > 0 ? ' R' + radii[q].toFixed(0) + ' metric' : '';
+        setAttr(M, P + 'Choice' + suf, R.ch[q]);
+        setAttr(M, P + 'Choice [SLW]' + suf, R.chw[q]);
+        setAttr(M, P + 'Mean Depth' + suf, R.md[q]);
+        setAttr(M, P + 'Mean Depth [SLW]' + suf, R.wmd[q]);
+        setAttr(M, P + 'Total Depth' + suf, R.td[q]);
+        setAttr(M, P + 'Total Nodes' + suf, R.total[q]);
+        setAttr(M, P + 'Total Length' + suf, R.wtotal[q]);
+        if (!first) first = P + 'Choice' + suf;
+      }
     }
     S.seg = M; S.sel.clear(); S.active = 'seg';
     S.disp.seg.attr = first;
     setScatterDefaults('seg');
-    resultMsg = `Analisis segmen selesai: ${fmtInt(N)} segmen. Atribut ditampilkan: ${first}.`;
-  }, { note: `${fmtInt(lines.length / 4)} garis · radius ${({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[rtype]} ${radii.map(r => r > 0 ? r : 'n').join(', ')}${choice ? ' · choice ' + (mode === 'official' ? 'seperti depthmapX' : 'eksak') : ''}` });
-  if (resultMsg) toast(resultMsg, 'ok', 5000);
+    refreshSegWeightOptions();
+    resultMsg = `Analisis segmen (${SEG_TYPES[at]}) selesai: ${fmtInt(N)} segmen. Atribut ditampilkan: ${first}.` + (LK.unlinks.size ? ` ${LK.unlinks.size} unlink diterapkan.` : '') + (LK.links.length ? ' Catatan: link manual hanya berlaku untuk peta axial, tidak untuk peta segmen.' : '');
+  }, { note: `${fmtInt(lines.length / 4)} garis · ${SEG_TYPES[at]}${at === 'tulip' ? ' ' + bins + ' bin' : ''} · radius ${({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[rtype]} ${radii.map(r => r > 0 ? r : 'n').join(', ')}${at === 'tulip' && choice ? ' · choice ' + (mode === 'official' ? 'seperti depthmapX' : 'eksak') : ''}` });
+  if (resultMsg) toast(resultMsg, 'ok', 6000);
 }
-function segStepDepth(kind) {
+/* step depth segmen: port langsung dari depthmapX (lihat worker.js, segStepDepthOfficial) */
+function segStepDepth(kind, colName) {
   kind = kind || 'angular';
   const M = S.seg;
   const name = { angular: 'Angular step depth', topological: 'Topological step depth', metric: 'Metric step depth' }[kind];
-  if (!M) { toast('Jalankan analisis segmen terlebih dahulu.', 'warn'); return; }
-  if (S.active !== 'seg') { setActive('seg'); toast('Peta Segmen dibuka. Klik segmen asal, lalu klik "' + name + '" lagi.', 'warn'); return; }
-  if (!S.sel.size) { toast('Pilih segmen asal dulu: klik segmen di peta (Shift+klik untuk beberapa), lalu klik "' + name + '" lagi.', 'warn', 7000); setTool('select'); return; }
-  const N = M.N, INF = 1e18;
-  const dep = new Float64Array(N).fill(NaN);
-  if (kind === 'angular') {
-    const dist = new Float64Array(2 * N).fill(INF), H = new MinHeap();
-    for (const s of S.sel) { dist[2 * s] = 0; dist[2 * s + 1] = 0; H.push(0, 2 * s); H.push(0, 2 * s + 1); }
-    while (H.size) {
-      const u = H.pop(), du = H.lastKey;
-      if (du > dist[u]) continue;
-      for (let e = M.outStart[u]; e < M.outStart[u + 1]; e++) { const v = M.outTo[e], nd = du + M.outW[e] / 256; if (nd < dist[v]) { dist[v] = nd; H.push(nd, v); } }
-    }
-    for (let i = 0; i < N; i++) { const d = Math.min(dist[2 * i], dist[2 * i + 1]); if (d < INF) dep[i] = d; }
-    setAttr(M, 'Angular Step Depth', dep); S.disp.seg.attr = 'Angular Step Depth';
-  } else {
-    // tetangga segmen (tanpa arah)
-    const nb = Array.from({ length: N }, () => new Set());
-    for (let st = 0; st < 2 * N; st++) for (let e = M.outStart[st]; e < M.outStart[st + 1]; e++) nb[st >> 1].add(M.outTo[e] >> 1);
-    const H = new MinHeap();
-    for (const s of S.sel) { dep[s] = 0; H.push(0, s); }
-    const done = new Uint8Array(N);
-    while (H.size) {
-      const u = H.pop(), du = H.lastKey;
-      if (done[u]) continue; done[u] = 1;
-      for (const v of nb[u]) {
-        const nd = du + (kind === 'topological' ? 1 : (M.len[u] + M.len[v]) / 2);
-        if (!(nd >= dep[v])) { dep[v] = nd; H.push(nd, v); }
-      }
-    }
-    const col = kind === 'topological' ? 'Topological Step Depth' : 'Metric Step Depth';
-    setAttr(M, col, dep); S.disp.seg.attr = col;
-  }
+  if (!M) { toast('Jalankan analisis segmen terlebih dahulu.', 'warn'); return null; }
+  if (S.active !== 'seg') { setActive('seg'); toast('Peta Segmen dibuka. Klik segmen asal, lalu klik "' + name + '" lagi.', 'warn'); return null; }
+  if (!S.sel.size) { toast('Pilih segmen asal dulu: klik segmen di peta (Shift+klik untuk beberapa), lalu klik "' + name + '" lagi.', 'warn', 7000); setTool('select'); return null; }
+  const dep = segStepDepthOfficial({ N: M.N, len: M.len, outStart: M.outStart, outTo: M.outTo, outX: M.outX, parent: M.parent }, Array.from(S.sel), kind);
+  const col = colName || { angular: 'Angular Step Depth', topological: 'Topological Step Depth', metric: 'Metric Step Depth' }[kind];
+  setAttr(M, col, dep); S.disp.seg.attr = col;
   refreshAll();
-  toast(`${name} dihitung dari ${S.sel.size} segmen terpilih.`, 'ok');
+  const unreached = dep.reduce((c, v) => c + (isFinite(v) ? 0 : 1), 0);
+  toast(`${name} dihitung dari ${S.sel.size} segmen terpilih → kolom "${col}".` + (unreached ? ` ${fmtInt(unreached)} segmen tidak terjangkau (jaringan terpisah).` : ''), 'ok', 6000);
+  return col;
 }
 
 /* ---------------- Agen ---------------- */

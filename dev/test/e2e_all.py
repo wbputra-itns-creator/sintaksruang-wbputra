@@ -1,0 +1,400 @@
+"""Uji ujung ke ujung SintaksRuang: semua fitur, bisa diulang beberapa putaran.
+
+Persiapan (sekali):
+    pip install playwright pillow
+    python -m playwright install chromium        # atau pakai Chrome terpasang (lihat CHROME di bawah)
+
+Menjalankan:
+    python dev/test/serve.py 8770 1 public &      # server lokal dengan COOP/COEP (memori bersama)
+    python dev/test/e2e_all.py http://127.0.0.1:8770/index.html 3   # 3 putaran
+    python dev/test/e2e_all.py http://127.0.0.1:8770/index.html 1 UPM   # hanya skenario yang namanya memuat "UPM"
+
+Permintaan ke tile.openstreetmap.org, Overpass, dan Nominatim dijawab server tiruan di dalam uji ini,
+jadi uji tidak membutuhkan internet.
+"""
+import asyncio, json, re, io, os, sys, time, traceback
+from urllib.parse import parse_qs, unquote_plus
+from playwright.async_api import async_playwright
+from PIL import Image
+
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8770/index.html'
+REPEAT = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+ONLY = sys.argv[3] if len(sys.argv) > 3 else ''
+RESULTS = []
+# Chrome terpasang (opsional); kosong = Chromium bawaan Playwright
+VW, VH = int(os.environ.get('VW', 1440)), int(os.environ.get('VH', 900))   # ukuran layar uji
+CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else '')
+
+def png256():
+    b = io.BytesIO(); Image.new('RGB', (256, 256), (236, 232, 220)).save(b, 'PNG'); return b.getvalue()
+PNG = png256()
+
+STATION = {}
+def overpass_mock(body):
+    q = unquote_plus(parse_qs(body)['data'][0])
+    m = re.search(r'\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)', q)
+    s, w, n, e = map(float, m.groups())
+    if 'node[' in q and 'way[' not in q:  # halte/stasiun
+        la, lo = STATION.get('ll', ((s + n) / 2, (w + e) / 2))
+        return {'elements': [{'type': 'node', 'id': 1, 'lat': la, 'lon': lo, 'tags': {'railway': 'station'}}]}
+    els = []
+    lats = [s + (n - s) * t for t in (0.15, 0.4, 0.65, 0.9)]; lons = [w + (e - w) * t for t in (0.1, 0.35, 0.6, 0.85)]
+    for i, la in enumerate(lats):
+        els.append({'type': 'way', 'tags': {'highway': 'primary' if i == 1 else 'residential'}, 'geometry': [{'lat': la, 'lon': w - .001}] + [{'lat': la, 'lon': lo} for lo in lons] + [{'lat': la, 'lon': e + .001}]})
+    for j, lo in enumerate(lons):
+        els.append({'type': 'way', 'tags': {'highway': 'residential'}, 'geometry': [{'lat': la, 'lon': lo} for la in lats]})
+    for i in range(3):
+        a0 = lats[i] + (lats[i + 1] - lats[i]) * .3; a1 = lats[i] + (lats[i + 1] - lats[i]) * .7
+        els.append({'type': 'way', 'tags': {'building': 'yes'}, 'geometry': [{'lat': a0, 'lon': lons[0] + .0003}, {'lat': a0, 'lon': lons[1] - .0003}, {'lat': a1, 'lon': lons[1] - .0003}, {'lat': a1, 'lon': lons[0] + .0003}, {'lat': a0, 'lon': lons[0] + .0003}]})
+    return {'elements': els}
+
+class T:
+    def __init__(self, name): self.name = name; self.fail = []; self.notes = []
+    def check(self, cond, msg):
+        if not cond: self.fail.append(msg)
+    def note(self, msg): self.notes.append(msg)
+
+async def new_page(b):
+    page = await b.new_page(viewport={'width': VW, 'height': VH})
+    page.errs = []
+    page.on('pageerror', lambda e: page.errs.append('pageerror: ' + str(e)))
+    page.on('console', lambda m: page.errs.append('console: ' + m.text) if m.type == 'error' else None)
+    page.on('dialog', lambda d: asyncio.ensure_future(d.dismiss()))
+    async def h_tile(route): await route.fulfill(status=200, body=PNG, headers={'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*'})
+    async def h_over(route): await route.fulfill(status=200, body=json.dumps(overpass_mock(route.request.post_data)), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
+    async def h_nom(route): await route.fulfill(status=200, body=json.dumps([{'display_name': 'Malioboro, Yogyakarta', 'lat': '-7.7926', 'lon': '110.3658', 'boundingbox': ['-7.7966', '-7.7886', '110.3618', '110.3698']}]), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
+    await page.route(re.compile(r'https://tile\.openstreetmap\.org/.*'), h_tile)
+    await page.route(re.compile(r'https://overpass.*'), h_over)
+    await page.route(re.compile(r'https://nominatim.*'), h_nom)
+    await page.goto(URL); await page.wait_for_timeout(500)
+    await page.evaluate("window.__dl = []; window.download = (n, t) => { window.__dl.push([n, t.length, String(t).slice(0, 400)]); }; window.__win = []; window.open = (u) => { window.__win.push(u); return {}; }; 0")
+    return page
+
+async def idle(page, t=240):
+    t0 = time.time(); await page.wait_for_timeout(120)
+    while time.time() - t0 < t:
+        if not await page.evaluate('S.busy'): return
+        await page.wait_for_timeout(120)
+async def ask_ok(page, wait=250):
+    await page.wait_for_selector('#askModal:not([hidden])', timeout=5000); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(wait)
+async def later(page, js):  # jalankan fungsi yang menunggu dialog tanpa memblok
+    await page.evaluate(f"setTimeout(() => {{ {js}; }}, 0)"); await page.wait_for_timeout(250)
+async def toast_last(page):
+    n = await page.locator('.toast').count()
+    return (await page.locator('.toast').nth(n - 1).inner_text()) if n else ''
+
+async def coach_upm(page, t, where):
+    await page.evaluate("openStep('stepUpm')"); await page.wait_for_timeout(900)
+    r = await page.evaluate("(() => { const k = UPM_STAGES.findIndex(s => !s.done()); if (k < 0) return [k, true]; const li = document.querySelectorAll('#upmList > li')[k]; return [k, !!li.querySelector('.nextstep') && li.classList.contains('next')]; })()")
+    t.check(r[1], f'sorotan oranye tidak ada di tahap UPM {r[0] + 1} ({where})')
+    return r[0]
+
+# ---------------------------------------------------------------- skenario
+async def sc_smoke(b, t):
+    page = await new_page(b)
+    iso = await page.evaluate('typeof crossOriginIsolated !== "undefined" && crossOriginIsolated')
+    t.note('memori bersama aktif' if iso else 'tanpa memori bersama (tanpa COOP/COEP)')
+    # sorotan awal: Buka file
+    await page.wait_for_timeout(900)
+    t.check(await page.evaluate("document.querySelector('#btnOpen').classList.contains('nextstep')"), 'sorotan awal tidak di tombol Buka file')
+    # semua menu & submenu
+    n = await page.locator('#menubar > button').count()
+    for i in range(n):
+        await page.locator('#menubar > button').nth(i).click(); await page.wait_for_timeout(120)
+        subs = await page.locator('.menupanel').first.locator('.mi').count()
+        for k in range(subs):
+            it = page.locator('.menupanel').first.locator('.mi').nth(k)
+            if '›' in (await it.inner_text()):
+                await it.hover(); await page.wait_for_timeout(200)
+        await page.keyboard.press('Escape'); await page.wait_for_timeout(80)
+    # buka semua panel & klik semua tombol (i)
+    await page.evaluate("document.querySelectorAll('details.step').forEach(d => d.open = true)"); await page.wait_for_timeout(300)
+    ibs = await page.locator('#leftPanel .ib, #rightPanel .ib').count()
+    chk0 = await page.evaluate("[...document.querySelectorAll('input[type=checkbox], input[type=radio]')].map(c => c.checked).join('')")
+    t.check(ibs >= 40, f'tombol (i) terlalu sedikit: {ibs}')
+    empty = 0
+    for k in range(ibs):
+        btn = page.locator('#leftPanel .ib, #rightPanel .ib').nth(k)
+        if not await btn.is_visible(): continue
+        await page.keyboard.press('Escape'); await btn.scroll_into_view_if_needed(); await btn.click(); await page.wait_for_timeout(60)
+        txt = await page.evaluate("document.querySelector('#infoPop').hidden ? '' : document.querySelector('#infoBody').textContent")
+        if len(txt.strip()) < 20: empty += 1
+        box = await page.evaluate("(() => { const r = document.querySelector('#infoPop').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
+        t.check(box[0] >= 0 and box[1] >= 0 and box[2] <= VW + 1 and box[3] <= VH + 1, f'popover (i) #{k} keluar layar {box}')
+    t.check(empty == 0, f'{empty} tombol (i) tanpa isi')
+    chk1 = await page.evaluate("[...document.querySelectorAll('input[type=checkbox], input[type=radio]')].map(c => c.checked).join('')")
+    t.check(chk0 == chk1, 'klik (i) mengubah kotak centang')
+    keys = await page.evaluate("[...document.querySelectorAll('.ib')].map(b => b.dataset.info).filter(k => !k.startsWith('a:') && k !== 'attr' && !INFO[k])")
+    t.check(not keys, f'kunci (i) tanpa teks: {keys}')
+    await page.keyboard.press('Escape')
+    t.note(f'{ibs} tombol (i) diperiksa')
+    # semua kunci INFO punya isi; semua atribut umum punya penjelasan
+    miss = await page.evaluate("""(() => { const names = ['Connectivity','Visual Integration [HH]','Visual Integration [HH] R3','Isovist Occlusivity','Integration [HH] R3','Choice R3','T1024 Choice R800 metric','NACH R400 metric','NAIN','T1024 Choice R2 step','T1024 Integration R1.00','Angular Mean Depth R2.00','Metric Choice [SLW]','Topological Total Nodes','PT_metric_step_depth','Gate_ID','Prediksi pedmov','Residual ln(pedmov+2)','Barnsbury_Adult_0910_5min','Barnsbury_Adult_0910_hourly','Frontages','Gate Counts','Visual Clustering Coefficient'];
+      return names.filter(n => /Kolom data buatan/.test(attrInfoHTML(n))); })()""")
+    t.check(not miss, f'atribut tanpa penjelasan: {miss}')
+    rad = await page.evaluate("[attrInfoHTML('Integration [HH] R3'), attrInfoHTML('T1024 Choice R800 metric'), attrInfoHTML('NACH')].map(h => /R3|800 m|global/.test(h))")
+    t.check(all(rad), f'penjelasan radius tidak muncul {rad}')
+    # bantuan semua tab
+    for h in ['mulai', 'tutorial', 'upm', 'vga', 'axial', 'segmen', 'ukuran', 'dxf', 'pintasan']:
+        await page.evaluate(f"showHelp('{h}')"); await page.wait_for_timeout(60)
+        t.check(len(await page.inner_text('#helpBody')) > 100, f'tab bantuan {h} kosong')
+    await page.evaluate("document.querySelector('#helpModal').hidden = true")
+    # tooltip
+    await page.hover('#segRadii'); await page.wait_for_timeout(100); await page.mouse.move(5, 5); await page.hover('#segRadii'); await page.wait_for_timeout(700)
+    t.check(not await page.evaluate("document.querySelector('.tipbox').hidden"), 'tooltip tidak muncul')
+    t.fail += page.errs; await page.close()
+
+async def sc_building(b, t):
+    page = await new_page(b)
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(600)
+    await page.evaluate("openStep('stepVGA')"); await page.wait_for_timeout(900)
+    t.check(await page.evaluate("document.querySelector('#btnGrid').classList.contains('nextstep') || document.querySelector('[data-tool=\"fill\"]').classList.contains('nextstep')"), 'sorotan VGA tidak di grid/isi ruang')
+    await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(400)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(900)
+    t.check(await page.evaluate("document.querySelector('#btnRunVGA').classList.contains('nextstep')"), 'sorotan tidak pindah ke Jalankan VGA')
+    await page.check('#vgaGlobal'); await page.check('#vgaLocal'); await page.check('#vgaIso')
+    await page.click('#btnRunVGA'); await idle(page)
+    names = await page.evaluate('S.vga.attrNames')
+    for n in ['Visual Integration [HH]', 'Visual Clustering Coefficient', 'Isovist Area', 'Connectivity']:
+        t.check(n in names, f'VGA tanpa kolom {n}')
+    await page.wait_for_timeout(900)
+    t.check(await page.evaluate("document.querySelector('#stepVGA summary > i').classList.contains('doneico')"), 'ikon VGA tidak ✔ setelah selesai')
+    await page.evaluate("S.sel.clear(); S.sel.add(S.vga.cellIdx[cellAt(20, 1)]);")
+    for k in ['visual', 'metric', 'angular']:
+        await page.evaluate(f"vgaStepDepth('{k}')"); await idle(page)
+    for n in ['Visual Step Depth', 'Metric Step Shortest-Path Length', 'Angular Step Depth']:
+        t.check(await page.evaluate(f"S.vga.attrs.has('{n}')"), f'tanpa {n}')
+    # jenks, label, sembunyi, berdampingan di VGA
+    await page.select_option('#modeSel', 'jenks'); await page.fill('#classN', '8'); await page.press('#classN', 'Enter'); await page.wait_for_timeout(200)
+    await page.check('#lblChk'); await page.check('#cmpChk'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate('compareActive()'), 'berdampingan VGA tidak aktif')
+    await page.uncheck('#cmpChk'); await page.uncheck('#lblChk')
+    # isovist titik & agen singkat
+    await page.evaluate('isovistAt(20, 12)'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate('!!S.iso && S.iso.area > 0'), 'isovist titik gagal')
+    await page.evaluate("openStep('stepAgent')"); await page.fill('#agSteps', '300'); await page.select_option('#agSpeed', '0')
+    await page.click('#btnAgents')
+    for _ in range(100):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('!!S.agents'): break
+    t.check(await page.evaluate("S.vga.attrs.has('Gate Counts')"), 'agen tidak menghasilkan Gate Counts')
+    # ekspor
+    await page.evaluate('exportCSV()'); await idle(page); await page.evaluate('exportPNG()'); await idle(page); await page.evaluate('exportGeoJSON()'); await idle(page)
+    dl = await page.evaluate('window.__dl.map(d => d[0])')
+    t.check(any(x.endswith('.csv') for x in dl) and any(x.endswith('.geojson') for x in dl), f'ekspor gagal {dl}')
+    t.fail += page.errs; await page.close()
+
+async def sc_urban(b, t):
+    page = await new_page(b)
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(600)
+    pair = await page.evaluate('''(() => { const L = segsByRole('axial'), G = Geo.axialGraph(L, 0); const i = 5, j = G.adj[G.st[i]]; return [i, j]; })()''')
+    await page.evaluate(f'''(() => {{ const L = segsByRole('axial'); setTool('link'); const mid = k => [(L[4*k]+L[4*k+2])/2 + (L[4*k+2]-L[4*k])*0.2, (L[4*k+1]+L[4*k+3])/2 + (L[4*k+3]-L[4*k+1])*0.2]; linkClick(...mid({pair[0]})); linkClick(...mid({pair[1]})); setTool('select'); }})()''')
+    t.check(await page.evaluate('S.links.length') == 1, 'unlink gagal')
+    await page.evaluate("openStep('stepAxial')"); await page.fill('#axRadii', 'n,3'); await page.check('#axFull'); await page.click('#btnRunAxial'); await idle(page)
+    t.check(await page.evaluate("S.axial.attrs.has('Integration [HH] R3') && S.axial.attrs.has('RA [Penn]')"), 'axial tanpa kolom')
+    await page.check('#axCompat'); await page.click('#btnRunAxial'); await idle(page)
+    eq = await page.evaluate("(() => { const a = S.axial.attrs.get('Integration [HH]'), b = S.axial.attrs.get('Integration [P-value]'); return a.every((v, i) => !isFinite(v) || v === b[i]); })()")
+    t.check(eq, 'mode 0.8.0: P-value tidak sama dengan HH'); await page.uncheck('#axCompat')
+    await page.evaluate('upmPresetSOP()'); await page.click('#btnRunSeg'); await idle(page)
+    t.check(await page.evaluate("S.seg.attrs.has('T1024 Choice R400 metric') && S.seg.attrs.has('NACH R800 metric')"), 'segmen SOP gagal')
+    # rumus NAChRN = NACH (radius n)
+    await page.click('#btnColAdd'); await page.wait_for_timeout(150)
+    await page.fill('#fxName', 'NAChRN'); await page.fill('#fxExpr', 'log(value("T1024 Choice")+1)/log(value("T1024 Total Depth")+3)'); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(200)
+    d = await page.evaluate("(() => { const a = S.seg.attrs.get('NAChRN'), b = S.seg.attrs.get('NACH'); let m = 0; for (let i = 0; i < a.length; i++) if (isFinite(b[i])) m = Math.max(m, Math.abs(a[i]-b[i])); return m; })()")
+    t.check(d < 1e-12, f'NAChRN ≠ NACH ({d})')
+    # rumus salah → pesan galat, tidak crash
+    await later(page, 'attrEdit()'); await page.fill('#fxExpr', 'value("X") +'); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(200)
+    t.check('Rumus' in await toast_last(page), 'rumus salah tanpa pesan')
+    for typ, rad in [('angular', 'n,1,2'), ('topological', 'n'), ('metric', 'n,400')]:
+        await page.select_option('#segType', typ); await page.fill('#segRadii', rad); await page.click('#btnRunSeg'); await idle(page)
+    t.check(await page.evaluate("S.seg.attrs.has('Angular Mean Depth R2.00') && S.seg.attrs.has('Topological Choice') && S.seg.attrs.has('Metric Choice R400 metric') && S.seg.attrs.has('NAChRN')"), 'jenis segmen / pemakaian ulang peta gagal')
+    await page.select_option('#segType', 'tulip'); await page.fill('#segRadii', 'n'); await page.fill('#segBins', '8'); await page.check('#segWeighted'); await page.click('#btnRunSeg'); await idle(page)
+    t.check(await page.evaluate("S.seg.attrs.has('T8 Choice [Segment Length Wgt]')"), 'tulip 8 berbobot gagal')
+    await page.uncheck('#segWeighted'); await page.fill('#segBins', '1024')
+    await page.evaluate("setActive('seg'); S.sel.clear(); S.sel.add(3);")
+    for k, col in [('angular', 'Angular Step Depth'), ('topological', 'Topological Step Depth'), ('metric', 'Metric Step Depth')]:
+        await page.evaluate(f"segStepDepth('{k}')")
+        t.check(await page.evaluate(f"S.seg.attrs.has('{col}')"), f'tanpa {col}')
+    await later(page, 'attrQuery()'); await page.fill('#fxExpr', 'value("Connectivity") >= 5'); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate('S.sel.size') > 0, 'kueri tidak memilih apa pun')
+    await page.evaluate("S.disp.seg.attr = 'NAChRN'; refreshAll()")
+    await later(page, 'attrRename()'); await page.fill('#fxName', 'NACH manual'); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(150)
+    await later(page, 'attrRemove()'); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(150)
+    t.check(not await page.evaluate("S.seg.attrs.has('NACH manual')"), 'hapus kolom gagal')
+    t.fail += page.errs; await page.close()
+
+async def sc_upm(b, t):
+    page = await new_page(b)
+    await page.evaluate("openStep('stepUpm')"); await page.click('#upmSample'); await page.wait_for_timeout(700)
+    t.check(await page.evaluate("document.querySelector('#upmList > li') && document.querySelector('#upmList > li').classList.contains('next')"), 'tahap 1 tidak ditandai berikutnya')
+    await page.evaluate('upmPresetSOP()'); await page.click('#btnRunSeg'); await idle(page)
+    await page.evaluate("openStep('stepUpm')"); await page.wait_for_timeout(1500)
+    done2 = await page.evaluate("document.querySelectorAll('#upmList > li.done').length")
+    t.check(done2 >= 2, f'tahap 1–2 belum ✔ ({done2})')
+    # sorotan oranye ada di kartu tahap 3
+    t.check(await page.evaluate("!!document.querySelector('#upmList > li:nth-child(3) .nextstep')"), 'tidak ada sorotan di tahap 3')
+    # titik penarik dari CSV (impor titik)
+    await page.evaluate('''(async () => { const [x, y] = S.practice.station; const f = new File([`nama,x,y\\nStasiun,${x},${y}\\n`], 'stasiun.csv', { type: 'text/csv' }); await pointsImportFile(f); })()''')
+    t.check(await page.evaluate('S.sel.size') == 1, 'impor titik tidak memilih segmen')
+    await later(page, 'catchmentFromSelection()'); await ask_ok(page)
+    t.check(await page.evaluate("S.seg.attrs.has('PT_metric_step_depth')"), 'tanpa PT_metric_step_depth')
+    await coach_upm(page, t, 'setelah step depth')
+    await page.evaluate("setTool('gate')")
+    await page.evaluate('''(() => { const L = S.seg.segs, n = S.seg.N; for (let k = 0; k < 36; k++) { const i = Math.floor((k + 0.5) * n / 36); gateClick((L[4*i]+L[4*i+2])/2, (L[4*i+1]+L[4*i+3])/2); } })()''')
+    t.check(await page.evaluate('gateList(S.seg).length') == 36, 'jumlah gate salah')
+    # hapus satu gate dengan klik ulang lalu pasang kembali
+    await page.evaluate('''(() => { const L = S.seg.segs, i = gateList(S.seg)[0]; gateClick((L[4*i]+L[4*i+2])/2, (L[4*i+1]+L[4*i+3])/2); gateClick((L[4*i]+L[4*i+2])/2, (L[4*i+1]+L[4*i+3])/2); })()''')
+    t.check(await page.evaluate('gateList(S.seg).length') == 36, 'hapus/pasang ulang gate gagal')
+    await later(page, 'gateSheets()'); await ask_ok(page, 900)
+    t.check(await page.evaluate('window.__win.length') == 1, 'lembar pengamatan tidak dibuka')
+    await page.evaluate('gateTemplateCSV()')
+    tpl = await page.evaluate("window.__dl.find(d => d[0].endsWith('_gate.csv'))")
+    t.check(tpl and 'Gate_ID' in tpl[2], 'templat CSV gate gagal')
+    # impor CSV hitungan via Gate_ID (dengan koma desimal & titik koma)
+    await page.evaluate('''(async () => { const g = gateList(S.seg).map(i => S.seg.attrs.get('Gate_ID')[i]); const rows = ['Gate_ID;Uji_0910_5min;Uji_Lebar'].concat(g.map((id, k) => `G${id};${(k % 7) + 1};${(1.5 + k / 10).toFixed(1).replace('.', ',')}`)); const f = new File([rows.join('\\n')], 'hitung.csv'); setTimeout(() => tableImportFile(f), 0); })()''')
+    await page.wait_for_timeout(300); await ask_ok(page)
+    imp = await page.evaluate("[getStats(S.seg,'Uji_0910_5min').n, getStats(S.seg,'Uji_Lebar').max]")
+    t.check(imp[0] == 36 and abs(imp[1] - (1.5 + 35 / 10)) < 1e-9, f'impor CSV Gate_ID salah {imp}')
+    await coach_upm(page, t, 'setelah gate')
+    await page.evaluate('upmPracticeData()')
+    await coach_upm(page, t, 'setelah data latihan')
+    await page.evaluate('tableOpen()'); await page.wait_for_timeout(300)
+    await page.click('#tbHourly'); await page.wait_for_timeout(200)
+    await page.select_option('#tbHsrc', 'Latihan_Dewasa_0910_5min'); await page.fill('#tbHdur', '5'); await page.fill('#tbHname', 'Latihan_Dewasa_0910_hourly'); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(250)
+    # ketik & tempel di tabel
+    await page.evaluate("TB.cols = ['Uji_0910_5min']; tableRender()")
+    inp = page.locator('#tbGrid input[data-c="0"]').first
+    await inp.fill('12,5'); await inp.press('Enter'); await page.wait_for_timeout(150)
+    first = await page.evaluate("S.seg.attrs.get('Uji_0910_5min')[gateList(S.seg)[0]]")
+    t.check(first == 12.5, f'ketik sel tabel gagal {first}')
+    await page.evaluate('''(() => { const inp = document.querySelectorAll('#tbGrid input[data-c="0"]')[1]; const dt = new DataTransfer(); dt.setData('text/plain', '7\\n8\\n9\\n'); inp.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true })); })()''')
+    await page.wait_for_timeout(200)
+    pv = await page.evaluate("gateList(S.seg).slice(1, 4).map(i => S.seg.attrs.get('Uji_0910_5min')[i])")
+    t.check(pv == [7, 8, 9], f'tempel dari spreadsheet gagal {pv}')
+    await page.click('#tbDone'); await page.wait_for_timeout(200)
+    await page.evaluate('upmSelectObserved()'); await later(page, 'upmExportTable()'); await idle(page)
+    t.check(await page.evaluate("window.__dl.some(d => d[0].endsWith('_pedmov.csv'))"), 'ekspor tabel pedmov gagal')
+    await coach_upm(page, t, 'setelah tabel pedmov')
+    await page.evaluate("upmCompare(upmYCol(), 'NACH R800 metric')"); await page.wait_for_timeout(300)
+    await coach_upm(page, t, 'setelah peta tematik')
+    t.check(await page.evaluate("S.disp.seg.mode === 'jenks' && S.compare.on"), 'peta tematik SOP gagal')
+    # model
+    await page.evaluate('modelOpen()'); await page.wait_for_timeout(250)
+    await page.select_option('#mdY', 'Latihan_Dewasa_0910_hourly')
+    for c, tr in [('NACH R800 metric', 'none'), ('PT_metric_step_depth', 'ln1'), ('Frontages', 'none')]:
+        await page.fill('#mdXq', c); await page.wait_for_timeout(80); await page.check(f'#mdXs input[data-x="{c}"]'); await page.wait_for_timeout(60)
+        await page.select_option(f'#mdXs select[data-xtr="{c}"]', tr)
+    await page.fill('#mdXq', '')
+    await page.click('#mdFit'); await page.wait_for_timeout(300)
+    r2 = await page.evaluate('MD.last.fit.r2')
+    t.check(r2 > 0.5, f'R² model latihan terlalu rendah {r2}')
+    t.check(await page.locator('#mdOut .ib').count() >= 4, 'hasil model tanpa tombol (i)')
+    # model dengan data terlalu sedikit → pesan
+    await page.click('input[name=mdRows][value=sel]'); await page.evaluate('S.sel.clear()'); await page.click('#mdFit'); await page.wait_for_timeout(200)
+    t.check('baris data' in await toast_last(page), 'tanpa pesan data terlalu sedikit')
+    await page.click('input[name=mdRows][value=valid]'); await page.click('#mdFit'); await page.wait_for_timeout(250)
+    await page.click('#mdSaveCols'); await page.wait_for_timeout(200); await page.click('#mdSaveModel'); await page.wait_for_timeout(200)
+    nanPred = await page.evaluate("getStats(S.seg, 'Prediksi Latihan_Dewasa_0910_hourly').n")
+    t.check(nanPred == await page.evaluate('S.seg.N'), f'prediksi tidak untuk semua segmen ({nanPred})')
+    await page.click('#mdClose')
+    k = await coach_upm(page, t, 'setelah model disimpan')
+    t.note(f'tahap UPM berikutnya: {k + 1}')
+    # desain usulan: hapus satu garis, hitung ulang, terapkan model
+    await page.evaluate("const L = S.layers.find(l => l.name === 'AXIAL_LATIHAN'); L.segs.splice(0, 4); geometryChanged('axial', true); 0")
+    await page.click('#btnRunSeg'); await idle(page)
+    await page.evaluate("S.sel.clear(); selectNearestSegments([S.practice.station], 80, false)")
+    await later(page, 'catchmentFromSelection()'); await ask_ok(page)
+    await page.evaluate("S.seg.attrs.set('Frontages', new Float64Array(S.seg.N).fill(0)); S.seg.attrNames.includes('Frontages') || S.seg.attrNames.push('Frontages'); 0")
+    await later(page, 'modelApply(0)'); await ask_ok(page)
+    t.check(await page.evaluate("S.seg.attrs.has('Prediksi Latihan_Dewasa_0910_hourly (usulan)')"), 'penerapan model ke usulan gagal')
+    await page.evaluate("upmCompare('Prediksi Latihan_Dewasa_0910_hourly (usulan)', 'NACH R800 metric')")
+    proj = await page.evaluate('''(() => { let out = null; window.download = (n, t) => { out = t; }; return saveProject().then(() => out); })()''')
+    await page.evaluate('(t) => loadProject(JSON.parse(t))', proj); await idle(page)
+    st = await page.evaluate("[S.models.length, S.seg.attrs.has('Prediksi Latihan_Dewasa_0910_hourly (usulan)'), S.compare.on, S.compare.attr2]")
+    t.check(st[0] == 1 and st[1] and st[2] and st[3] == 'NACH R800 metric', f'muat ulang proyek kehilangan model/kolom/berdampingan {st}')
+    t.fail += page.errs; await page.close()
+
+async def sc_osm(b, t):
+    page = await new_page(b)
+    await page.click('#btnOsm'); await page.wait_for_timeout(500)
+    await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(500)
+    await page.click('.osmres'); await page.wait_for_timeout(400)
+    await page.click('#osmGo')
+    for _ in range(80):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('S.busy') and await page.evaluate('S.layers.length > 0'): break
+    t.check(await page.evaluate("S.layers.some(l => l.name === 'OSM_BANGUNAN' && l.role === 'wall')"), 'OSM tanpa bangunan')
+    t.check(await page.evaluate('!!S.geoRef && S.basemap.on'), 'OSM tanpa georef/peta latar')
+    await page.evaluate("openStep('stepSeg')"); await page.click('#btnRunSeg'); await idle(page)
+    # stasiun jauh dari jalan → pesan peringatan, tidak ada yang dipilih
+    await later(page, 'osmStopsSelect()'); await ask_ok(page); await idle(page); await page.wait_for_timeout(300)
+    t.check(await page.evaluate('S.sel.size') == 0 and 'Tidak ada segmen' in await toast_last(page), 'stasiun jauh: pesan tidak tepat')
+    # stasiun tepat di tengah sebuah segmen
+    ll = await page.evaluate("(() => { const L = S.seg.segs, i = 5; return Geo.localToLonLat((L[4*i]+L[4*i+2])/2, (L[4*i+1]+L[4*i+3])/2 + 10, S.geoRef.origin); })()")
+    STATION['ll'] = (ll[1], ll[0])
+    await later(page, 'osmStopsSelect()'); await ask_ok(page); await idle(page); await page.wait_for_timeout(300)
+    STATION.clear()
+    t.check(await page.evaluate('S.sel.size') >= 1, 'ambil stasiun OSM tidak memilih segmen')
+    await later(page, 'catchmentFromSelection()'); await ask_ok(page)
+    t.check(await page.evaluate("getStats(S.seg, 'PT_metric_step_depth').min") == 0, 'step depth dari stasiun OSM gagal')
+    # simpan & muat ulang: georef & peta latar tetap
+    proj = await page.evaluate('''(() => { let out = null; window.download = (n, t) => { out = t; }; return saveProject().then(() => out); })()''')
+    await page.evaluate('(t) => loadProject(JSON.parse(t))', proj); await idle(page)
+    t.check(await page.evaluate('!!S.geoRef && S.basemap.on && S.layers.some(l => l.osm)'), 'muat ulang proyek OSM kehilangan georef')
+    t.fail += page.errs; await page.close()
+
+async def sc_tours(b, t):
+    page = await new_page(b)
+    for tour in ['urban', 'building', 'upm']:
+        await page.evaluate(f"tourStart('{tour}')"); await page.wait_for_timeout(400)
+        steps = await page.evaluate('TR.tour.steps.length')
+        for k in range(steps):
+            box = await page.evaluate("(() => { const r = document.querySelector('#tourCard').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
+            t.check(box[0] >= 0 and box[1] >= 0 and box[2] <= VW + 1 and box[3] <= VH + 1, f'kartu pemandu {tour} langkah {k + 1} keluar layar {box}')
+            await page.click('#tourNext'); await page.wait_for_timeout(350)
+        t.check(await page.evaluate("document.querySelector('#tourCard').hidden"), f'pemandu {tour} tidak selesai')
+    t.fail += page.errs; await page.close()
+
+async def sc_edge(b, t):
+    page = await new_page(b)
+    await page.evaluate('runSeg()'); await page.wait_for_timeout(200)
+    t.check(len(await toast_last(page)) > 10, 'runSeg tanpa denah tanpa pesan')
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(500)
+    await page.evaluate('runSeg()'); await page.wait_for_timeout(200)
+    t.check('axial' in (await toast_last(page)).lower(), 'runSeg tanpa garis axial tanpa pesan')
+    await page.evaluate('modelOpen()'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("document.querySelector('#modelModal').hidden"), 'model terbuka tanpa data')
+    t.check(await page.evaluate('Geo.Stat.jenks([5,5,5,5], 8).length') == 1, 'jenks nilai sama')
+    t.check(await page.evaluate('Geo.Stat.jenks([], 8).length') == 0, 'jenks kosong')
+    await later(page, "loadSample('town')"); await ask_ok(page, 500)
+    t.check(await page.evaluate("S.layers.some(l => l.role === 'axial')"), 'ganti contoh setelah konfirmasi gagal')
+    await page.evaluate("openStep('stepSeg')"); await page.click('#btnRunSeg'); await idle(page)
+    await page.evaluate("setActive('seg')")
+    await page.evaluate('''(async () => { const f = new File(['a,b\\n1,2\\n'], 'x.csv'); await tableImportFile(f); })()''')
+    t.check('kunci' in (await toast_last(page)).lower(), 'impor CSV tanpa kolom kunci tanpa pesan')
+    await page.select_option('#modeSel', 'jenks'); await page.wait_for_timeout(200)
+    await page.check('#cmpChk'); await page.evaluate("setActive('plan')"); await page.wait_for_timeout(200)
+    t.check(not await page.evaluate('compareActive()'), 'berdampingan aktif di tab Denah')
+    t.fail += page.errs; await page.close()
+
+SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
+             ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
+             ('Peta OSM + halte (tiruan)', sc_osm), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge)]
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox']) if CHROME else await p.chromium.launch()
+        for rep in range(REPEAT):
+            for name, fn in SCENARIOS:
+                if ONLY and ONLY not in name: continue
+                t = T(name); t0 = time.time()
+                try: await asyncio.wait_for(fn(b, t), timeout=240)
+                except Exception as e: t.fail.append('EXCEPTION: ' + ''.join(traceback.format_exception_only(type(e), e)).strip()[:400])
+                RESULTS.append((rep + 1, name, t, time.time() - t0))
+                status = 'LULUS' if not t.fail else 'GAGAL'
+                print(f'[{rep + 1}] {status:5s} {name} ({time.time() - t0:.1f} s)' + (' · ' + '; '.join(t.notes) if t.notes else ''), flush=True)
+                for f in t.fail: print('      -', f[:300], flush=True)
+        await b.close()
+    bad = sum(1 for r in RESULTS if r[2].fail)
+    print(f'\nRINGKASAN: {len(RESULTS) - bad}/{len(RESULTS)} skenario lulus')
+if __name__ == '__main__': asyncio.run(main())

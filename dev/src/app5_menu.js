@@ -135,6 +135,7 @@ const MENU_DEFS = [
     { label: 'Proyek baru', act: newProject },
     { label: 'Buka file…', key: 'Ctrl+O', act: () => openFileDialog(), hint: 'DXF, GeoJSON, TXT/CSV garis, atau proyek .srproj.json' },
     { label: 'Tambahkan layer dari file…', act: () => openFileDialog('add'), dim: !hasPlan(), hint: 'Menambahkan garis dari file lain ke denah yang sekarang' },
+    { label: 'Sisipkan peta dari OpenStreetMap…', act: osmOpen, hint: 'Jalan, bangunan, sungai dari OSM + peta latar' },
     { label: 'Buka contoh', sub: [
       { label: 'Denah galeri — untuk VGA & isovist', act: () => loadSample('gallery') },
       { label: 'Jaringan jalan kota — untuk axial & segmen', act: () => loadSample('town') }] },
@@ -190,6 +191,10 @@ const MENU_DEFS = [
       { label: 'Balik urutan warna', check: d.invert, dim: !res, act: () => setDisp('invert', !d.invert) },
       { label: 'Rentang warna otomatis (min–maks)', check: d.auto, dim: !res, act: () => setDisp('auto', !d.auto) },
       '-',
+      { label: 'Peta latar OSM', check: basemapReady(), dim: !S.geoRef, act: () => toggleBasemap() },
+      { label: 'Label nilai', check: !!d.labels, dim: !res, act: () => toggleCheck('lblChk', 'Label nilai') },
+      { label: 'Sembunyikan elemen tanpa nilai', check: !!d.hideNaN, dim: !res, act: () => toggleCheck('hideNanChk', 'Sembunyikan tanpa nilai') },
+      { label: 'Bandingkan berdampingan', check: S.compare.on, dim: !res, act: () => toggleCheck('cmpChk', 'Bandingkan berdampingan') },
       { label: 'Layer denah', dim: !hasPlan(), sub: () => S.layers.length ? S.layers.map(L => ({ label: `${L.name} — ${ROLE_LABEL[L.role]}`, check: L.visible, act: () => toggleLayerVisible(L.id) }))
         : [{ label: '(belum ada layer)', dim: true, act: () => toast('Buka denah terlebih dahulu.') }] }
     ];
@@ -210,13 +215,35 @@ const MENU_DEFS = [
       { label: 'Scatter plot & intelligibility', act: showScatter }
     ];
   } },
+  { label: 'Atribut', items: () => {
+    const M = activeModel(), ok = !!(M && S.active !== 'plan' && (M !== S.vga || M.cellGrid));
+    return [
+      { label: 'Tambah kolom…', act: attrAdd, dim: !ok, hint: 'Attributes → Add Column' },
+      { label: 'Edit kolom dengan rumus…', act: attrEdit, dim: !(ok && M.attrNames.length), hint: 'Attributes → Edit Column' },
+      { label: 'Ganti nama kolom…', act: attrRename, dim: !(ok && S.disp[S.active].attr) },
+      { label: 'Hapus kolom…', act: attrRemove, dim: !(ok && S.disp[S.active].attr) },
+      '-',
+      { label: 'Pilih dengan kueri…', act: attrQuery, dim: !ok, hint: 'Attributes → Select by Query' },
+      { label: 'Kosongkan pilihan', act: () => { S.sel.clear(); refreshSelection(); requestDraw(); }, dim: !S.sel.size },
+      '-',
+      { label: 'Tabel data (isi / tempel dari Excel)…', act: tableOpen, dim: !ok },
+      { label: 'Impor tabel CSV ke peta…', act: tableImportDialog, dim: !ok, hint: 'Gabung lewat Gate_ID, Ref, atau koordinat' },
+      { label: 'Isi nilai untuk elemen terpilih…', act: upmSetValueSel, dim: !(ok && S.sel.size) },
+      '-',
+      { label: 'Ekspor tabel atribut (CSV)', act: () => exportCSV(), dim: !ok }
+    ];
+  } },
   { label: 'Alat', items: () => [
     { label: 'Pilih & geser', key: 'V', radio: S.tool === 'select', act: () => setTool('select') },
     { label: 'Geser peta', key: 'H', radio: S.tool === 'pan', act: () => setTool('pan') },
     { label: 'Isi ruang (VGA)', key: 'F', radio: S.tool === 'fill', act: () => setTool('fill') },
     { label: 'Isovist dari titik', key: 'I', radio: S.tool === 'isovist', act: () => setTool('isovist') },
     { label: 'Gambar dinding', key: 'W', radio: S.tool === 'drawWall', act: () => setTool('drawWall') },
-    { label: 'Gambar garis axial', key: 'A', radio: S.tool === 'drawAxial', act: () => setTool('drawAxial') }
+    { label: 'Gambar garis axial', key: 'A', radio: S.tool === 'drawAxial', act: () => setTool('drawAxial') },
+    '-',
+    { label: 'Link / Unlink garis axial', radio: S.tool === 'link', act: () => setTool('link'), hint: 'Seperti alat Join/Unlink depthmapX' },
+    { label: 'Hapus semua link/unlink', act: clearLinks, dim: !S.links.length },
+    { label: 'Pasang gate pengamatan', radio: S.tool === 'gate', act: () => setTool('gate'), dim: !S.seg }
   ] },
   { label: 'Analisis', items: () => {
     const V = S.vga, ready = V && V.cellIdx;
@@ -246,14 +273,22 @@ const MENU_DEFS = [
         { label: 'Choice eksak (semua jalur setara)', radio: $('#axChoiceMode').value === 'exact', act: () => { $('#axChoiceMode').value = 'exact'; status('Choice axial: eksak.'); } },
         { label: 'Ukuran lokal (Control, Controllability)', check: $('#axLocal').checked, act: () => toggleCheck('axLocal', 'Ukuran lokal axial') },
         { label: 'RA, RRA, Total Depth, RA [Penn]', check: $('#axFull').checked, act: () => toggleCheck('axFull', 'Keluaran lengkap axial') },
+        { label: 'Samakan dengan depthmapX 0.8.0', check: $('#axCompat').checked, act: () => toggleCheck('axCompat', 'Kompatibilitas depthmapX 0.8.0') },
+        '-',
+        { label: 'Link / Unlink garis…', act: () => setTool('link') },
+        { label: 'Hapus semua link/unlink', act: clearLinks, dim: !S.links.length },
         '-',
         { label: 'Jalankan analisis axial', act: () => { openStep('stepAxial'); return runAxial(); } },
         { label: 'Step depth dari garis terpilih', act: axialStepDepth, dim: !(S.axial && S.active === 'axial' && S.sel.size) }] },
-      { label: 'Segmen (sudut)', sub: () => [
+      { label: 'Segmen', sub: () => [
         { label: 'Sumber: garis axial', radio: $('#segSrc').value === 'axial', act: () => { $('#segSrc').value = 'axial'; $('#segSrc').dispatchEvent(new Event('change')); status('Sumber segmen: garis axial.'); } },
         { label: 'Sumber: as jalan', radio: $('#segSrc').value === 'centre', act: () => { $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change')); status('Sumber segmen: as jalan.'); } },
         '-',
-        ...[['metric', 'Radius metrik'], ['steps', 'Radius langkah (topologis)'], ['angular', 'Radius sudut']].map(([v, l]) => ({ label: l, radio: $('#segRadType').value === v, act: () => { $('#segRadType').value = v; $('#segRadType').dispatchEvent(new Event('change')); } })),
+        ...Object.entries(SEG_TYPES).map(([v, l]) => ({ label: 'Analisis ' + l.toLowerCase(), radio: $('#segType').value === v, act: () => { $('#segType').value = v; $('#segType').dispatchEvent(new Event('change')); openStep('stepSeg'); } })),
+        { label: 'Tulip bins…', act: () => focusInput('stepSeg', 'segBins', 'Ketik jumlah bin tulip (4–1024).'), dim: $('#segType').value !== 'tulip' },
+        { label: 'Ukuran berbobot', check: $('#segWeighted').checked, dim: $('#segType').value !== 'tulip', act: () => { toggleCheck('segWeighted', 'Ukuran berbobot'); $('#segWeighted').dispatchEvent(new Event('change')); } },
+        '-',
+        ...[['metric', 'Radius metrik'], ['steps', 'Radius langkah segmen'], ['angular', 'Radius sudut']].map(([v, l]) => ({ label: l, radio: $('#segRadType').value === v, act: () => { $('#segRadType').value = v; $('#segRadType').dispatchEvent(new Event('change')); } })),
         { label: 'Nilai radius…', act: () => focusInput('stepSeg', 'segRadii', 'Ketik radius dipisah koma, mis. n,400,800,1200') },
         { label: 'Hitung Choice (NACH)', check: $('#segChoice').checked, act: () => toggleCheck('segChoice', 'Choice segmen') },
         { label: 'Choice seperti depthmapX', radio: $('#segChoiceMode').value === 'official', act: () => { $('#segChoiceMode').value = 'official'; status('Choice segmen: seperti depthmapX.'); } },
@@ -263,6 +298,22 @@ const MENU_DEFS = [
         { label: 'Angular step depth dari pilihan', act: () => segStepDepth('angular'), dim: !(S.seg && S.active === 'seg' && S.sel.size) },
         { label: 'Topological step depth dari pilihan', act: () => segStepDepth('topological'), dim: !(S.seg && S.active === 'seg' && S.sel.size) },
         { label: 'Metric step depth dari pilihan', act: () => segStepDepth('metric'), dim: !(S.seg && S.active === 'seg' && S.sel.size) }] },
+      { label: 'Model kinerja urban (UPM)', sub: () => [
+        { label: 'Buka panel 10 tahap', act: () => { openStep('stepUpm'); $('#stepUpm').scrollIntoView({ block: 'start', behavior: 'smooth' }); } },
+        { label: 'Pemandu langkah demi langkah', act: () => $('#upmTour').click() },
+        '-',
+        { label: 'Pengaturan SOP segmen (tulip, radius UCL)', act: upmPresetSOP },
+        { label: 'Ambil stasiun/halte dari OSM…', act: osmStopsSelect, dim: !(S.seg && S.geoRef) },
+        { label: 'Impor titik penarik (CSV/GeoJSON)…', act: () => { $('#pointsFile').value = ''; $('#pointsFile').click(); }, dim: !S.seg },
+        { label: 'Jarak jalan dari pilihan (Metric Step Depth)…', act: catchmentFromSelection, dim: !S.seg },
+        '-',
+        { label: 'Pasang gate', act: () => setTool('gate'), dim: !S.seg },
+        { label: 'Cetak lembar pengamatan', act: gateSheets, dim: !S.seg },
+        { label: 'Unduh templat CSV gate', act: gateTemplateCSV, dim: !S.seg },
+        { label: 'Tabel data…', act: tableOpen, dim: !S.seg },
+        '-',
+        { label: 'Model regresi (Fit Y by X / Fit Model)…', act: () => { if (S.seg && S.active !== 'seg') setActive('seg'); modelOpen(); } },
+        { label: 'Contoh latihan UPM', act: upmSample }] },
       { label: 'Simulasi agen', sub: () => [
         { label: 'Pengaturan agen…', act: () => focusInput('stepAgent', 'agRate', 'Atur parameter agen di panel kiri, lalu klik "Jalankan agen".') },
         { label: 'Jalankan agen', act: () => { openStep('stepAgent'); return startAgents(); }, dim: !countFilled() || !!S.agents },
@@ -273,6 +324,12 @@ const MENU_DEFS = [
   } },
   { label: 'Bantuan', items: () => [
     { label: 'Panduan mulai cepat', key: 'F1', act: () => showHelp('mulai') },
+    { label: 'Tutorial UCL (urban & bangunan)', act: () => showHelp('tutorial') },
+    { label: 'Model kinerja urban (UPM) — SOP', act: () => showHelp('upm') },
+    { label: 'Sorot langkah berikutnya (oranye)', check: COACH.on, act: coachToggle },
+    { label: 'Pemandu: analisis spasial kota', act: () => tourStart('urban') },
+    { label: 'Pemandu: analisis spasial bangunan (VGA)', act: () => tourStart('building') },
+    { label: 'Pemandu: model kinerja urban (UPM)', act: () => $('#upmTour').click() },
     { label: 'Panduan VGA', act: () => showHelp('vga') },
     { label: 'Panduan axial', act: () => showHelp('axial') },
     { label: 'Panduan segmen', act: () => showHelp('segmen') },

@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.0';
+const APP_VERSION = '1.3';
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -17,11 +17,16 @@ const S = {
   active: 'plan', tool: 'select', bgDark: true,
   vga: null, axial: null, seg: null, iso: null,
   sel: new Set(),            // indeks elemen terpilih pada peta aktif
+  links: [], linkPick: null, // link/unlink garis axial (kunci koordinat)
+  geoRef: null,              // { origin: [lon0, lat0] } bila koordinat = meter lokal dari lintang/bujur
+  basemap: { on: false, opacity: 0.6 },
+  models: [],                // model regresi tersimpan (UPM); tetap ada walau denah diganti
+  compare: { on: false, attr2: null },
   planSel: new Set(),        // "layerId:k" pada denah
   disp: {}, draft: null, undo: [], agents: null, busy: false,
   units: '', fileName: ''
 };
-const defDisp = () => ({ attr: null, scheme: 'spectral', mode: 'continuous', classes: 7, auto: true, min: 0, max: 1, invert: false, lw: 2 });
+const defDisp = () => ({ attr: null, scheme: 'spectral', mode: 'continuous', classes: 7, auto: true, min: 0, max: 1, invert: false, lw: 2, labels: false, hideNaN: false });
 ['plan', 'vga', 'axial', 'seg'].forEach(m => S.disp[m] = defDisp());
 
 /* ---------- format angka ---------- */
@@ -52,9 +57,10 @@ function toast(msg, kind, ms) {
   const el = document.createElement('div');
   el.className = 'toast' + (kind ? ' ' + kind : '');
   el.textContent = msg;
+  el.title = 'Klik untuk menutup'; el.onclick = () => el.remove();
   const box = $('#toasts');
   box.appendChild(el);
-  while (box.children.length > 3) box.firstChild.remove();
+  while (box.children.length > 2) box.firstChild.remove();
   setTimeout(() => el.remove(), ms || (kind === 'err' ? 8000 : kind === 'warn' ? 7000 : 4000));
   status(msg);
 }
@@ -399,9 +405,14 @@ async function importLayers(res, fname, mode) {
   if (replace) resetAll();
   layers.sort((a, b) => a.name.localeCompare(b.name));
   for (const l of layers) {
-    const L = addLayer(l.name, l.segs, res.defaultRole && guessRole(l.name) === 'wall' ? res.defaultRole : undefined);
+    const L = addLayer(l.name, l.segs, l.role || (res.defaultRole && guessRole(l.name) === 'wall' ? res.defaultRole : undefined));
     if (l.color && l.color >= 1 && l.color <= 255) L.color = aciColor(l.color);
+    if (res.osm) L.osm = true;
   }
+  // posisi geografis (untuk peta latar OSM dan sisipan OSM berikutnya)
+  if (replace) S.geoRef = res.geographic && res.origin ? { origin: res.origin.slice(), source: res.osm ? 'osm' : 'geojson' } : null;
+  else if (!S.geoRef && res.osm && res.origin) S.geoRef = { origin: res.origin.slice(), source: 'osm' };
+  if (typeof syncBasemapUI === 'function') syncBasemapUI();
   if (replace) { S.units = res.units !== undefined ? (Geo.UNIT_NAMES[res.units] || '') : (res.geographic ? 'meter' : ''); S.fileName = fname; }
   const total = layers.reduce((s, l) => s + l.segs.length / 4, 0);
   toast(`${fname}: ${layers.length} layer, ${fmtInt(total)} garis dimuat. Periksa peran tiap layer di panel kiri.`, 'ok', 6000);
@@ -437,16 +448,22 @@ function applyScale(f) {
   if (S.vga) { const s = S.vga.grid.s * f; S.vga = null; $('#gridSize').value = +s.toPrecision(3); }
   if (S.axial) { scaleArr(S.axial.lines, f); S.axial.stale = true; }
   if (S.seg) { S.seg = null; }
+  if (S.links.length) S.links = S.links.map(l => Object.assign({}, l, { a: scaleKey(l.a, f), b: scaleKey(l.b, f), x: (l.x || 0) * f, y: (l.y || 0) * f }));
+  if (S.geoRef) { S.geoRef = null; S.basemap.on = false; syncBasemapUI(); setTimeout(() => toast('Posisi geografis dilepas karena koordinat diskalakan; peta latar OSM dimatikan.', 'warn', 7000), 50); }
   S.units = f === 0.001 || f === 0.01 || f === 0.3048 || f === 0.0254 ? 'meter' : S.units;
   S.iso = null; S.active = 'plan'; S.sel.clear();
   $('#scaleSel').value = '1';
   zoomFit(); refreshAll();
   toast('Koordinat diskalakan × ' + f, 'ok');
   function scaleArr(a, f) { for (let k = 0; k < a.length; k++) a[k] *= f; }
+  function scaleKey(key, f) { return key.split(';').map(p => p.split(',').map(v => (+v * f).toPrecision(10)).join(',')).sort().join(';'); }
 }
 function resetAll() {
   S.layers = []; S.nextLayerId = 1; S.vga = null; S.axial = null; S.seg = null; S.iso = null;
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
+  S.links = []; S.linkPick = null;
+  S.geoRef = null; S.basemap.on = false; S.compare.on = false;
+  if (typeof syncBasemapUI === 'function') syncBasemapUI();
   ['plan', 'vga', 'axial', 'seg'].forEach(m => S.disp[m] = defDisp());
   S.active = 'plan';
 }

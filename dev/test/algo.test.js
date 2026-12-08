@@ -148,7 +148,7 @@ function setupVGA(walls, s, seedX, seedY) {
   // salib: dua garis berpotongan -> 4 segmen
   const sm = Geo.buildSegmentMap(new Float64Array([-10, 0, 10, 0, 0, -10, 0, 10]), { tol: 0, stubPct: 0, split: true });
   ok(sm.N === 4, 'salib 4 segmen, got ' + sm.N);
-  const c = Tasks.seg.init({ N: sm.N, len: sm.len, outStart: sm.outStart, outTo: sm.outTo, outW: sm.outW, inStart: sm.inStart, inFrom: sm.inFrom, inW: sm.inW, radii: [-1], choice: true });
+  const c = Tasks.seg.init({ N: sm.N, len: sm.len, outStart: sm.outStart, outTo: sm.outTo, outW: sm.outW, inStart: sm.inStart, inFrom: sm.inFrom, inW: sm.inW, outX: sm.outX, inX: sm.inX, parent: sm.parent, radii: [-1], choice: true });
   const R = Tasks.seg.run(c, 0, sm.N);
   for (let s = 0; s < 4; s++) ok(near(R.td[0][s], 2) && R.nc[0][s] === 4, 'salib TD=2 NC=4 seg ' + s + ' td=' + R.td[0][s]);
   ok(R.choice[0].every(v => v === 0), 'salib choice 0');
@@ -160,7 +160,7 @@ function setupVGA(walls, s, seedX, seedY) {
   // persegi (loop 4 sisi)
   const sq = Geo.buildSegmentMap(new Float64Array([0, 0, 10, 0, 10, 0, 10, 10, 10, 10, 0, 10, 0, 10, 0, 0]), { tol: 0, stubPct: 0, split: true });
   ok(sq.N === 4, 'persegi 4');
-  const c2 = Tasks.seg.init({ N: sq.N, len: sq.len, outStart: sq.outStart, outTo: sq.outTo, outW: sq.outW, inStart: sq.inStart, inFrom: sq.inFrom, inW: sq.inW, radii: [-1, 15], choice: true, choiceMode: 'exact' });
+  const c2 = Tasks.seg.init({ N: sq.N, len: sq.len, outStart: sq.outStart, outTo: sq.outTo, outW: sq.outW, inStart: sq.inStart, inFrom: sq.inFrom, inW: sq.inW, outX: sq.outX, inX: sq.inX, parent: sq.parent, radii: [-1, 15], choice: true, choiceMode: 'exact' });
   const R2 = Tasks.seg.run(c2, 0, sq.N);
   for (let s = 0; s < 4; s++) {
     ok(near(R2.td[0][s], 1 + 1 + 2), 'persegi TD=4: ' + R2.td[0][s]);
@@ -170,7 +170,7 @@ function setupVGA(walls, s, seedX, seedY) {
   }
   // rantai lurus 3 segmen: choice tengah = 1
   const ch3 = Geo.segmentGraph(new Float64Array([0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 3, 0]), new Int32Array([0, 1, 2]), 1e-9);
-  const c3 = Tasks.seg.init({ N: 3, len: ch3.len, outStart: ch3.outStart, outTo: ch3.outTo, outW: ch3.outW, inStart: ch3.inStart, inFrom: ch3.inFrom, inW: ch3.inW, radii: [-1], choice: true, choiceMode: 'exact' });
+  const c3 = Tasks.seg.init({ N: 3, len: ch3.len, outStart: ch3.outStart, outTo: ch3.outTo, outW: ch3.outW, inStart: ch3.inStart, inFrom: ch3.inFrom, inW: ch3.inW, outX: ch3.outX, inX: ch3.inX, parent: ch3.parent, radii: [-1], choice: true, choiceMode: 'exact' });
   const R3 = Tasks.seg.run(c3, 0, 3);
   ok(near(R3.choice[0][1] / 2, 1) && R3.choice[0][0] === 0, 'rantai lurus choice: ' + Array.from(R3.choice[0]));
   ok(near(R3.td[0][0], 0), 'rantai lurus TD 0');
@@ -209,14 +209,46 @@ function setupVGA(walls, s, seedX, seedY) {
   // grid 4x4 garis: T1024 Choice resmi
   const gl = []; for (let i = 0; i < 4; i++) { gl.push(-5, i * 100, 305, i * 100); gl.push(i * 100, -5, i * 100, 305); }
   const SM = Geo.buildSegmentMap(new Float64Array(gl), { tol: 0, stubPct: 0.4, split: true });
-  const R = Tasks.seg.run(Tasks.seg.init({ N: SM.N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, radii: [-1], choice: true, choiceMode: 'official', radiusType: 'metric' }), 0, SM.N);
+  const R = Tasks.seg.run(Tasks.seg.init({ N: SM.N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, outX: SM.outX, inX: SM.inX, parent: SM.parent, radii: [-1], choice: true, choiceMode: 'official', radiusType: 'metric' }), 0, SM.N);
   const expect = { '50,0': 0, '150,0': 13, '250,0': 12, '50,300': 16, '150,300': 37, '250,300': 28, '150,200': 25, '200,150': 25 };
   let bad = 0;
   for (let i = 0; i < SM.N; i++) { const k = ((SM.segs[4 * i] + SM.segs[4 * i + 2]) / 2) + ',' + ((SM.segs[4 * i + 1] + SM.segs[4 * i + 3]) / 2); if (k in expect && R.choice[0][i] !== expect[k]) bad++; }
   ok(bad === 0 && R.td[0].every(v => v === 30), 'tulip choice resmi pada grid');
-  const RE = Tasks.seg.run(Tasks.seg.init({ N: SM.N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, radii: [-1], choice: true, choiceMode: 'exact' }), 0, SM.N);
+  const RE = Tasks.seg.run(Tasks.seg.init({ N: SM.N, len: SM.len, outStart: SM.outStart, outTo: SM.outTo, outW: SM.outW, inStart: SM.inStart, inFrom: SM.inFrom, inW: SM.inW, outX: SM.outX, inX: SM.inX, parent: SM.parent, radii: [-1], choice: true, choiceMode: 'exact' }), 0, SM.N);
   ok(Math.abs(RE.choice[0].reduce((a, b) => a + b) - 1048) < 1e-9, 'choice eksak grid = brute force (1048)');
 }
 
+
+// ---------- 8) OSM: proyeksi, potong ke bbox, kategori ----------
+{
+  const o = [110.365, -7.79];
+  const p = Geo.lonLatToLocal(110.366, -7.789, o);
+  ok(Math.abs(p[1] - 111.195) < 0.01, 'OSM: 0,001° lintang ≈ 111,2 m');
+  ok(Math.abs(p[0] - 111.195 * Math.cos(-7.79 * Math.PI / 180)) < 0.01, 'OSM: 0,001° bujur ≈ 111,2·cos φ m');
+  const back = Geo.localToLonLat(p[0], p[1], o);
+  ok(Math.abs(back[0] - 110.366) < 1e-12 && Math.abs(back[1] + 7.789) < 1e-12, 'OSM: proyeksi balik');
+  const bb = [-7.792, 110.362, -7.788, 110.368]; // s,w,n,e
+  const js = { elements: [
+    { type: 'way', tags: { highway: 'primary' }, geometry: [{ lat: -7.79, lon: 110.355 }, { lat: -7.79, lon: 110.365 }, { lat: -7.79, lon: 110.375 }] },
+    { type: 'way', tags: { highway: 'footway' }, geometry: [{ lat: -7.791, lon: 110.364 }, { lat: -7.789, lon: 110.364 }] },
+    { type: 'way', tags: { highway: 'pedestrian', area: 'yes' }, geometry: [{ lat: -7.791, lon: 110.363 }, { lat: -7.789, lon: 110.363 }] },
+    { type: 'way', tags: { building: 'yes' }, geometry: [{ lat: -7.7895, lon: 110.366 }, { lat: -7.7895, lon: 110.3665 }, { lat: -7.789, lon: 110.3665 }, { lat: -7.789, lon: 110.366 }, { lat: -7.7895, lon: 110.366 }] },
+    { type: 'relation', tags: { building: 'yes', type: 'multipolygon' }, members: [{ type: 'way', role: 'outer', geometry: [{ lat: -7.791, lon: 110.366 }, { lat: -7.791, lon: 110.367 }, { lat: -7.7905, lon: 110.367 }] }] },
+    { type: 'way', tags: { waterway: 'river' }, geometry: [{ lat: -7.8, lon: 110.3 }, { lat: -7.7, lon: 110.3 }] }
+  ] };
+  const r = Geo.parseOverpass(js, { origin: o, cats: new Set(['major', 'foot', 'building', 'water']), bbox: bb });
+  const maj = r.layers.get('OSM_JALAN_UTAMA'), foot = r.layers.get('OSM_JALUR_PEJALAN'), bld = r.layers.get('OSM_BANGUNAN');
+  ok(maj && maj.role === 'axial' && maj.segs.length === 8, 'OSM: jalan utama dipotong ke bbox (2 ruas)');
+  const w = Geo.lonLatToLocal(110.362, -7.79, o), e = Geo.lonLatToLocal(110.368, -7.79, o);
+  ok(Math.abs(maj.segs[0] - w[0]) < 1e-9 && Math.abs(maj.segs[6] - e[0]) < 1e-9, 'OSM: titik potong tepat di tepi bbox');
+  ok(maj.segs[2] === maj.segs[4] && maj.segs[3] === maj.segs[5], 'OSM: simpul bersama tetap berimpit (sambungan as jalan)');
+  ok(foot && foot.segs.length === 4, 'OSM: plaza pejalan kaki (area=yes) diabaikan');
+  ok(bld && bld.role === 'wall' && bld.segs.length === (4 + 2) * 4, 'OSM: bangunan way + relasi');
+  ok(!r.layers.has('OSM_AIR'), 'OSM: sungai di luar bbox tidak menghasilkan garis');
+  ok(r.counts.major === 1 && r.counts.building === 2, 'OSM: hitungan objek');
+  const q = Geo.overpassQuery(new Set(['major', 'building']), bb);
+  ok(/way\["highway"~"\^\(motorway\|/.test(q) && /relation\["building"\]/.test(q) && /out geom;/.test(q) && q.includes('(-7.7920000,110.3620000,-7.7880000,110.3680000)'), 'OSM: kueri Overpass');
+  console.log('osm: proyeksi, potong bbox, kategori OK');
+}
 console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');
 process.exit(fails ? 1 : 0);

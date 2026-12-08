@@ -1,25 +1,36 @@
 # SintaksRuang — analisis space syntax di browser
 
-Aplikasi web untuk analisis **space syntax** yang mengikuti algoritma depthmapX (UCL). Hasil VGA, axial, dan segmen telah dicocokkan angka demi angka dengan `depthmapXcli` resmi (lihat *Kesesuaian dengan depthmapX*). Aplikasi ini dibuat untuk mahasiswa arsitektur, perencanaan kota, dan desain interior. Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). Tidak perlu instalasi, tidak perlu server, dan file denah tidak diunggah ke mana pun.
+Aplikasi web untuk analisis **space syntax** yang mengikuti algoritma depthmapX (UCL). Hasil VGA, axial, dan segmen telah dicocokkan angka demi angka dengan `depthmapXcli` resmi (lihat *Kesesuaian dengan depthmapX*). Aplikasi ini dibuat untuk **pendidikan** mahasiswa arsitektur, perencanaan kota, dan desain interior:
+
+- setiap tahap analisis dipandu dengan tombol **(i)**, **sorotan oranye** pada langkah berikutnya, tooltip, dan tur pemandu;
+- tutorial **Urban Performance Model** UCL, termasuk regresi ala JMP, bisa dikerjakan seluruhnya di dalam aplikasi.
+
+Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). Tidak perlu instalasi, tidak perlu server, dan file denah tidak diunggah ke mana pun.
 
 ## Fitur
 
 | Modul | Isi |
 |---|---|
-| **Baris menu** | File, Edit, Tampilan, Peta, Alat, Analisis, Bantuan berisi semua fitur, lengkap dengan submenu, tanda centang, pintasan papan ketik (F10 + tombol panah), proyek baru, tambah layer dari file, pilih semua, dan sembunyikan panel |
+| **Baris menu** | File, Edit, Tampilan, Peta, Atribut, Alat, Analisis, Bantuan berisi semua fitur, lengkap dengan submenu, tanda centang, pintasan papan ketik (F10 + tombol panah), proyek baru, tambah layer dari file, pilih semua, dan sembunyikan panel |
 | **Impor** | DXF ASCII (LINE, LWPOLYLINE/POLYLINE + bulge, ARC, CIRCLE, ELLIPSE, SPLINE perkiraan, BLOCK/INSERT bersarang), GeoJSON (lintang/bujur diproyeksikan otomatis ke meter), TXT/CSV `x1,y1,x2,y2` |
+| **Peta OSM** | *Sisipkan peta dari OpenStreetMap*: cari tempat (Nominatim) atau koordinat, pilih area di peta, lalu jalan (utama, lokal, pejalan kaki), bangunan, air, rel, dan taman diunduh lewat Overpass API sebagai layer dalam meter, lengkap dengan peran otomatis. Ada juga **peta latar OSM** di kanvas yang ikut di ekspor PNG, dengan atribusi |
 | **Layer** | Peran tiap layer: *Dinding*, *Axial / As jalan*, atau *Abaikan*. Skala mm/cm → meter. Alat gambar dinding & garis axial, hapus, dan *undo* |
 | **VGA** | Grid, isi ruang (*flood fill*, aturan sama dengan depthmapX), graf visibilitas; Connectivity, Point First/Second Moment, Visual Integration [HH] / [P-value] / [Tekl], Visual Mean Depth, Node Count, Entropy, Relativised Entropy (radius n atau langkah), Visual Clustering Coefficient, Control, Controllability; properti isovist eksak (Area, Perimeter, Compactness, Occlusivity, Drift Angle/Magnitude, Max/Min Radial); Visual, Metric, dan Angular Step Depth |
 | **Isovist** | Isovist eksak dari titik mana pun: luas, keliling, kekompakan, oklusivitas, drift |
-| **Axial** | Connectivity, Line Length, Control, Controllability, Integration [HH] / [P-value] / [Tekl], Mean Depth, Node Count, Entropy, Relativised Entropy, Harmonic Mean Depth, Intensity, Choice & Choice [Norm], serta (opsional) RA, RRA, Total Depth, RA [Penn] untuk banyak radius (mis. `n,3`); Choice mode *seperti depthmapX* atau *eksak*; Intelligibility (R²); Step Depth |
-| **Segmen** | Peta segmen dari garis axial (pecah di perpotongan, hapus stub opsional) atau dari as jalan; analisis sudut tulip 1024 dengan radius metrik, langkah, atau sudut; Angular Connectivity, Connectivity, Segment Length, Axial Line Ref, T1024 Choice / Integration / Node Count / Total Depth, **NAIN** & **NACH**; Angular, Topological, dan Metric Step Depth |
+| **Axial** | Connectivity, Line Length, Control, Controllability, Integration [HH] / [P-value] / [Tekl], Mean Depth, Node Count, Entropy, Relativised Entropy, Harmonic Mean Depth, Intensity, Choice & Choice [Norm], serta (opsional) RA, RRA, Total Depth, RA [Penn] untuk banyak radius (mis. `n,3`); Choice mode *seperti depthmapX* atau *eksak*; **link/unlink** garis (alat *Join* depthmapX); opsi *Samakan dengan depthmapX 0.8.0*; Intelligibility (R²); Step Depth |
+| **Segmen** | Peta segmen dari garis axial (pecah di perpotongan, hapus stub opsional, unlink ikut berlaku) atau dari as jalan. Empat analisis seperti dialog depthmapX: **Tulip** (4–1024 bin; radius metrik, langkah, atau sudut; Choice; ukuran berbobot), **Sudut penuh** (Angular Mean Depth/Node Count/Total Depth), **Topologis**, dan **Metrik** (Choice, Mean Depth, [SLW]); NAIN & NACH; Angular, Topological, dan Metric Step Depth (*Jarak jalan dari pilihan*, nama kolom sendiri, mis. `PT_metric_step_depth`) |
+| **Atribut** | Seperti menu *Attributes* depthmapX: tambah kolom, edit kolom dengan rumus (`value("Kolom")`, log, ln, sqrt, dll.), ganti nama, hapus, dan **pilih dengan kueri**; kolom tetap ada saat analisis dijalankan ulang |
+| **Model kinerja urban (UPM)** | Kesepuluh tahap tutorial UCL *Urban Performance Model* dengan SOP, tombol aksi, tanda ✔ otomatis, pemandu, dan **contoh latihan** berisi data tiruan. *Terapkan pengaturan SOP* (Tulip 1024, radius 400–10000,n), titik penarik dari CSV/GeoJSON/OSM, desain usulan. Lihat [`docs/SOP_UPM.md`](docs/SOP_UPM.md) |
+| **Model regresi (ala JMP)** | *Fit Y by X* dan *Fit Model* (OLS); transformasi ln(x+2)/ln(x+1)/log10/√x; *Summary of Fit*, *Analysis of Variance*, *Parameter Estimates* (t, p, VIF); plot *Actual by Predicted*; rumus prediksi; pemeriksaan SOP otomatis (|t| > 2, p < 0,01, R² ≥ 0,5, VIF < 5); simpan kolom prediksi/residual; simpan model dan terapkan ke desain usulan |
+| **Gate & data** | Gate pengamatan pada segmen (`Gate_ID`), lembar pengamatan cetak, templat CSV; **tabel data** (ketik/tempel dari Excel, *Hitungan → per jam*); **impor CSV** lewat Gate_ID, Ref, x/y, atau lat/lon; ekspor tabel pedmov |
 | **Agen** | Simulasi agen aturan *standard* depthmapX (laju lepas 0,1; 5000 langkah; umur 1000; medan pandang 15 bin; belok tiap 3 langkah) dengan animasi; menghasilkan *Gate Counts* |
-| **Tampilan** | Skema warna (spektral ala depthmap, Axmanesque, Viridis, dll.), kelas kontinu, interval sama, atau kuantil, rentang manual, legenda, statistik, scatter plot + R² |
+| **Tampilan** | Skema warna (spektral ala depthmap, Axmanesque, Viridis, dll.), kelas kontinu, interval sama, kuantil, atau **natural breaks (Jenks)**, rentang manual, legenda, statistik, **label nilai**, **sembunyikan tanpa nilai**, **dua peta berdampingan**, scatter plot + R² |
+| **Belajar** | Tombol **(i)** di setiap bagian fitur (panel, kontrol, kartu tahap, setiap nama kolom, tabel hasil regresi), termasuk arti **n, R1, R2, R3, R800 metric, R1.00**; **sorotan oranye** pada tombol/perintah berikutnya dan nomor tahap berikutnya (tahap selesai = ✔); tooltip dengan padanan depthmapX/JMP; tiga tur pemandu (kota, bangunan, UPM). Lihat [`docs/PANDUAN_BELAJAR.md`](docs/PANDUAN_BELAJAR.md) |
 | **Ekspor** | PNG (dengan legenda & skala), CSV atribut, GeoJSON (untuk QGIS), DXF garis, simpan/buka proyek (`.srproj.json`) |
 
 ## Mencoba di komputer sendiri
 
-Klik dua kali `public/index.html` untuk membukanya di Chrome, Edge, Firefox, atau Safari versi terbaru. Aplikasi ini satu file dan tidak memakai sumber dari internet, jadi tetap bisa dipakai tanpa koneksi.
+Klik dua kali `public/index.html` untuk membukanya di Chrome, Edge, Firefox, atau Safari versi terbaru. Aplikasi ini satu file dan bisa dipakai tanpa koneksi. Internet hanya diperlukan untuk fitur OpenStreetMap (sisipkan peta, peta latar, stasiun/halte).
 
 File contoh tersedia di folder `public/contoh/`. Contoh yang sama juga bisa dibuka dari menu **Contoh** di aplikasi.
 
@@ -31,19 +42,40 @@ public/             ← SEMUA yang di-deploy ke Cloudflare ada di sini
   404.html          ← halaman "tidak ditemukan"
   _headers          ← header HTTP: mengaktifkan memori bersama antar-worker
   contoh/           ← file DXF contoh untuk latihan mahasiswa
+docs/               ← panduan (SOP UPM, panduan belajar, tutorial UCL, peta OSM, kesesuaian depthmapX, cakupan tutorial)
 wrangler.jsonc      ← konfigurasi Cloudflare Workers (Worker: sintaksruang, domain: sintaksruang.iclass.id)
 package.json        ← skrip npm: build, test, dev, deploy
+README.md, CHANGELOG.md, LICENSE (GPL-3.0), .gitignore
 dev/                ← kode sumber, skrip build, dan uji (tidak di-deploy)
-  src/              ← worker.js (mesin analisis), geom.js (DXF/geometri), app*.js (UI), style.css, index.html (templat)
+  src/              ← worker.js (mesin analisis), geom.js (DXF/geometri/statistik), app1–app11 (UI), style.css, index.html (templat)
   build.js          ← menggabungkan dev/src menjadi public/index.html
+  gen_samples.js    ← membuat file contoh DXF
   test/algo.test.js ← uji rumus (bandingkan dengan perhitungan brute-force & manual)
+  test/e2e_all.py   ← uji ujung ke ujung semua fitur di browser (Playwright)
+  test/serve.py     ← server lokal untuk uji, dengan header COOP/COEP
 ```
+
+Modul antarmuka di `dev/src/`:
+
+| File | Isi |
+|---|---|
+| `app1_core.js` | status aplikasi, layer, pesan |
+| `app2_view.js` | kanvas, warna, legenda, peta berdampingan |
+| `app3_analysis.js` | VGA, axial, segmen, step depth, agen |
+| `app4_ui.js` | panel, ekspor, proyek, bantuan |
+| `app5_menu.js` | baris menu |
+| `app6_attr.js` | link/unlink, kolom dan rumus |
+| `app7_osm.js` | OpenStreetMap |
+| `app8_model.js` | model regresi |
+| `app9_data.js` | gate, tabel data, impor CSV/titik |
+| `app10_guide.js` | tooltip, 10 tahap UPM, tur pemandu |
+| `app11_info.js` | penjelasan (i) dan sorotan oranye |
 
 ## Mengunggah ke GitHub
 
 **Lewat situs GitHub (tanpa perintah):**
 1. Buka github.com, klik **New repository**, beri nama (mis. `sintaksruang`), lalu pilih *Public*.
-2. Di repo baru, klik **Add file → Upload files**, lalu seret **seluruh isi** folder ini (folder `public` dan `dev`, `wrangler.jsonc`, `package.json`, `README.md`). Klik **Commit changes**.
+2. Di repo baru, klik **Add file → Upload files**, lalu seret **seluruh isi** folder ini: folder `public`, `dev`, dan `docs`, serta `wrangler.jsonc`, `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`. Klik **Commit changes**. File `.gitignore` tersembunyi di beberapa sistem; bila tidak ikut terunggah, tidak apa-apa, karena hanya dipakai saat bekerja dengan git di terminal.
 
 **Lewat terminal:**
 ```bash
@@ -101,6 +133,11 @@ Bila memakai Pages, buat proyek Pages yang terhubung ke repo ini. Kosongkan buil
   npm test                   # = node dev/test/algo.test.js, menguji rumus
   node dev/gen_samples.js    # membuat ulang public/contoh/*.dxf
   ```
+- **Uji semua fitur di browser** (butuh Python, `pip install playwright pillow`, lalu `python -m playwright install chromium`):
+  ```bash
+  python dev/test/serve.py 8770 1 public &
+  python dev/test/e2e_all.py http://127.0.0.1:8770/index.html 3   # 3 putaran
+  ```
 - **Mengganti nama aplikasi:** cari-dan-ganti teks `SintaksRuang` (judul, header, layar sambutan, konstanta `APP_NAME`) di `dev/src/`, lalu jalankan `npm run build`. Jangan ubah `PROJECT_ID`, karena konstanta ini menjadi penanda file proyek lama.
 
 ## Kesesuaian dengan depthmapX
@@ -116,8 +153,24 @@ Setiap modul diuji dengan menjalankan `depthmapXcli` 0.8.0 resmi dan aplikasi in
 | Properti isovist | 3.832 sel | ±97–99,7% sel identik; selisih hanya pada sel yang tepat segaris dengan ujung dinding |
 | Axial (Rn & R3, 34 kolom) | 25 garis | 31 kolom identik, termasuk Choice (generator acak depthmapX ikut ditiru); 3 sisanya lihat catatan di bawah |
 | Segmen tulip 1024 (radius metrik, langkah, sudut) | 66 segmen + grid uji | semua kolom identik, termasuk T1024 Choice |
+| Segmen tulip 8/16/64 bin, ukuran berbobot, sudut penuh, topologis, metrik | 66 segmen dan 834 segmen (dengan 3 unlink) | semua kolom identik |
+| Axial dengan unlink | 46 garis, 3 unlink | sama seperti axial tanpa unlink (31 kolom identik; P-value & RA [Penn] lihat catatan) |
+| Angular & Metric Step Depth segmen | 834 segmen, 3 unlink | 834/834 identik |
+| Regresi (koefisien, galat baku, t, p, F, R², VIF) | dibandingkan dengan `numpy`/`scipy` | selisih ±10⁻¹⁵ (nilai p relatif ±10⁻¹³) |
 
-Dua kolom axial sengaja mengikuti kode sumber depthmapX terbaru (cabang *master*), bukan biner 0.8.0. Biner 0.8.0 mengisi **Integration [P-value]** dengan nilai yang sama dengan [HH] (bug), dan memakai rumus lama untuk **RA [Penn]** pada radius n.
+Dua kolom axial secara bawaan mengikuti kode sumber depthmapX terbaru (cabang *master*), bukan biner 0.8.0. Biner 0.8.0 mengisi **Integration [P-value]** dengan nilai yang sama dengan [HH] (bug). Untuk **RA [Penn]**, 0.8.0 memakai radius (atau kedalaman terdalam + 1 untuk radius n) sebagai kedalaman maksimum. Centang **Samakan dengan depthmapX 0.8.0** di panel Axial bila ingin angkanya persis sama dengan program desktop 0.8.0.
+
+Dokumen pendukung:
+
+| Dokumen | Isi |
+|---|---|
+| [`docs/PANDUAN_BELAJAR.md`](docs/PANDUAN_BELAJAR.md) | tombol (i), sorotan oranye, tooltip, tur; arti n, R1, R3, R800 metric |
+| [`docs/SOP_UPM.md`](docs/SOP_UPM.md) | SOP 10 tahap model kinerja urban dan regresi |
+| [`docs/TUTORIAL_UCL.md`](docs/TUTORIAL_UCL.md) | tutorial UCL kota dan bangunan, langkah demi langkah |
+| [`docs/SISIPKAN_PETA_OSM.md`](docs/SISIPKAN_PETA_OSM.md) | peta OpenStreetMap |
+| [`docs/KESESUAIAN_DEPTHMAPX.md`](docs/KESESUAIAN_DEPTHMAPX.md) | laporan kesesuaian angka dan fitur |
+| [`docs/CAKUPAN_TUTORIAL.md`](docs/CAKUPAN_TUTORIAL.md) | tutorial spacesyntax.online yang sudah masuk |
+| [`CHANGELOG.md`](CHANGELOG.md) | riwayat versi |
 
 **Choice** dihitung untuk pasangan berurutan (A→B dan B→A), sama seperti depthmapX. Mode *seperti depthmapX* memilih satu jalur per pasangan (untuk axial, dengan pengacak yang sama seperti depthmapX), sehingga angkanya identik. Mode *eksak* membagi rata ke semua jalur terpendek yang setara.
 
@@ -127,17 +180,17 @@ Dua kolom axial sengaja mengikuti kode sumber depthmapX terbaru (cabang *master*
 - **Agen** memakai aturan *standard* depthmapX. Karena memakai bilangan acak, *gate counts* tidak akan sama persis antar-jalankan, tetapi polanya setara.
 - **Belum tersedia** (dibanding depthmapX desktop):
   - pembuatan *all-line map* dan reduksi *fewest-line*;
-  - peta konveks, *pesh*, dan peta data;
-  - kalkulator atribut, *select by query*, dan *push values*;
+  - peta konveks, *pesh*, dan lapisan *gates* VGA (gate pada peta segmen sudah ada, untuk UPM);
+  - *push values* antar peta (sebagai gantinya: impor CSV lewat Gate_ID/Ref/koordinat dan *Hitungan → per jam*);
   - analisis VGA metrik, sudut, dan *through-vision* penuh (step depth-nya sudah ada);
-  - *link/unlink*;
+  - *merge* titik VGA antar lantai;
   - isovist sebagian dan isovist dari file;
-  - analisis berbobot;
-  - analisis segmen topologis/metrik penuh (step depth-nya sudah ada);
+  - analisis axial berbobot dan *route weight* segmen;
   - tampilan 3D;
   - mode pandang agen selain *standard*, dan jejak agen;
-  - skrip;
+  - skrip SalaScript penuh (yang tersedia: rumus satu baris untuk kolom dan kueri);
   - impor NTF, MIF, CAT, RT1, dan GML.
+- **Link manual** antar garis axial berlaku untuk analisis axial saja. Untuk peta segmen, depthmapX sendiri menyatakan link tidak dijamin berhasil, jadi yang dibawa ke peta segmen hanya *unlink*.
 
 ## Batas ukuran (perkiraan)
 
@@ -148,9 +201,13 @@ Sebelum VGA dimulai, aplikasi memperkirakan memori dan waktu. Bila lebih dari ±
 ## Rujukan
 
 - Hillier, B. & Hanson, J. (1984). *The Social Logic of Space*. Cambridge University Press.
+- Hillier, B., Penn, A., Hanson, J., Grajewski, T. & Xu, J. (1993). Natural movement: or, configuration and attraction in urban pedestrian movement. *Environment and Planning B*, 20(1), 29–66.
+- Benedikt, M. L. (1979). To take hold of space: isovists and isovist fields. *Environment and Planning B*, 6(1), 47–65.
 - Turner, A., Doxa, M., O'Sullivan, D. & Penn, A. (2001). From isovists to visibility graphs: a methodology for the analysis of architectural space. *Environment and Planning B*, 28(1), 103–121.
 - Turner, A. (2001). Angular analysis. *Proceedings of the 3rd International Space Syntax Symposium*, Atlanta.
 - Hillier, B., Yang, T. & Turner, A. (2012). Normalising least angle choice in Depthmap and how it opens up new perspectives on the global and local analysis of city space. *Journal of Space Syntax*, 3(2), 155–193.
+- Jenks, G. F. (1967). The data model concept in statistical mapping. *International Yearbook of Cartography*, 7, 186–190.
+- UCL Space Syntax. *Urban spatial analysis*, *Building spatial analysis*, dan *Draft — Urban Performance Model Tutorial*. spacesyntax.online.
 
 ## Lisensi
 

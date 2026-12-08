@@ -18,7 +18,7 @@ function resize() {
   cv.style.width = CW + 'px'; cv.style.height = CH + 'px';
   requestDraw();
 }
-const toWX = sx => (sx - CW / 2) / S.view.k + S.view.cx;
+const toWX = sx => compareActive() ? ((sx % (CW / 2)) - CW / 4) / S.view.k + S.view.cx : (sx - CW / 2) / S.view.k + S.view.cx;
 const toWY = sy => (CH / 2 - sy) / S.view.k + S.view.cy;
 function makeT(W, H, view) {
   const k = view.k, cx = view.cx, cy = view.cy;
@@ -59,8 +59,14 @@ function makeColorizer(M, d) {
   const sc = Geo.SCHEMES[d.scheme] || Geo.SCHEMES.spectral;
   const lo = d.auto ? st.min : d.min, hi = d.auto ? st.max : d.max;
   let bands = d.mode === 'continuous' ? (sc.bands || 0) : Math.max(2, d.classes | 0);
-  let breaks = null;
-  if (d.mode === 'quantile') {
+  let breaks = null, fnIncl = false;
+  if (d.mode === 'jenks') {
+    M.jenksCache = M.jenksCache || new Map();
+    const key = d.attr + '|' + bands + '|' + (M.statCache && M.statCache.has(d.attr) ? 'c' : '');
+    if (!M.jenksCache.has(key)) { const arr = []; for (let i = 0; i < vals.length; i++) if (isFinite(vals[i])) arr.push(vals[i]); M.jenksCache.set(key, Geo.Stat.jenks(arr, bands)); }
+    const jb = M.jenksCache.get(key);
+    breaks = jb.slice(0, -1); fnIncl = true; bands = jb.length || 1;
+  } else if (d.mode === 'quantile') {
     const arr = []; for (let i = 0; i < vals.length; i++) if (isFinite(vals[i])) arr.push(vals[i]);
     arr.sort((a, b) => a - b);
     breaks = [];
@@ -70,7 +76,7 @@ function makeColorizer(M, d) {
     if (!isFinite(v)) return -1;
     let t;
     if (breaks) {
-      let c = 0; while (c < breaks.length && v >= breaks[c]) c++;
+      let c = 0; while (c < breaks.length && (fnIncl ? v > breaks[c] : v >= breaks[c])) c++;
       t = bands > 1 ? c / (bands - 1) : 0.5;
     } else {
       t = hi > lo ? (v - lo) / (hi - lo) : 0.5;
@@ -91,11 +97,38 @@ function draw() {
   gx.setTransform(DPR, 0, 0, DPR, 0, 0);
   renderScene(gx, CW, CH, S.view, false);
 }
+function compareActive() {
+  const A = S.active; if (!S.compare || !S.compare.on || A === 'plan') return false;
+  const M = activeModel(); return !!(M && S.compare.attr2 && M.attrs && M.attrs.has(S.compare.attr2) && S.disp[A].attr);
+}
 function renderScene(g, W, H, view, exporting) {
+  if (!compareActive()) { renderPane(g, W, H, view, exporting); drawOsmAttribution(g, W, H); return; }
+  const hw = Math.floor(W / 2), d = S.disp[S.active], a1 = d.attr;
+  for (let p = 0; p < 2; p++) {
+    g.save(); g.beginPath(); g.rect(p * hw, 0, hw, H); g.clip(); g.translate(p * hw, 0);
+    if (p === 1) d.attr = S.compare.attr2;
+    try { renderPane(g, hw, H, view, exporting); paneTitle(g, hw, d.attr, exporting); } finally { d.attr = a1; }
+    g.restore();
+  }
+  g.fillStyle = S.bgDark ? '#3a4150' : '#c9d0db'; g.fillRect(hw - 1, 0, 2, H);
+  drawOsmAttribution(g, W, H);
+}
+function paneTitle(g, W, name, exporting) {
+  const sc = exporting ? 2 : 1;
+  g.save(); g.font = `600 ${12 * sc}px ` + getComputedStyle(document.body).fontFamily;
+  const w = g.measureText(name).width + 16 * sc;
+  /* di layar: di bawah tab Denah/VGA/Axial/Segmen agar tidak tertutup */
+  const y0 = exporting ? 8 * sc : 52;
+  g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(8 * sc, y0, w, 22 * sc);
+  g.fillStyle = '#1b2230'; g.textBaseline = 'middle'; g.fillText(name, 16 * sc, y0 + 11 * sc);
+  g.restore();
+}
+function renderPane(g, W, H, view, exporting) {
   const T = makeT(W, H, view);
   const dark = S.bgDark;
   g.fillStyle = dark ? '#12151c' : '#ffffff';
   g.fillRect(0, 0, W, H);
+  drawBasemap(g, T, exporting);
   const A = S.active;
   if (A === 'vga' && S.vga) drawVGA(g, T, exporting);
   if (A === 'plan') drawLayers(g, T, 'plan');
@@ -103,7 +136,10 @@ function renderScene(g, W, H, view, exporting) {
   else drawLayers(g, T, 'under');
   if (A === 'axial' && S.axial) drawLines(g, T, S.axial, 'axial');
   if (A === 'seg' && S.seg) drawLines(g, T, S.seg, 'seg');
+  { const Mv = A === 'seg' ? S.seg : A === 'axial' ? S.axial : A === 'vga' ? S.vga : null;
+    if (Mv && Mv.attrs) { drawValueLabels(g, T, Mv, S.disp[A]); if (A !== 'vga') drawGates(g, T, Mv); } }
   if (S.iso) drawIso(g, T);
+  drawLinks(g, T);
   drawSelection(g, T);
   if (S.agents && A === 'vga') drawAgents(g, T);
   if (!exporting) { drawDraft(g, T); drawRubber(g); }
@@ -161,9 +197,11 @@ function drawVGA(g, T) {
 }
 function vgaImage() {
   const V = S.vga, d = S.disp.vga, G = V.grid;
-  const key = [V.version, d.attr, d.scheme, d.mode, d.classes, d.auto, d.min, d.max, d.invert, S.bgDark].join('|');
-  if (V.img && V.imgKey === key) return V.img;
-  if (!V.img || V.img.width !== G.w || V.img.height !== G.h) { V.img = document.createElement('canvas'); V.img.width = G.w; V.img.height = G.h; }
+  const key = [V.version, d.attr, d.scheme, d.mode, d.classes, d.auto, d.min, d.max, d.invert, S.bgDark, d.hideNaN].join('|');
+  if (!V.imgKey) V.imgCache = new Map(); // setAttr mengosongkan imgKey → buang cache
+  V.imgCache = V.imgCache || new Map();
+  if (V.imgCache.has(key)) { V.imgKey = key; return V.imgCache.get(key); }
+  V.img = document.createElement('canvas'); V.img.width = G.w; V.img.height = G.h;
   const c2 = V.img.getContext('2d');
   const id = c2.createImageData(G.w, G.h), px = id.data;
   const vals = d.attr && V.attrs.get(d.attr);
@@ -177,15 +215,16 @@ function vgaImage() {
         if (col) {
           const f = V.cellIdx ? V.cellIdx[c] : -1;
           const li = f >= 0 ? col(vals[f]) : -1;
-          if (li < 0) { px[o] = nan[0]; px[o + 1] = nan[1]; px[o + 2] = nan[2]; }
-          else { px[o] = col.lut[3 * li]; px[o + 1] = col.lut[3 * li + 1]; px[o + 2] = col.lut[3 * li + 2]; }
-          px[o + 3] = 255;
+          if (li < 0) { px[o] = nan[0]; px[o + 1] = nan[1]; px[o + 2] = nan[2]; px[o + 3] = d.hideNaN ? 0 : 255; }
+          else { px[o] = col.lut[3 * li]; px[o + 1] = col.lut[3 * li + 1]; px[o + 2] = col.lut[3 * li + 2]; px[o + 3] = 255; }
         } else { px[o] = 46; px[o + 1] = 150; px[o + 2] = 160; px[o + 3] = 200; }
       } else if (V.blocked[c] && !col) { px[o] = 230; px[o + 1] = 80; px[o + 2] = 80; px[o + 3] = 55; }
     }
   }
   c2.putImageData(id, 0, 0);
   V.imgKey = key;
+  if (V.imgCache.size > 3) V.imgCache.delete(V.imgCache.keys().next().value);
+  V.imgCache.set(key, V.img);
   return V.img;
 }
 function lineOrder(M, attr) {
@@ -209,6 +248,7 @@ function drawLines(g, T, M, kind) {
   g.beginPath();
   for (let q = 0; q < order.length; q++) {
     const i = order[q], li = col(vals[i]);
+    if (li < 0 && d.hideNaN) continue;
     if (li !== curI) {
       if (curI !== -2) g.stroke();
       g.beginPath(); curI = li;
@@ -301,14 +341,20 @@ const HINTS = {
   fill: 'Klik di DALAM ruang untuk mengisi sel grid. Klik beberapa ruang terpisah bila perlu.',
   isovist: 'Klik titik mana pun untuk melihat isovist (bidang pandang) dari titik itu.',
   drawWall: 'Klik untuk menambah titik dinding · klik ganda / Enter untuk selesai · Shift = kunci 45°',
-  drawAxial: 'Klik titik awal lalu titik akhir garis axial · Shift = kunci 45° · garis harus saling bersentuhan/berpotongan'
+  drawAxial: 'Klik titik awal lalu titik akhir garis axial · Shift = kunci 45° · garis harus saling bersentuhan/berpotongan',
+  gate: 'Pasang gate: klik segmen jalan tempat pengamatan (titik hitung). Nomor G1, G2, … diberikan otomatis. Klik gate yang ada untuk menghapusnya.',
+  link: 'Link/Unlink: klik garis axial pertama, lalu garis kedua. Berpotongan → unlink (lingkaran merah); tidak berpotongan → link (garis hijau). Ulangi pada pasangan yang sama untuk membatalkan. Esc = batal.'
 };
 function setTool(t) {
+  const prevTool = S.tool;
   if (S.draft && t !== S.tool) finishDraft();
-  if (t !== 'select' && t !== 'pan' && !S.layers.length && t !== 'drawWall' && t !== 'drawAxial') { toast('Buka denah terlebih dahulu (tombol "Buka file" atau menu "Contoh").'); t = 'select'; }
+  if (t !== 'select' && t !== 'pan' && !S.layers.length && t !== 'drawWall' && t !== 'drawAxial' && t !== 'gate') { toast('Buka denah terlebih dahulu (tombol "Buka file" atau menu "Contoh").'); t = 'select'; }
   S.tool = t;
   if (t === 'fill') { if (!ensureGrid()) { S.tool = 'select'; } else { if (S.active !== 'vga') setActive('vga'); openStep('stepVGA'); } }
   if ((t === 'drawWall' || t === 'drawAxial') && S.active !== 'plan') setActive('plan');
+  if (t === 'link' && prevTool !== 'link') { S.linkPick = null; if (S.active === 'vga') setActive(S.axial ? 'axial' : 'plan'); openStep('stepAxial'); }
+  if (t !== 'link') S.linkPick = null;
+  if (t === 'gate' && prevTool !== 'gate') { if (!S.seg) { toast('Gate dipasang pada peta Segmen. Buat peta segmen dulu (tahap 1 UPM).', 'warn', 7000); S.tool = 'select'; } else if (S.active !== 'seg' && S.active !== 'axial') setActive('seg'); }
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool));
   $('#hint').textContent = HINTS[S.tool] || '';
   cv.style.cursor = S.tool === 'pan' ? 'grab' : (S.tool === 'select' ? 'default' : 'crosshair');
@@ -513,6 +559,8 @@ cv.addEventListener('pointerup', (e) => {
     case 'fill': fillAt(wx, wy); break;
     case 'isovist': isovistAt(wx, wy); break;
     case 'drawWall': case 'drawAxial': draftClick(); break;
+    case 'link': linkClick(wx, wy); break;
+    case 'gate': gateClick(wx, wy); break;
   }
 });
 cv.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); drag = null; rubber = null; });
@@ -549,7 +597,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'F1') { e.preventDefault(); showHelp('mulai'); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   switch (e.key) {
-    case 'Escape': if (S.draft) finishDraft(); else { S.sel.clear(); S.planSel.clear(); refreshSelection(); } if (!$('#helpModal').hidden) $('#helpModal').hidden = true; break;
+    case 'Escape': if (S.linkPick != null) { S.linkPick = null; status('Pilihan garis dibatalkan.'); requestDraw(); break; } if (S.draft) finishDraft(); else { S.sel.clear(); S.planSel.clear(); refreshSelection(); } if (!$('#helpModal').hidden) $('#helpModal').hidden = true; break;
     case 'Enter': if (S.draft) finishDraft(); break;
     case 'Delete': case 'Backspace': if (S.active === 'plan') deleteSelectedPlan(); else toast('Menghapus garis hanya bisa di tab Denah.'); break;
     case 'v': case 'V': setTool('select'); break;

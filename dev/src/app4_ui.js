@@ -67,7 +67,7 @@ function refreshInfo() {
     const nWall = S.layers.filter(l => l.visible && l.role === 'wall').reduce((s, l) => s + l.segs.length / 4, 0);
     const nAx = S.layers.filter(l => l.visible && l.role === 'axial').reduce((s, l) => s + l.segs.length / 4, 0);
     $('#planInfo').innerHTML = `${S.fileName ? '<b>' + escapeHtml(S.fileName) + '</b><br>' : ''}Ukuran: <b>${fmt(bb.x1 - bb.x0)} × ${fmt(bb.y1 - bb.y0)}</b>${u}${S.units ? '' : ' <small>(satuan tidak diketahui)</small>'}<br>Dinding: <b>${nWall.toLocaleString('id-ID')}</b> garis · Axial: <b>${nAx.toLocaleString('id-ID')}</b> garis`;
-    $('#axialInfo').innerHTML = nAx ? `<b>${nAx.toLocaleString('id-ID')}</b> garis dari layer berperan <em>Axial / As jalan</em>.` : 'Belum ada garis axial. Atur peran layer atau gambar garis axial.';
+    { const lc = linkCounts(); $('#axialInfo').innerHTML = (nAx ? `<b>${nAx.toLocaleString('id-ID')}</b> garis dari layer berperan <em>Axial / As jalan</em>.` : 'Belum ada garis axial. Atur peran layer atau gambar garis axial.') + (lc.u || lc.l ? `<br><b>${lc.u}</b> unlink · <b>${lc.l}</b> link manual` : ''); }
   } else {
     $('#planInfo').innerHTML = '<span>Belum ada denah.</span>';
     $('#axialInfo').innerHTML = '';
@@ -98,6 +98,11 @@ function refreshDisplay() {
   $('#classN').disabled = d.mode === 'continuous';
   $('#rangeAuto').checked = d.auto; $('#rangeMin').disabled = d.auto; $('#rangeMax').disabled = d.auto;
   $('#lineW').value = d.lw; $('#lwRow').style.display = (S.active === 'axial' || S.active === 'seg') ? '' : 'none';
+  $('#lblChk').checked = !!d.labels; $('#hideNanChk').checked = !!d.hideNaN;
+  { const cs = $('#cmpAttr'), names = M && M.attrNames && S.active !== 'plan' ? M.attrNames : [];
+    cs.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+    if (S.compare.attr2 && names.includes(S.compare.attr2)) cs.value = S.compare.attr2; else if (names.length) { S.compare.attr2 = names[Math.min(1, names.length - 1)]; cs.value = S.compare.attr2; }
+    $('#cmpChk').checked = S.compare.on && names.length > 0; $('#cmpChk').disabled = !names.length; cs.disabled = !(S.compare.on && names.length); }
   if (M && d.attr && M.attrs.has(d.attr)) {
     const st = getStats(M, d.attr);
     if (d.auto) { d.min = st.min; d.max = st.max; }
@@ -154,6 +159,10 @@ function drawLegend(ctxArg, W, H) {
 function bindDisplay() {
   const upd = (f) => (e) => { f(S.disp[S.active], e); if (S.vga) S.vga.imgKey = null; refreshDisplay(); };
   $('#attrSel').addEventListener('change', upd((d, e) => d.attr = e.target.value));
+  $('#lblChk').addEventListener('change', upd((d, e) => d.labels = e.target.checked));
+  $('#hideNanChk').addEventListener('change', upd((d, e) => d.hideNaN = e.target.checked));
+  $('#cmpChk').addEventListener('change', e => { S.compare.on = e.target.checked; refreshDisplay(); requestDraw(); status(S.compare.on ? 'Tampilan berdampingan: kiri = atribut terpilih, kanan = ' + S.compare.attr2 + '. Klik di peta tetap berfungsi pada kedua sisi.' : 'Tampilan berdampingan dimatikan.'); });
+  $('#cmpAttr').addEventListener('change', e => { S.compare.attr2 = e.target.value; requestDraw(); });
   $('#schemeSel').addEventListener('change', upd((d, e) => d.scheme = e.target.value));
   $('#invertChk').addEventListener('change', upd((d, e) => d.invert = e.target.checked));
   $('#modeSel').addEventListener('change', upd((d, e) => d.mode = e.target.value));
@@ -195,7 +204,7 @@ function refreshSelection() {
         let val;
         if (ids.length === 1) val = v[ids[0]];
         else { let s = 0, c = 0; for (const i of ids) if (isFinite(v[i])) { s += v[i]; c++; } val = c ? s / c : NaN; }
-        html += `<tr class="${nm === cur ? 'cur' : ''}"><td>${escapeHtml(nm)}</td><td>${fmt(val)}</td></tr>`;
+        html += `<tr class="${nm === cur ? 'cur' : ''}"><td>${escapeHtml(nm)} <button type="button" class="ib sm" data-info="a:${escapeHtml(nm)}" aria-label="Penjelasan">i</button></td><td>${fmt(val)}</td></tr>`;
       }
       html += '</table>';
     } else if (S.sel.size) html += `<b>${S.sel.size}</b> elemen terpilih.`;
@@ -291,6 +300,7 @@ async function exportPNG() {
   let fname = baseName() + '.png';
   const ok = await withBusy('Membuat gambar PNG', async () => {
   const scale = 2, W = Math.round(CW * scale), H = Math.round(CH * scale);
+  await preloadBasemap(W, H, { cx: S.view.cx, cy: S.view.cy, k: S.view.k * scale });
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   renderScene(g, W, H, { cx: S.view.cx, cy: S.view.cy, k: S.view.k * scale }, true);
@@ -322,7 +332,8 @@ async function exportPNG() {
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 const num6 = v => (isFinite(v) ? +(+v).toPrecision(8) : '');
-async function exportCSV() {
+async function exportCSV(opt) {
+  opt = opt || {};
   const M = activeModel(), A = S.active;
   if (!M || !M.attrNames.length) { toast('Peta aktif (' + ({ plan: 'Denah', vga: 'VGA', axial: 'Axial', seg: 'Segmen' })[A] + ') belum punya atribut. Buka tab hasil analisis atau jalankan analisis dulu.', 'warn'); return; }
   let nrows = 0;
@@ -331,16 +342,16 @@ async function exportCSV() {
   const q = s => /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   if (A === 'vga') {
     rows.push(['Ref', 'x', 'y', ...names].map(q).join(','));
-    for (let f = 0; f < S.vga.n; f++) rows.push([f, num6(S.vga.px[f]), num6(S.vga.py[f]), ...names.map(n => num6(M.attrs.get(n)[f]))].join(','));
+    for (const f of opt.rows || Array.from({ length: S.vga.n }, (_, i) => i)) rows.push([f, num6(S.vga.px[f]), num6(S.vga.py[f]), ...names.map(n => num6(M.attrs.get(n)[f]))].join(','));
   } else {
     const L = A === 'axial' ? M.lines : M.segs, N = L.length / 4;
     rows.push(['Ref', 'x1', 'y1', 'x2', 'y2', ...names].map(q).join(','));
-    for (let i = 0; i < N; i++) rows.push([i, num6(L[4 * i]), num6(L[4 * i + 1]), num6(L[4 * i + 2]), num6(L[4 * i + 3]), ...names.map(n => num6(M.attrs.get(n)[i]))].join(','));
+    for (const i of opt.rows || Array.from({ length: N }, (_, k) => k)) rows.push([i, num6(L[4 * i]), num6(L[4 * i + 1]), num6(L[4 * i + 2]), num6(L[4 * i + 3]), ...names.map(n => num6(M.attrs.get(n)[i]))].join(','));
   }
   nrows = rows.length - 1;
-  download(baseName() + '.csv', '\ufeff' + rows.join('\n'), 'text/csv');
+  download(baseName() + (opt.suffix || '') + '.csv', '\ufeff' + rows.join('\n'), 'text/csv');
   });
-  if (ok) toast(`CSV diunduh: ${baseName()}.csv (${fmtInt(nrows)} baris, ${M.attrNames.length} atribut).`, 'ok');
+  if (ok) toast(`CSV diunduh: ${baseName()}${opt.suffix || ''}.csv (${fmtInt(nrows)} baris, ${M.attrNames.length} atribut).`, 'ok');
 }
 async function exportGeoJSON() {
   const A = S.active, M = activeModel(), feats = [];
@@ -377,14 +388,16 @@ async function saveProject() {
   let fname = baseName().replace(/_\w+$/, '') + '.srproj.json';
   const ok = await withBusy('Menyimpan proyek', async () => {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
-    layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, segs: L.segs.map(v => +v.toPrecision(12)) })) };
+    layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, segs: L.segs.map(v => +v.toPrecision(12)) })),
+    geoRef: S.geoRef, basemap: S.basemap, models: S.models, compare: S.compare };
   if (S.vga) {
     const V = S.vga, cells = [];
     for (let c = 0; c < V.filled.length; c++) if (V.filled[c]) cells.push(c);
     P.vga = { s: V.grid.s, seeds: V.seeds, cells, attrs: V.cellGrid ? packAttrs(V) : null };
   }
-  if (S.axial) P.axial = { lines: Array.from(S.axial.lines), tol: S.axial.tol, attrs: packAttrs(S.axial), intel: S.axial.intel };
-  if (S.seg) P.seg = { segs: Array.from(S.seg.segs), parent: Array.from(S.seg.parent), tol: S.seg.tol, src: S.seg.src, attrs: packAttrs(S.seg) };
+  if (S.links.length) P.links = S.links;
+  if (S.axial) P.axial = { lines: Array.from(S.axial.lines), tol: S.axial.tol, attrs: packAttrs(S.axial), intel: S.axial.intel, sig: S.axial.sig, stale: !!S.axial.stale };
+  if (S.seg) P.seg = { segs: Array.from(S.seg.segs), parent: Array.from(S.seg.parent), tol: S.seg.tol, src: S.seg.src, stub: S.seg.stub, split: S.seg.split, attrs: packAttrs(S.seg), sig: S.seg.sig, stale: !!S.seg.stale };
   const txt = JSON.stringify(P);
   download(fname, txt, 'application/json');
   });
@@ -394,7 +407,12 @@ async function loadProject(P) {
   if (!P || P.app !== PROJECT_ID) { toast('Bukan file proyek ' + APP_NAME + '.', 'err'); return; }
   const ok = await withBusy('Memuat proyek', async () => {
   resetAll();
-  for (const L of P.layers || []) { const nl = addLayer(L.name, L.segs, L.role, L.color); nl.visible = L.visible !== false; }
+  for (const L of P.layers || []) { const nl = addLayer(L.name, L.segs, L.role, L.color); nl.visible = L.visible !== false; if (L.osm) nl.osm = true; }
+  if (P.geoRef && Array.isArray(P.geoRef.origin) && P.geoRef.origin.length === 2 && P.geoRef.origin.every(isFinite)) S.geoRef = { origin: P.geoRef.origin.map(Number), source: String(P.geoRef.source || '') };
+  if (P.basemap) { S.basemap.on = !!P.basemap.on && !!S.geoRef; const op = +P.basemap.opacity; S.basemap.opacity = op >= 0.05 && op <= 1 ? op : 0.6; $('#basemapOp').value = S.basemap.opacity; }
+  syncBasemapUI();
+  if (Array.isArray(P.models)) S.models = P.models.filter(m => m && m.y && Array.isArray(m.xs) && Array.isArray(m.beta) && m.beta.length === m.xs.length + 1 && TRANSFORMS[m.y.tr] && m.xs.every(x => TRANSFORMS[x.tr]));
+  if (P.compare && typeof P.compare.attr2 === 'string') { S.compare.on = !!P.compare.on; S.compare.attr2 = P.compare.attr2; }
   S.fileName = P.fileName || ''; S.units = P.units || ''; S.bgDark = P.bgDark !== false;
   if (P.disp) for (const k of Object.keys(S.disp)) Object.assign(S.disp[k], P.disp[k] || {});
   if (P.vga) {
@@ -406,15 +424,17 @@ async function loadProject(P) {
       if (P.vga.attrs) { vgaIndex(); unpackAttrs(V, P.vga.attrs); }
     }
   }
+  S.links = Array.isArray(P.links) ? P.links.filter(l => l && (l.type === 'unlink' || l.type === 'link') && typeof l.a === 'string' && typeof l.b === 'string').map(l => ({ type: l.type, a: l.a, b: l.b, x: +l.x || 0, y: +l.y || 0 })) : [];
   if (P.axial) {
-    const lines = Float64Array.from(P.axial.lines), G = Geo.axialGraph(lines, P.axial.tol || 0);
-    S.axial = { lines, st: G.st, adj: G.adj, N: lines.length / 4, tol: P.axial.tol || 0, stale: false, intel: P.axial.intel };
+    const lines = Float64Array.from(P.axial.lines), G = Geo.axialGraph(lines, P.axial.tol || 0, resolveLinks(lines));
+    S.axial = { lines, st: G.st, adj: G.adj, N: lines.length / 4, tol: P.axial.tol || 0, stale: !!P.axial.stale, intel: P.axial.intel, sig: P.axial.sig || null };
     unpackAttrs(S.axial, P.axial.attrs);
   }
   if (P.seg) {
     const segs = Float64Array.from(P.seg.segs), bb = Geo.bboxOf([segs]);
     const jt = Math.max(P.seg.tol || 0, 1e-7 * (bb ? Math.hypot(bb.x1 - bb.x0, bb.y1 - bb.y0) : 1));
-    S.seg = Object.assign(Geo.segmentGraph(segs, Int32Array.from(P.seg.parent), jt), { stale: false, src: P.seg.src, tol: P.seg.tol });
+    const lnSeg = segsByRole('axial'), unl = P.seg.src === 'axial' || P.seg.src === 'centre' ? resolveLinks(lnSeg).unlinks : null;
+    S.seg = Object.assign(Geo.segmentGraph(segs, Int32Array.from(P.seg.parent), jt, unl && unl.size ? unl : null), { stale: !!P.seg.stale, src: P.seg.src, tol: P.seg.tol, stub: P.seg.stub || 0, split: P.seg.split !== false, sig: P.seg.sig || null });
     unpackAttrs(S.seg, P.seg.attrs);
   }
   for (const m of ['vga', 'axial', 'seg']) setScatterDefaults(m);
@@ -489,14 +509,22 @@ const HELP = {
   <ol>
     <li><b>Siapkan denah</b> di CAD: simpan sebagai <b>DXF</b> (ASCII). Pisahkan layer dinding, garis axial, dan perabot. Lihat tab <em>Menyiapkan DXF</em>.</li>
     <li><b>Buka file</b> (atau seret ke panel kiri). Periksa ukuran & satuan; bila denah dalam milimeter, gunakan <em>Skala koordinat → mm → meter</em>.</li>
+    <li>Tidak punya DXF? Klik <b>🗺 Sisipkan peta dari OpenStreetMap</b> (atau <em>File → Sisipkan peta dari OpenStreetMap</em>): cari tempat, pilih area, lalu jalan, bangunan, dan sungai diunduh sebagai layer dalam meter, lengkap dengan peta latar. Butuh koneksi internet.</li>
     <li><b>Atur peran layer</b>: <em>Dinding</em> (menghalangi pandangan), <em>Axial / As jalan</em> (untuk analisis axial & segmen), <em>Abaikan</em>.</li>
     <li><b>VGA</b>: tentukan ukuran sel (umumnya 0,5–1 m untuk bangunan), klik <em>Isi ruang</em>, klik di dalam ruang-ruang yang ingin dianalisis, lalu <em>Jalankan VGA</em>.</li>
     <li><b>Axial / Segmen</b>: klik tombol jalankan. Peta hasil muncul di tab <em>Axial</em> atau <em>Segmen</em>.</li>
     <li>Pilih <b>atribut</b> di panel kanan, atur warna/kelas, lalu <b>Ekspor</b> PNG (dengan legenda & skala) atau CSV untuk diolah di Excel/SPSS.</li>
     <li><b>Simpan proyek</b> untuk melanjutkan nanti (file <code>.srproj.json</code>).</li>
   </ol>
+  <h3>Belajar sambil mengerjakan</h3>
+  <ul>
+    <li><b style="color:#ff7a00">Sorotan oranye</b> berdenyut = ikon tahap dan tombol yang perlu diklik berikutnya. Tahap yang selesai berubah menjadi <b style="color:#22a559">✔ hijau</b>. Matikan/nyalakan lewat <em>Bantuan → Sorot langkah berikutnya</em>.</li>
+    <li>Tombol <span class="ib" style="display:inline-flex">i</span> di setiap bagian berisi penjelasan konsep (mis. arti radius <b>n</b>, <b>R3</b>, <b>R800 metric</b>). Tombol (i) di sebelah <em>Atribut</em> menjelaskan atribut yang sedang tampil.</li>
+    <li>Arahkan kursor ke tombol/isian untuk melihat <b>tooltip SOP</b>.</li>
+    <li><em>Bantuan → Pemandu</em> menyorot setiap langkah tutorial UCL satu per satu.</li>
+  </ul>
   <h3>Baris menu</h3>
-  <p>Semua fitur juga tersedia di baris menu atas: <b>File</b> (buka, contoh, simpan, ekspor, skala), <b>Edit</b> (batalkan, pilih, hapus, gambar, peran layer), <b>Tampilan</b> (zoom, panel, warna, layer), <b>Peta</b> (Denah/VGA/Axial/Segmen dan atribut), <b>Alat</b>, <b>Analisis</b> (VGA, isovist, axial, segmen, agen), dan <b>Bantuan</b>. Menu bisa dibuka dengan <kbd>F10</kbd> lalu dijelajahi dengan tombol panah. Item yang redup belum bisa dipakai; bila diklik, aplikasi menjelaskan langkah yang perlu dilakukan lebih dulu.</p>
+  <p>Semua fitur juga tersedia di baris menu atas: <b>File</b> (buka, contoh, simpan, ekspor, skala), <b>Edit</b> (batalkan, pilih, hapus, gambar, peran layer), <b>Tampilan</b> (zoom, panel, warna, layer), <b>Peta</b> (Denah/VGA/Axial/Segmen dan atribut), <b>Atribut</b> (tambah/ubah/hapus kolom, rumus, pilih dengan kueri), <b>Alat</b>, <b>Analisis</b> (VGA, isovist, axial, segmen, agen), dan <b>Bantuan</b>. Menu bisa dibuka dengan <kbd>F10</kbd> lalu dijelajahi dengan tombol panah. Item yang redup belum bisa dipakai; bila diklik, aplikasi menjelaskan langkah yang perlu dilakukan lebih dulu.</p>
   <h3>Tips</h3>
   <ul>
     <li>Navigasi: roda mouse = zoom, seret = geser, tombol <em>Paskan</em> (Z) untuk melihat seluruh denah.</li>
@@ -524,15 +552,78 @@ const HELP = {
     <li><b>Radius</b>: <code>n</code> = global, <code>3</code> = lokal (paling umum). Bisa beberapa sekaligus, mis. <code>n,3,5</code>.</li>
     <li><b>Intelligibility</b> = R² antara Connectivity dan Integration [HH] global; tampil di statistik dan scatter plot.</li>
     <li>Peringatan "terpecah menjadi beberapa kelompok" berarti ada garis yang tidak tersambung ke jaringan.</li>
+    <li><b>Link / Unlink</b> (seperti alat <em>Join</em> depthmapX): klik dua garis. Bila berpotongan → <em>unlink</em> (jalan layang, terowongan; lingkaran merah). Bila tidak → <em>link</em> (tangga/lift antar lantai; garis hijau). Klik pasangan yang sama lagi untuk membatalkan.</li>
+    <li><b>Samakan dengan depthmapX 0.8.0</b>: rilis Windows 0.8.0 mengisi <em>Integration [P-value]</em> dengan nilai [HH] dan memakai kedalaman maksimum berbeda untuk <em>RA [Penn]</em>. Bawaan aplikasi mengikuti kode sumber terbaru; centang opsi ini bila ingin angka persis sama dengan program desktop 0.8.0.</li>
   </ul>`,
-  segmen: `<h3>Analisis segmen sudut (angular segment analysis)</h3>
-  <p>Garis axial dipotong di setiap persimpangan menjadi segmen. Jarak antar-segmen diukur dari <b>besar sudut belokan</b> (90° = 1, 180° = 2), dengan resolusi 1024 bin per 180° seperti analisis "tulip" di depthmapX.</p>
+  segmen: `<h3>Analisis segmen</h3>
+  <p>Garis axial dipotong di setiap persimpangan menjadi segmen. Jarak antar-segmen diukur dari <b>besar sudut belokan</b> (90° = 1, 180° = 2). Empat jenis analisis sama dengan dialog <em>Segment Analysis</em> depthmapX:</p>
   <ul>
-    <li><b>Sumber</b>: <em>Garis axial</em> (dipotong di perpotongan, stub pendek dihapus) atau <em>As jalan</em> (garis tengah jalan, misalnya dari peta GIS/OSM — sambungan di ujung garis).</li>
-    <li><b>Hapus stub</b>: ujung garis yang menjulur melewati persimpangan dan panjangnya kurang dari X% panjang garis dibuang (default 40%).</li>
-    <li><b>Radius metrik</b>: batas jarak jalan (dari titik tengah segmen) mis. <code>400,800,1200</code> m untuk skala jalan kaki; <code>n</code> = global.</li>
-    <li><b>NAIN</b> dan <b>NACH</b> (Hillier, Yang &amp; Turner 2012) dinormalisasi sehingga bisa dibandingkan antar-kota/sistem berbeda ukuran.</li>
+    <li><b>Tulip (cepat)</b> — sudut dibulatkan ke sejumlah bin (4–1024; 1024 ≈ sudut penuh). Kolom: <code>T1024 Choice</code>, <code>Integration</code>, <code>Node Count</code>, <code>Total Depth</code>, plus NAIN &amp; NACH. Radius bisa <em>metrik</em>, <em>langkah segmen</em>, atau <em>sudut</em>. Opsi <em>ukuran berbobot</em> menambah kolom <code>[Segment Length Wgt]</code> (atau kolom lain sebagai bobot).</li>
+    <li><b>Sudut penuh (lambat)</b> — sudut tanpa pembulatan: <code>Angular Mean Depth</code>, <code>Angular Node Count</code>, <code>Angular Total Depth</code>. Radius dalam satuan sudut (mis. <code>n,1,2</code>).</li>
+    <li><b>Topologis</b> — kedalaman = jumlah pergantian garis axial; <b>Metrik</b> — kedalaman = jarak jalan. Keduanya juga menghitung Choice dan versi berbobot panjang segmen [SLW].</li>
+  </ul>
+  <ul>
+    <li><b>Sumber</b>: <em>Garis axial</em> (dipotong di perpotongan) atau <em>As jalan</em> (garis tengah jalan dari GIS/OSM — sambungan di ujung garis).</li>
+    <li><b>Hapus stub</b>: bawaan depthmapX tidak dicentang; tutorial UCL mencentangnya dengan 40%.</li>
+    <li><b>Unlink</b> yang dibuat di langkah Axial ikut berlaku: garis tidak dipotong dan tidak disambung di titik itu.</li>
+    <li>Peta segmen dipakai ulang selama garis &amp; pengaturan pemotongan sama, sehingga kolom dari analisis sebelumnya dan kolom buatan Anda tetap ada (seperti depthmapX).</li>
+    <li><b>NAIN</b> dan <b>NACH</b> (Hillier, Yang &amp; Turner 2012) dibuat otomatis; bisa juga dihitung sendiri lewat <em>Atribut → Tambah kolom</em>.</li>
   </ul>`,
+  tutorial: `<h3>Tutorial UCL "Urban spatial analysis" di SintaksRuang</h3>
+  <table><tr><th>Langkah depthmapX</th><th>Di SintaksRuang</th></tr>
+    <tr><td>1–2. Buka depthmapX, File → New</td><td>Buka aplikasi (atau <em>File → Proyek baru</em>).</td></tr>
+    <tr><td>3. Map → Import → file DXF</td><td><em>File → Buka file…</em> (atau seret file DXF ke panel kiri).</td></tr>
+    <tr><td>4. Map → Convert Drawing Map → Axial Map</td><td>Di panel <b>1 Denah &amp; layer</b>, ubah peran layer garis menjadi <em>Axial / As jalan</em>.</td></tr>
+    <tr><td>5. Unlink: alat unlink, pilih garis 1 lalu garis 2</td><td>Panel <b>3 Axial</b> → <em>✂ Pilih 2 garis</em> (atau <em>Alat → Link / Unlink</em>), klik dua garis yang berpotongan. Muncul lingkaran merah.</td></tr>
+    <tr><td>6. Map → Convert Active Map → Segment Map, centang <em>Remove axial stubs less than 40%</em></td><td>Panel <b>4 Segmen</b>: Sumber <em>Garis axial</em>, centang <em>Hapus stub &lt; 40%</em>.</td></tr>
+    <tr><td>8. Tools → Segment → Run Angular Segment Analysis</td><td>Panel <b>4 Segmen</b>, tombol <em>Jalankan analisis segmen</em>.</td></tr>
+    <tr><td>9. Tulip Analysis, Include choice</td><td>Jenis analisis <em>Tulip</em>, bins 1024, centang <em>Hitung Choice</em>.</td></tr>
+    <tr><td>10. Radius Type: Metric; radius <code>400,800,1200,2000,5000,10000,n</code></td><td>Jenis radius <em>Metrik</em>, ketik radius yang sama.</td></tr>
+    <tr><td>11. Attributes → Add Column (NAChRN)</td><td><em>Atribut → Tambah kolom…</em> (atau tombol <em>＋ Kolom</em> di panel kanan), beri nama.</td></tr>
+    <tr><td>12. Attributes → Edit Column, rumus normalised choice</td><td>Isi rumus <code>log(value("T1024 Choice")+1)/log(value("T1024 Total Depth")+3)</code>. Kolom <b>NACH</b> juga sudah dibuat otomatis.</td></tr>
+    <tr><td>13. Peta segmen hasil</td><td>Tab <b>Segmen</b>; pilih atribut di panel kanan; ekspor PNG/CSV.</td></tr>
+  </table>
+  <h3>Tutorial UCL "Building spatial analysis" (VGA)</h3>
+  <table><tr><th>Langkah depthmapX</th><th>Di SintaksRuang</th></tr>
+    <tr><td>3. Map → Import DXF</td><td><em>File → Buka file…</em>; peran layer dinding = <em>Dinding</em>, perabot = <em>Abaikan</em>.</td></tr>
+    <tr><td>3. Tools → Visibility → Set Grid</td><td>Panel <b>2 VGA</b>: isi ukuran sel (mis. 0,5 m) → <em>Terapkan</em>. Coba beberapa ukuran.</td></tr>
+    <tr><td>4. Fill: alat isi, klik di ruang</td><td>Alat <em>Isi ruang</em> (F), klik di setiap ruang yang dianalisis.</td></tr>
+    <tr><td>5. Tools → Visibility → Make Visibility Graph</td><td>Otomatis saat analisis dijalankan.</td></tr>
+    <tr><td>6–7. Run Visibility Graph Analysis, centang global measures (radius n)</td><td>Centang <em>Global</em> (radius n), opsional <em>Lokal</em> &amp; isovist, lalu <em>Jalankan VGA</em>.</td></tr>
+    <tr><td>8. Peta VGA berwarna integrasi</td><td>Atribut <em>Visual Integration [HH]</em> tampil otomatis.</td></tr>
+  </table>
+  <p class="muted">Semua angka telah dicocokkan dengan depthmapXcli resmi. Rincian ada di file <code>docs/KESESUAIAN_DEPTHMAPX.md</code> di repo.</p>`,
+  upm: `<h3>Model kinerja urban (Urban Performance Model)</h3>
+  <p>Model regresi berganda yang dipakai Space Syntax untuk menjelaskan, memodelkan, mengestimasi, dan memvisualkan kinerja kota (mis. pergerakan pejalan kaki). Faktor yang umum berpengaruh:</p>
+  <table><tr><th>Kelompok</th><th>Variabel</th><th>Di SintaksRuang</th></tr>
+    <tr><td>Kinerja kota (Y)</td><td>Pergerakan pejalan kaki/kendaraan, variabel sosial-ekonomi</td><td>Gate + tabel data / impor CSV</td></tr>
+    <tr><td>Aksesibilitas tata ruang</td><td>Angular choice &amp; integration</td><td>Segmen tulip multi-radius, NACH/NAIN</td></tr>
+    <tr><td>Aksesibilitas transportasi</td><td>Jarak jalan ke simpul transportasi</td><td>Metric Step Depth dari stasiun/halte (OSM/impor titik/manual)</td></tr>
+    <tr><td>Daya tarik guna lahan</td><td>Luas lantai guna lahan aktif/non-aktif, dummy guna lahan aktif</td><td>Kolom data (tabel/impor CSV), Metric Step Depth dari penarik</td></tr>
+    <tr><td>Desain kota</td><td>Kualitas muka bangunan (dummy), lebar trotoar</td><td>Kolom data, "Isi nilai untuk terpilih"</td></tr>
+  </table>
+  <h3>10 tahap (panel kiri "6 Model kinerja urban")</h3>
+  <ol>
+    <li><b>Buat peta segmen</b> — peta axial (atau OSM) → segmen, stub 40%, unlink jalan layang.</li>
+    <li><b>Ukuran tata ruang</b> — Tulip 1024 + choice, radius metrik 400,800,1200,2000,5000,10000,n; NACH otomatis.</li>
+    <li><b>Ukuran transportasi/guna lahan</b> — pilih segmen pintu stasiun → <em>Jarak jalan dari pilihan</em>, nama mis. <code>PT_metric_step_depth</code>; ulangi untuk penarik lain.</li>
+    <li><b>Pengumpulan data</b> — area studi ±2000 m; gate di jalan 1200–2000 m dari tapak; 07.00–20.00; 5/10 menit per jam; dua arah terpisah. Alat <em>Pasang gate</em> + <em>Cetak lembar pengamatan</em>.</li>
+    <li><b>Entri data</b> — kolom <code>Proyek_Kategori_Waktu_5min</code>, lalu <code>…_hourly</code> = hitungan × 60/durasi (5 menit × 12; 10 menit × 6). Dummy <code>Frontages</code> 0/1.</li>
+    <li><b>Tabel</b> — pilih gate dengan pergerakan &gt; 0; ekspor CSV bila perlu.</li>
+    <li><b>Visualisasi data</b> — Natural breaks 8 kelas, biru → merah, tebal 3, label nilai; NACH dengan gaya sama; berdampingan.</li>
+    <li><b>Konstruksi model</b> — <em>Fit Y by X</em> lalu <em>Fit Model</em>; Y = ln(pedmov + 2).</li>
+    <li><b>Estimasi</b> — simpan kolom prediksi &amp; model; untuk desain usulan hitung ulang X dengan nama kolom sama, lalu <em>Terapkan model</em>.</li>
+    <li><b>Visualisasi model</b> — observasi vs prediksi berdampingan; ekspor PNG.</li>
+  </ol>
+  <h3>Membaca hasil regresi (setara JMP)</h3>
+  <ul>
+    <li><b>RSquare</b> (0–1): daya jelaskan model. SOP UCL: <b>R² &lt; 0,5 = terlalu rendah</b>.</li>
+    <li><b>t Ratio</b> &gt; 2 atau &lt; −2 dan <b>Prob&gt;|t|</b> &lt; 0,01: X signifikan. Hapus X yang tidak signifikan; pakai model sesederhana mungkin.</li>
+    <li><b>VIF</b> ≥ 5: X saling berkorelasi kuat (mis. choice R800 dan R1200) — pakai salah satu.</li>
+    <li>Rumus prediksi, mis. <code>ln(pedmov+2) = 0,1319 + 0,3587·ln(NACH+1)</code>. Kolom <em>Prediksi pedmov</em> sudah dikembalikan ke satuan asli (exp(…) − 2).</li>
+    <li>Desain usulan memakai <b>parameter model yang sama</b>; hanya nilai X yang dihitung ulang.</li>
+  </ul>
+  <p class="muted">Sumber: UCL Space Syntax, <em>Draft – Urban Performance Model Tutorial</em> (spacesyntax.online). Langkah MapInfo, QGIS, dan JMP di tutorial asli sudah digantikan fitur SintaksRuang.</p>`,
   ukuran: `<h3>Kamus ukuran</h3>
   <table>
     <tr><th>Ukuran</th><th>Arti</th><th>Rumus</th></tr>
@@ -650,6 +741,13 @@ function init() {
   $('#btnAxStep').onclick = axialStepDepth;
   $('#btnRunSeg').onclick = runSeg;
   $('#btnSegStep').onclick = () => segStepDepth('angular');
+  $('#btnLinkTool').onclick = () => setTool('link');
+  $('#btnLinkClear').onclick = clearLinks;
+  $('#segType').addEventListener('change', () => { syncSegType(); const t = $('#segType').value; if (t === 'angular') $('#segRadii').value = 'n,1,2'; else if (t !== 'tulip') $('#segRadii').value = 'n'; else $('#segRadType').dispatchEvent(new Event('change')); status('Jenis analisis segmen: ' + SEG_TYPES[t] + '.'); });
+  $('#segWeighted').addEventListener('change', () => { $('#segWeightBy').disabled = !$('#segWeighted').checked; refreshSegWeightOptions(); });
+  $('#segWeightBy').addEventListener('focus', refreshSegWeightOptions);
+  syncSegType();
+  $('#btnColAdd').onclick = attrAdd; $('#btnColEdit').onclick = attrEdit; $('#btnColRen').onclick = attrRename; $('#btnColDel').onclick = attrRemove; $('#btnQuery').onclick = attrQuery;
   $('#btnSegTopo').onclick = () => segStepDepth('topological');
   $('#btnSegMet').onclick = () => segStepDepth('metric');
   $('#btnAngStep').onclick = () => vgaStepDepth('angular');
