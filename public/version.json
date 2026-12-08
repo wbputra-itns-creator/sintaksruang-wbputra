@@ -1,0 +1,17 @@
+{
+  "version": "1.4.0",
+  "build": "bbc7986c82ea",
+  "date": "Desember 2026",
+  "notes": [
+    "Pilihan bahasa antarmuka ID / EN; bahasa utama tetap Bahasa Indonesia",
+    "Menu Laporan → Cetak laporan (A4) untuk karya tulis ilmiah dan jurnal",
+    "Kesimpulan otomatis setiap analisis di panel kanan",
+    "Notifikasi pembaruan dengan tombol Refresh"
+  ],
+  "notes_en": [
+    "Interface language switch ID / EN (Indonesian stays the main language)",
+    "New Report menu: A4 print-ready report with maps, formulas, algorithms, scatter plots, data, validation, method discussion and conclusions",
+    "Automatic conclusions for every analysis in the right panel",
+    "Update notification with a Refresh button"
+  ]
+}

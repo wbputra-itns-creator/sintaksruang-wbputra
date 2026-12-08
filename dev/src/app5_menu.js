@@ -120,7 +120,7 @@ function showScatter() {
 }
 function showAbout() {
   const cores = navigator.hardwareConcurrency || '?';
-  ask('Tentang ' + APP_NAME, `<p><b>${APP_NAME}</b> versi ${APP_VERSION} — analisis space syntax di browser: VGA, isovist, peta axial, analisis segmen sudut, dan simulasi agen.</p>
+  ask('Tentang ' + APP_NAME, `<p><b>${APP_NAME}</b> versi ${APP_VERSION} <small class="muted">(build ${APP_BUILD})</small> — analisis space syntax di browser: VGA, isovist, peta axial, analisis segmen sudut, dan simulasi agen.</p>
     <p>Mengikuti algoritma <b>depthmapX</b> (UCL Space Syntax) dan telah dicocokkan angka demi angka dengan depthmapXcli resmi untuk VGA, isovist, axial, dan segmen. Sebagian algoritma diterjemahkan dari kode sumber depthmapX (© UCL, Alasdair Turner, Tasos Varoudis, Petros Koutsolampros) sehingga aplikasi ini dirilis dengan lisensi <b>GPL-3.0</b>.</p>
     <table><tr><td>Inti CPU terdeteksi</td><td>${cores}</td></tr><tr><td>Worker perhitungan</td><td>${Pool.inline ? 'mode satu-utas' : Pool.size}</td></tr>
     <tr><td>Memori bersama (SharedArrayBuffer)</td><td>${CAN_SHARE ? 'aktif' : 'tidak aktif'}</td></tr><tr><td>Batas aman VGA</td><td>${fmtInt(maxCells())} sel</td></tr></table>
@@ -180,6 +180,9 @@ const MENU_DEFS = [
       { label: 'Latar peta gelap', check: S.bgDark, act: () => $('#btnBg').click() },
       { label: 'Panel langkah (kiri)', check: !$('#app').classList.contains('hide-left'), act: () => togglePanel('left') },
       { label: 'Panel tampilan (kanan)', check: !$('#app').classList.contains('hide-right'), act: () => togglePanel('right') },
+      { label: 'Bahasa antarmuka', sub: () => [
+        { label: 'Bahasa Indonesia', radio: LANG === 'id', act: () => i18nSet('id') },
+        { label: 'English', radio: LANG === 'en', act: () => i18nSet('en') }] },
       '-',
       { label: 'Skema warna', dim: !res, sub: () => Object.entries(Geo.SCHEMES).map(([k, v]) => ({ label: v.name, radio: d.scheme === k, act: () => setDisp('scheme', k) })) },
       { label: 'Klasifikasi warna', dim: !res, sub: () => [
@@ -322,6 +325,12 @@ const MENU_DEFS = [
       { label: 'Batalkan proses berjalan', act: cancelRunning, dim: !(S.busy || S.agents) }
     ];
   } },
+  { label: 'Laporan', items: () => [
+    { label: 'Cetak laporan (A4)…', key: 'Ctrl+P', act: reportOpen, dim: !reportAvailable(), hint: 'Peta, rumus, algoritma, scatter, data, validasi, pembahasan metode, dan kesimpulan setiap analisis' },
+    { label: 'Unduh laporan (HTML)', act: reportQuickDownload, dim: !reportAvailable(), hint: 'Buka di browser lalu cetak / simpan PDF A4' },
+    '-',
+    { label: 'Kesimpulan analisis aktif', act: () => { const c = $('#conclCard'); if (!c) return; if ($('#app').classList.contains('hide-right')) togglePanel('right'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1400); } }
+  ] },
   { label: 'Bantuan', items: () => [
     { label: 'Panduan mulai cepat', key: 'F1', act: () => showHelp('mulai') },
     { label: 'Tutorial UCL (urban & bangunan)', act: () => showHelp('tutorial') },
@@ -337,6 +346,7 @@ const MENU_DEFS = [
     { label: 'Menyiapkan file DXF', act: () => showHelp('dxf') },
     { label: 'Pintasan papan ketik', act: () => showHelp('pintasan') },
     '-',
+    { label: 'Periksa pembaruan', act: () => updCheck(true) },
     { label: 'Tentang ' + APP_NAME, act: showAbout }
   ] }
 ];

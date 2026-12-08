@@ -3,7 +3,8 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.4.0';
+const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -21,6 +22,7 @@ const S = {
   geoRef: null,              // { origin: [lon0, lat0] } bila koordinat = meter lokal dari lintang/bujur
   basemap: { on: false, opacity: 0.6 },
   models: [],                // model regresi tersimpan (UPM); tetap ada walau denah diganti
+  runs: [],                  // riwayat analisis + pengaturannya (untuk laporan)
   compare: { on: false, attr2: null },
   planSel: new Set(),        // "layerId:k" pada denah
   disp: {}, draft: null, undo: [], agents: null, busy: false,
@@ -33,10 +35,10 @@ const defDisp = () => ({ attr: null, scheme: 'spectral', mode: 'continuous', cla
 function fmt(v, d) {
   if (v === null || v === undefined || !isFinite(v)) return '–';
   const a = Math.abs(v);
-  if (d !== undefined) return v.toLocaleString('id-ID', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  if (d !== undefined) return v.toLocaleString(LOC(), { maximumFractionDigits: d, minimumFractionDigits: 0 });
   if (a !== 0 && (a < 0.001 || a >= 1e7)) return v.toExponential(3);
   const dig = a >= 1000 ? 1 : a >= 100 ? 2 : a >= 1 ? 3 : 4;
-  return v.toLocaleString('id-ID', { maximumFractionDigits: dig });
+  return v.toLocaleString(LOC(), { maximumFractionDigits: dig });
 }
 function niceNum(x) {
   const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e;
@@ -77,20 +79,21 @@ const nextPaint = () => new Promise(r => requestAnimationFrame(() => setTimeout(
 function fmtDur(sec) {
   if (!isFinite(sec)) return '–';
   sec = Math.max(0, Math.round(sec));
-  if (sec < 60) return sec + ' dtk';
+  const U = LANG === 'en' ? [' s', ' min', ' h', ' days'] : [' dtk', ' mnt', ' jam', ' hari'];
+  if (sec < 60) return sec + U[0];
   const m = Math.floor(sec / 60), r = sec % 60;
-  if (m < 60) return m + ' mnt' + (r && m < 10 ? ' ' + r + ' dtk' : '');
+  if (m < 60) return m + U[1] + (r && m < 10 ? ' ' + r + U[0] : '');
   const h = Math.floor(m / 60);
-  if (h < 48) return h + ' jam' + (m % 60 ? ' ' + (m % 60) + ' mnt' : '');
-  return Math.round(h / 24) + ' hari';
+  if (h < 48) return h + U[2] + (m % 60 ? ' ' + (m % 60) + U[1] : '');
+  return Math.round(h / 24) + U[3];
 }
 function fmtBytes(b) {
-  if (b >= 1e9) return (b / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' GB';
-  if (b >= 1e6) return Math.round(b / 1e6).toLocaleString('id-ID') + ' MB';
-  return Math.max(1, Math.round(b / 1e3)).toLocaleString('id-ID') + ' KB';
+  if (b >= 1e9) return (b / 1e9).toLocaleString(LOC(), { maximumFractionDigits: 1 }) + ' GB';
+  if (b >= 1e6) return Math.round(b / 1e6).toLocaleString(LOC()) + ' MB';
+  return Math.max(1, Math.round(b / 1e3)).toLocaleString(LOC()) + ' KB';
 }
-const fmtInt = (n) => Math.round(n).toLocaleString('id-ID');
-const fmtDec = (v) => String(+(+v).toPrecision(6)).replace('.', ',');
+const fmtInt = (n) => Math.round(n).toLocaleString(LOC());
+const fmtDec = (v) => { const t = String(+(+v).toPrecision(6)); return LANG === 'en' ? t : t.replace('.', ','); };
 
 /* ---------- angka dari kolom isian (koma atau titik) ---------- */
 function readNum(id, opt) {
@@ -327,6 +330,12 @@ function segsByRole(role) {
   for (const L of S.layers) if (L.visible && L.role === role) for (let k = 0; k < L.segs.length; k++) out.push(L.segs[k]);
   return new Float64Array(out);
 }
+/* catat setiap analisis beserta pengaturannya (dipakai Laporan; ikut tersimpan di file proyek) */
+function logRun(type, settings) {
+  S.runs = S.runs || [];
+  S.runs.push(Object.assign({ type, time: new Date().toISOString(), version: APP_VERSION }, settings || {}));
+  if (S.runs.length > 200) S.runs.splice(0, S.runs.length - 200);
+}
 function planBBox() {
   const bb = Geo.bboxOf(S.layers.filter(l => l.visible).map(l => l.segs));
   return bb || Geo.bboxOf(S.layers.map(l => l.segs));
@@ -346,7 +355,7 @@ function geometryChanged(which, quiet) {
   if (S.axial && (which === 'axial' || which === 'all') && !S.axial.stale) { S.axial.stale = true; notes.push('hasil Axial perlu dijalankan ulang'); }
   if (S.seg && (which === 'axial' || which === 'all') && !S.seg.stale) { S.seg.stale = true; notes.push('hasil Segmen perlu dijalankan ulang'); }
   S.iso = null;
-  if (notes.length && !quiet) toast('Garis berubah: ' + notes.join(', ') + '.', 'warn', 6000);
+  if (notes.length && !quiet) toast('Garis berubah: ' + notes.map(tr).join(', ') + '.', 'warn', 6000);
 }
 
 /* =====================================================================
@@ -415,6 +424,7 @@ async function importLayers(res, fname, mode) {
   if (typeof syncBasemapUI === 'function') syncBasemapUI();
   if (replace) { S.units = res.units !== undefined ? (Geo.UNIT_NAMES[res.units] || '') : (res.geographic ? 'meter' : ''); S.fileName = fname; }
   const total = layers.reduce((s, l) => s + l.segs.length / 4, 0);
+  logRun('import', { file: fname, mode: replace ? 'replace' : 'add', layers: layers.length, lines: total, osm: !!res.osm });
   toast(`${fname}: ${layers.length} layer, ${fmtInt(total)} garis dimuat. Periksa peran tiap layer di panel kiri.`, 'ok', 6000);
   if (res.counts) {
     const skipped = ['HATCH', 'TEXT', 'MTEXT', 'DIMENSION', 'SOLID', '3DFACE', 'POINT'].filter(t => res.counts[t]).map(t => t + ' ×' + res.counts[t]);
@@ -462,7 +472,7 @@ function resetAll() {
   S.layers = []; S.nextLayerId = 1; S.vga = null; S.axial = null; S.seg = null; S.iso = null;
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
   S.links = []; S.linkPick = null;
-  S.geoRef = null; S.basemap.on = false; S.compare.on = false;
+  S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = [];
   if (typeof syncBasemapUI === 'function') syncBasemapUI();
   ['plan', 'vga', 'axial', 'seg'].forEach(m => S.disp[m] = defDisp());
   S.active = 'plan';

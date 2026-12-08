@@ -1,0 +1,89 @@
+# Laporan A4 untuk karya tulis ilmiah
+
+Menu **Laporan → Cetak laporan (A4)…** (atau `Ctrl+P`, atau tombol *Laporan lengkap (A4)* di kartu *Kesimpulan*) menyusun semua hasil analisis yang sudah dijalankan menjadi satu dokumen berukuran A4. Dokumen ini disusun agar bisa langsung dipakai sebagai bahan bab metode, hasil, dan pembahasan pada skripsi, tesis, atau artikel jurnal (termasuk jurnal terindeks Scopus).
+
+> Laporan disusun otomatis dari angka hasil perhitungan. Tetap baca, sunting, dan lengkapi tafsirannya dengan pengetahuan Anda tentang lokasi studi sebelum dikirim ke dosen atau jurnal.
+
+## 1. Cara membuat laporan
+
+1. Jalankan analisis yang diperlukan: VGA, analisis axial, analisis segmen, step depth, simulasi agen, dan/atau model regresi UPM. Laporan hanya memuat analisis yang sudah dijalankan.
+2. Buka **Laporan → Cetak laporan (A4)…**. Pratinjau A4 muncul dalam beberapa detik.
+3. Di panel kiri jendela laporan, atur:
+   - **Bahasa laporan**: Bahasa Indonesia atau English. Pilihan ini tidak bergantung pada bahasa antarmuka.
+   - **Judul, penulis, instansi, lokasi studi**. Isian ini diingat browser.
+   - **Bagian laporan**: peta, statistik deskriptif, rumus & algoritma, validasi, pembahasan metode, kesimpulan, daftar pustaka, data & lampiran.
+   - **Jumlah baris data** di lampiran.
+4. Teks di pratinjau **bisa diedit langsung**: klik, lalu ketik. Suntingan ikut tercetak dan ikut tersimpan bila laporan diunduh sebagai HTML.
+5. Simpan hasilnya:
+   - **Cetak / simpan PDF**: pilih printer *Save as PDF / Microsoft Print to PDF*, ukuran kertas A4, dan aktifkan *Background graphics* agar warna peta dan tabel ikut tercetak.
+   - **Unduh HTML**: file `…_laporan.html` bisa dibuka lagi di browser mana pun untuk dicetak kemudian.
+
+*Laporan → Unduh laporan (HTML)* langsung mengunduh laporan dengan pengaturan terakhir tanpa membuka pratinjau.
+
+## 2. Isi laporan
+
+| Bab | Isi |
+|---|---|
+| Sampul & daftar isi | judul, lokasi, penulis, instansi, tanggal, versi aplikasi |
+| 1. Pendahuluan dan data | sumber denah (DXF/GeoJSON/OSM + atribusi), jumlah layer & garis, satuan, daftar analisis yang dijalankan beserta pengaturannya |
+| 2… Satu bab per analisis (VGA, axial, segmen) | **Metode, algoritma, dan rumus** (rumus bernomor, langkah algoritma, pengaturan yang dipakai) · **Hasil** (peta *heatmap* VGA atau peta axial/segmen berwarna dengan legenda, skala batang, dan arah utara (arah utara bila denah dari OSM/GeoJSON); statistik deskriptif; scatter plot dengan garis regresi dan R²; sebaran nilai tertinggi) · **Validasi** · **Data** (cuplikan tabel hasil) · **Kesimpulan** |
+| Model kinerja urban (regresi) | metode, persamaan model, *Summary of Fit*, estimasi parameter (estimate, SE, t, p, VIF), plot *Actual by Predicted* dan residual–prediksi, validasi model (diagnostik di bagian 3), kesimpulan |
+| Pembahasan metode | teks siap pakai untuk bab metode artikel: data & representasi spasial, perangkat lunak & algoritma, ukuran konfigurasi & radius, pengamatan & pemodelan statistik, metode validasi, keterbatasan, lengkap dengan sitasi |
+| Kesimpulan umum | rangkuman kesimpulan setiap analisis |
+| Daftar pustaka | rujukan utama space syntax (Hillier & Hanson 1984; Turner dkk. 2001; Turner 2001, 2007; Hillier, Yang & Turner 2012; Benedikt 1979; dll.) |
+| Lampiran | A. data hasil per elemen, B. kamus kolom (arti setiap kolom dan akhiran radius), C. riwayat analisis lengkap dengan pengaturannya |
+
+Rumus yang dicantumkan sama dengan rumus yang dihitung aplikasi, misalnya:
+
+- Integrasi [HH]: RA = 2(MD − 1)/(k − 2), RRA = RA / D<sub>k</sub>, I = 1 / RRA
+- NACH = log(Choice + 1) / log(Total Depth + 3); NAIN = NC<sup>1,2</sup> / (TD + 2)
+- Kekompakan isovist = 4πA / P²
+- Model UPM: ln(Y + 2) = b₀ + Σ bᵢ·Xᵢ
+
+## 3. Metode validasi yang dipakai
+
+Setiap analisis divalidasi dengan beberapa cara. Hasilnya diringkas dalam satu tabel *Ringkasan validasi*.
+
+| Uji | Jenis | Isi | Tafsiran |
+|---|---|---|---|
+| **Intelligibility** | internal | R² antara Connectivity (lokal) dan integrasi global | tinggi = struktur global bisa "dibaca" dari apa yang terlihat setempat |
+| **Synergy** | internal | R² integrasi lokal (R3 / NAIN lokal) terhadap integrasi global | tinggi = pusat lokal sejalan dengan struktur kota |
+| **Data pengamatan** | eksternal | R² ln(pengamatan + 2) terhadap setiap ukuran (semua radius); ukuran terbaik diberi ★ | menjawab "radius/ukuran mana yang paling menjelaskan pergerakan" |
+| **Simulasi agen** | eksternal (simulasi) | R² Gate Counts terhadap integrasi visual | mendukung hubungan konfigurasi visual dengan pergerakan |
+| **Efek tepi** | kekokohan | rasio rata-rata nilai di pita 10% tepi terhadap inti | rasio jauh di bawah 1 = nilai tepi terlalu rendah karena jaringan terpotong; bahas hasil di bagian tengah |
+| **Kesesuaian perangkat lunak** | numerik | hasil dicocokkan dengan depthmapX 0.8.0 (lihat [`KESESUAIAN_DEPTHMAPX.md`](KESESUAIAN_DEPTHMAPX.md)) | angka dapat direplikasi dengan perangkat lunak acuan |
+
+Untuk model regresi (UPM), laporan menambahkan:
+
+| Diagnostik | Ambang yang dipakai | Arti |
+|---|---|---|
+| R² dan R² adj. | R² ≥ 0,5 (SOP UCL) | daya jelaskan model |
+| t dan p setiap X | \|t\| > 2, p < 0,01 | X signifikan |
+| VIF | < 5 | tidak ada multikolinearitas berat |
+| **R² prediksi (PRESS, validasi silang *leave-one-out*)** | dekat dengan R² | model tidak *overfit*; kemampuan memprediksi gate yang tidak dipakai saat membangun model |
+| **Jarque–Bera** | p ≥ 0,05 | residual mendekati normal |
+| **Breusch–Pagan (Koenker)** | p ≥ 0,05 | varians residual homogen (homoskedastis) |
+| **Jarak Cook** | D ≤ 4/n | tidak ada gate yang terlalu berpengaruh |
+| Jumlah pengamatan | ≥ 10 per parameter | ukuran sampel memadai |
+
+Kekuatan hubungan (R²) ditafsirkan sebagai: **≥ 0,50 kuat**, **0,25–0,49 sedang**, **0,10–0,24 lemah**, **< 0,10 sangat lemah**.
+
+Semua rumus diagnostik diuji di `dev/test/algo.test.js` terhadap perhitungan langsung (misalnya PRESS dibandingkan dengan validasi silang yang benar-benar menghitung ulang model n kali).
+
+## 4. Kesimpulan otomatis
+
+Kartu **Kesimpulan** di panel kanan selalu menampilkan kesimpulan analisis yang sedang aktif. Kartu ini diperbarui setiap kali analisis dijalankan. Kesimpulan yang sama masuk ke laporan. Isinya antara lain:
+
+- di mana nilai tertinggi berada (pusat/tepi, arah mata angin) dan seberapa terpusat;
+- kekuatan intelligibility dan synergy;
+- ukuran dan radius yang paling menjelaskan data pengamatan;
+- peringatan efek tepi, jaringan terpecah, atau data pengamatan yang terlalu sedikit;
+- kualitas model regresi menurut SOP dan diagnostik.
+
+## 5. Saran pemakaian dalam artikel
+
+- Salin bab **Pembahasan metode** ke bagian *Methods*, lalu sesuaikan dengan lokasi dan pertanyaan penelitian Anda.
+- Pakai laporan berbahasa Inggris untuk jurnal internasional. Nama ukuran mengikuti istilah depthmapX, sehingga mudah dibandingkan dengan penelitian lain.
+- Cantumkan versi aplikasi yang tertulis di sampul laporan, atribusi OpenStreetMap bila memakai data OSM, dan rujukan metode di daftar pustaka.
+- Simpan proyek (`.srproj.json`) bersama laporan. Proyek menyimpan pengaturan setiap analisis, sehingga laporan bisa disusun ulang dan hasilnya bisa direplikasi.
+- Bila data pengamatan sedikit (< 10 per parameter), sebut hal ini sebagai keterbatasan.

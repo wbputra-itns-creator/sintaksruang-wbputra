@@ -18,12 +18,18 @@ from playwright.async_api import async_playwright
 from PIL import Image
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8770/index.html'
-REPEAT = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+REPEAT = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 1
 ONLY = sys.argv[3] if len(sys.argv) > 3 else ''
 RESULTS = []
 # Chrome terpasang (opsional); kosong = Chromium bawaan Playwright
 VW, VH = int(os.environ.get('VW', 1440)), int(os.environ.get('VH', 900))   # ukuran layar uji
 CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else '')
+# LANG_UI=en: jalankan skenario dengan antarmuka bahasa Inggris dan kumpulkan teks Indonesia yang belum
+# diterjemahkan ke file MISS_OUT (uji cakupan kamus; pemeriksaan teks Indonesia di skenario bisa gagal)
+LANG_UI = os.environ.get('LANG_UI', '')
+MISS_OUT = os.environ.get('MISS_OUT', '/tmp/i18n_miss.txt')
+MISS = set()
+DOM = set()
 
 def png256():
     b = io.BytesIO(); Image.new('RGB', (256, 256), (236, 232, 220)).save(b, 'PNG'); return b.getvalue()
@@ -110,7 +116,22 @@ async def new_page(b):
     await page.route(is_overpass, h_over)
     await page.route(is_osm_api, h_api)
     await page.route(re.compile(r'https://nominatim.*'), h_nom)
+    if LANG_UI: await page.add_init_script("try { localStorage.setItem('sr_lang', '%s'); } catch (e) {}" % LANG_UI)
     await page.goto(URL); await page.wait_for_timeout(500)
+    if LANG_UI == 'en':
+        await page.evaluate("I18N.miss = new Set(); i18nApplyStatic(); 0")
+        orig_close = page.close
+        async def close_and_collect(*a, **k):
+            try:
+                MISS.update(await page.evaluate('[...I18N.miss]'))
+                # teks yang benar-benar tampil di layar (simpul teks & title yang terlihat)
+                DOM.update(await page.evaluate("""(() => { const out = new Set(); const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                  for (let n = w.nextNode(); n; n = w.nextNode()) { const el = n.parentElement; if (!el || /SCRIPT|STYLE/.test(el.tagName) || !el.getClientRects().length) continue; const t = n.nodeValue.trim(); if (t.length > 2) out.add(t); }
+                  for (const el of document.querySelectorAll('[title],[placeholder]')) { if (!el.getClientRects().length) continue; for (const a of ['title', 'placeholder']) { const v = el.getAttribute(a); if (v) out.add(v.trim()); } }
+                  return [...out]; })()"""))
+            except Exception: pass
+            return await orig_close(*a, **k)
+        page.close = close_and_collect
     await page.evaluate("window.__dl = []; window.download = (n, t) => { window.__dl.push([n, t.length, String(t).slice(0, 400)]); }; window.__win = []; window.open = (u) => { window.__win.push(u); return {}; }; 0")
     return page
 
@@ -568,9 +589,166 @@ async def sc_failover(b, t):
     t.check('dibatalkan' in toasts and dt < 2 and not await page.evaluate('S.busy'), f'G: batal tidak segera ({dt:.1f} s · {toasts[:120]})')
     t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
 
+SNAP_JS = """(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) { const el = n.parentElement; if (!el || /SCRIPT|STYLE/.test(el.tagName) || el.closest('#statusMsg, .toast')) continue; out.push(n.nodeValue); }
+  for (const el of document.querySelectorAll('[title],[placeholder],[aria-label]')) if (!el.closest('.toast')) for (const a of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v) out.push(a + '=' + v); }
+  return out; })()"""
+ID_WORDS_JS = "(t => (t.match(/\\b(dan|yang|untuk|dengan|tidak|belum|Jalankan|Buka|Simpan|analisis|garis|peta|denah|ukuran|lalu)\\b/g) || []).length)"
+async def visible_text(page):
+    return await page.evaluate("[...document.querySelectorAll('#leftPanel, #rightPanel, .topbar, footer.status')].map(e => e.innerText).join('\\n')")
+async def sc_lang(b, t):
+    page = await new_page(b)
+    await page.evaluate("localStorage.removeItem('sr_lang'); i18nSet('id')"); await page.wait_for_timeout(200)
+    a0 = await page.evaluate(SNAP_JS); id0 = await page.evaluate(f"{ID_WORDS_JS}(document.body.innerText)")
+    t.check(await page.evaluate("document.querySelector('#langSw button.on').dataset.lang") == 'id', 'tombol ID tidak aktif saat awal')
+    await page.click('#langSw button[data-lang=en]'); await page.wait_for_timeout(400)
+    t.check(await page.evaluate("document.documentElement.lang") == 'en' and await page.evaluate("LANG") == 'en', 'bahasa tidak berganti ke EN')
+    t.check('Open file' in await page.inner_text('#btnOpen'), 'tombol Buka file tidak diterjemahkan')
+    mb = await page.evaluate("[...document.querySelectorAll('#menubar > button')].map(b => b.textContent.trim())")
+    t.check('View' in mb and 'Analysis' in mb and 'Report' in mb, f'baris menu tidak diterjemahkan: {mb}')
+    vt = await visible_text(page); en_words = await page.evaluate(f"{ID_WORDS_JS}({json.dumps(vt)})")
+    t.check(en_words <= 3, f'masih {en_words} kata Indonesia di panel EN (ID: {id0})')
+    # kembali ke ID: teks statis harus pulih persis
+    await page.click('#langSw button[data-lang=id]'); await page.wait_for_timeout(400)
+    a1 = await page.evaluate(SNAP_JS)
+    diff = [(x, y) for x, y in zip(a0, a1) if x != y]
+    t.check(len(a0) == len(a1) and not diff, f'teks ID tidak pulih: {len(a0)}≠{len(a1)} {diff[:3]}')
+    # dengan hasil analisis: kota contoh, axial + segmen, lalu ganti bahasa bolak-balik
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(600)
+    await page.evaluate("openStep('stepAxial')"); await page.fill('#axRadii', 'n,3'); await page.click('#btnRunAxial'); await idle(page)
+    await page.evaluate('upmPresetSOP()'); await page.click('#btnRunSeg'); await idle(page)
+    await page.evaluate("S.sel.clear(); S.sel.add(3); refreshAll(); upmRender(); requestDraw()"); await page.wait_for_timeout(300)
+    b0 = await page.evaluate(SNAP_JS)
+    await page.click('#langSw button[data-lang=en]'); await page.wait_for_timeout(600)
+    await page.click('#langSw button[data-lang=id]'); await page.wait_for_timeout(600)
+    b1 = await page.evaluate(SNAP_JS)
+    from collections import Counter
+    dd = list((Counter(b0) - Counter(b1)).items())[:3] + list((Counter(b1) - Counter(b0)).items())[:3]
+    t.check(not dd, f'teks ID (dengan hasil analisis) tidak pulih: {dd}')
+    await page.click('#langSw button[data-lang=en]'); await page.wait_for_timeout(600)
+    sel = await page.inner_text('#selInfo') if await page.locator('#selInfo').count() else ''
+    concl = await page.inner_text('#conclBody')
+    t.check(await page.evaluate(f"{ID_WORDS_JS}({json.dumps(concl)})") == 0 and len(concl) > 30, f'kartu kesimpulan tidak EN: {concl[:120]}')
+    # pesan saat EN
+    await page.click('#btnRunAxial'); await idle(page)
+    msg = await toast_last(page)
+    t.check('finished' in msg or 'Axial analysis' in msg, f'pesan analisis tidak EN: {msg[:140]}')
+    await page.keyboard.press('F1'); await page.wait_for_timeout(300)
+    hb = await page.evaluate("document.querySelector('#helpModal').innerText")
+    t.check('Quick workflow' in hb or 'workflow' in hb.lower(), f'panduan tidak EN: {hb[:100]}')
+    await page.keyboard.press('Escape'); await page.wait_for_timeout(150)
+    # menu dalam EN
+    await page.locator('#menubar > button').nth(0).click(); await page.wait_for_timeout(150)
+    mi = await page.evaluate("[...document.querySelectorAll('.menupanel .mi')].map(m => m.textContent).join(' | ')")
+    t.check('Save project' in mi and 'Simpan' not in mi, f'menu File tidak EN: {mi[:160]}')
+    await page.keyboard.press('Escape')
+    # info (i) dalam EN
+    await page.evaluate("openStep('stepSeg')"); await page.wait_for_timeout(200)
+    await page.locator('#stepSeg .ib').first.click(); await page.wait_for_timeout(150)
+    ib = await page.evaluate("document.querySelector('#infoBody').textContent")
+    t.check(await page.evaluate(f"{ID_WORDS_JS}({json.dumps(ib)})") <= 1 and len(ib) > 40, f'penjelasan (i) tidak EN: {ib[:120]}')
+    await page.keyboard.press('Escape')
+    # muat ulang: pilihan bahasa diingat
+    await page.reload(); await page.wait_for_timeout(700)
+    t.check(await page.evaluate('LANG') == 'en' and 'Open file' in await page.inner_text('#btnOpen'), 'pilihan EN tidak diingat setelah muat ulang')
+    await page.click('#langSw button[data-lang=id]'); await page.wait_for_timeout(300)
+    t.check('Buka file' in await page.inner_text('#btnOpen'), 'kembali ke ID gagal setelah muat ulang')
+    t.note(f'{len(a0)} teks statis pulih persis; {len(b0)} teks dengan hasil analisis')
+    t.fail += page.errs; await page.close()
+
+async def sc_report(b, t):
+    page = await new_page(b)
+    await page.evaluate("openStep('stepUpm')"); await page.click('#upmSample'); await page.wait_for_timeout(700)
+    await page.evaluate("openStep('stepAxial')"); await page.fill('#axRadii', 'n,3'); await page.click('#btnRunAxial'); await idle(page)
+    await page.evaluate('upmPresetSOP()'); await page.click('#btnRunSeg'); await idle(page)
+    await page.evaluate("setTool('gate')")
+    await page.evaluate("""(() => { const L = S.seg.segs, n = S.seg.N; for (let k = 0; k < 40; k++) { const i = Math.floor((k + 0.5) * n / 40); gateClick((L[4*i]+L[4*i+2])/2, (L[4*i+1]+L[4*i+3])/2); } setTool('select'); })()""")
+    await page.evaluate('upmPracticeData()')
+    await page.evaluate("modelOpen()"); await page.wait_for_timeout(250)
+    await page.select_option('#mdY', 'Latihan_Dewasa_0910_5min')
+    await page.fill('#mdXq', 'NACH R800 metric'); await page.wait_for_timeout(80); await page.check('#mdXs input[data-x="NACH R800 metric"]')
+    await page.fill('#mdXq', ''); await page.click('#mdFit'); await page.wait_for_timeout(300); await page.click('#mdClose')
+    await page.evaluate("setActive('seg')"); await page.wait_for_timeout(300)
+    concl = await page.inner_text('#conclBody')
+    t.check(len(concl) > 60 and ('NACH' in concl or 'Choice' in concl or 'integrasi' in concl.lower()), f'kartu kesimpulan kosong: {concl[:120]}')
+    # menu Laporan → jendela pratinjau A4
+    await page.click('#menubar > button:has-text("Laporan")'); await page.wait_for_timeout(150)
+    await page.locator('.menupanel .mi').first.click()
+    for _ in range(300):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    t.check(not await page.evaluate("document.querySelector('#reportModal').hidden"), 'jendela laporan tidak terbuka')
+    await page.wait_for_timeout(500)
+    st = await page.evaluate("""(() => { const d = document.querySelector('#rpFrame').contentDocument; const tx = d.body.innerText;
+      return { h1: [...d.querySelectorAll('h1')].map(h => h.textContent), imgs: d.querySelectorAll('img').length, svgs: d.querySelectorAll('svg').length, tables: d.querySelectorAll('table').length, eqs: d.querySelectorAll('.eq').length,
+        page: /size:\\s*A4/.test(d.documentElement.outerHTML), edit: d.body.isContentEditable || !!d.querySelector('[contenteditable]'),
+        kw: ['Metode', 'Validasi', 'Kesimpulan', 'Intelligibility', 'Jarque', 'Breusch', 'Cook', 'VIF', 'R²', 'Daftar pustaka', 'Hillier'].filter(k => !tx.includes(k)) }; })()""")
+    t.check(st['imgs'] >= 2 and st['svgs'] >= 2 and st['tables'] >= 4 and st['eqs'] >= 4, f'isi laporan kurang: {st}')
+    t.check(st['page'] and st['edit'], f'laporan bukan A4 / tidak bisa diedit: {st}')
+    t.check(not st['kw'], f'bagian laporan tidak ada: {st["kw"]}')
+    # laporan bahasa Inggris
+    await page.select_option('#rpLang', 'en')
+    for _ in range(300):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate("(RP.html || '').includes('<html lang=' + String.fromCharCode(34) + 'en')"): break
+    await page.wait_for_timeout(400)
+    en = await page.evaluate("document.querySelector('#rpFrame').contentDocument.body.innerText")
+    miss = [k for k in ['Method', 'Validation', 'Conclusion', 'References', 'Figure', 'Table'] if k not in en]
+    t.check(not miss, f'laporan EN tanpa: {miss}')
+    t.check(await page.evaluate(f"{ID_WORDS_JS}({json.dumps(en)})") <= 15, 'laporan EN masih banyak kata Indonesia')
+    # unduh HTML
+    await page.click('#rpHtml'); await page.wait_for_timeout(200)
+    dl = await page.evaluate('window.__dl.map(d => d[0])')
+    t.check(any(x.endswith('_laporan.html') for x in dl), f'unduh laporan gagal: {dl}')
+    await page.click('#rpClose'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("document.querySelector('#reportModal').hidden"), 'jendela laporan tidak tertutup')
+    t.note(f"{len(st['h1'])} bab · {st['imgs']} peta · {st['svgs']} grafik · {st['tables']} tabel · {st['eqs']} rumus")
+    t.fail += page.errs; await page.close()
+
+async def sc_update(b, t):
+    page = await new_page(b)
+    build = await page.evaluate('APP_BUILD')
+    t.check(await page.evaluate('updEnabled()'), f'pemeriksaan pembaruan tidak aktif (build {build})')
+    state = {'build': build}
+    async def h_ver(route): await route.fulfill(status=200, body=json.dumps({'version': '9.9.9', 'build': state['build'], 'date': '2026-12-08', 'notes': ['Fitur baru A', 'Perbaikan B']}), headers={'Content-Type': 'application/json'})
+    await page.route(re.compile(r'.*/version\.json.*'), h_ver)
+    # build sama → tidak ada pop-up; manual → pesan "sudah terbaru"
+    await page.evaluate('updCheck(false)'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("document.querySelector('#updBox').hidden && document.querySelector('#updPill').hidden"), 'pop-up muncul padahal versi sama')
+    await page.evaluate('updCheck(true)'); await page.wait_for_timeout(300)
+    t.check('terbaru' in await toast_last(page), 'pemeriksaan manual tanpa pesan "sudah terbaru"')
+    # build berbeda → pop-up + catatan + tombol
+    state['build'] = 'zzzz0000'
+    await page.evaluate('updCheck(false)'); await page.wait_for_timeout(300)
+    box = await page.evaluate("(() => { const b = document.querySelector('#updBox'); return [b.hidden, b.innerText]; })()")
+    t.check(not box[0] and '9.9.9' in box[1] and 'Fitur baru A' in box[1], f'pop-up pembaruan tidak tampil: {box}')
+    t.check(await page.locator('#updGo').is_visible() and await page.locator('#updLater').is_visible(), 'tombol Refresh/Nanti tidak ada')
+    # Nanti → pop-up tertutup, penanda di bilah status tetap; tidak muncul lagi otomatis
+    await page.click('#updLater'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("document.querySelector('#updBox').hidden && !document.querySelector('#updPill').hidden"), 'Nanti: pop-up/penanda salah')
+    await page.evaluate('updCheck(false)'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("document.querySelector('#updBox').hidden"), 'pop-up muncul lagi padahal ditunda')
+    await page.click('#updPill'); await page.wait_for_timeout(200)
+    t.check(not await page.evaluate("document.querySelector('#updBox').hidden"), 'klik penanda tidak membuka pop-up')
+    # pop-up dalam EN
+    await page.evaluate("i18nSet('en')"); await page.wait_for_timeout(300)
+    tx = await page.inner_text('#updBox')
+    t.check('Refresh' in tx and 'available' in tx.lower(), f'pop-up tidak EN: {tx[:120]}')
+    await page.evaluate("i18nSet('id')"); await page.wait_for_timeout(200)
+    # Refresh: dengan denah terbuka → konfirmasi; pilih "Refresh tanpa menyimpan" → halaman dimuat ulang
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(500)
+    await page.evaluate('window.__marker = 1'); await page.click('#updGo')
+    await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    await page.click('#askBtns .btn:has-text("tanpa menyimpan")')
+    await page.wait_for_timeout(1500)
+    t.check(await page.evaluate('typeof window.__marker') == 'undefined', 'Refresh tidak memuat ulang halaman')
+    t.check('v=' not in await page.evaluate('location.search'), 'parameter ?v= tidak dibersihkan setelah refresh')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
-             ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge)]
+             ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
+             ('Bahasa ID/EN', sc_lang), ('Laporan A4 (ID & EN)', sc_report), ('Notifikasi pembaruan + Refresh', sc_update)]
 
 async def main():
     async with async_playwright() as p:
@@ -586,6 +764,10 @@ async def main():
                 print(f'[{rep + 1}] {status:5s} {name} ({time.time() - t0:.1f} s)' + (' · ' + '; '.join(t.notes) if t.notes else ''), flush=True)
                 for f in t.fail: print('      -', f[:300], flush=True)
         await b.close()
+    if LANG_UI == 'en':
+        with open(MISS_OUT, 'w', encoding='utf8') as f: f.write('\n'.join(sorted(MISS)))
+        with open(MISS_OUT.replace('.txt', '_dom.txt'), 'w', encoding='utf8') as f: f.write('\n'.join(sorted(DOM)))
+        print(f'teks tanpa terjemahan (EN): {len(MISS)} → {MISS_OUT}; teks tampil: {len(DOM)}')
     bad = sum(1 for r in RESULTS if r[2].fail)
     print(f'\nRINGKASAN: {len(RESULTS) - bad}/{len(RESULTS)} skenario lulus')
 if __name__ == '__main__': asyncio.run(main())

@@ -189,6 +189,12 @@ function radiusNote(name) {
   if (/^(Visual Integration|Visual Mean|Visual Node|Visual Entropy|Visual Relativised|Integration|Mean Depth|Node Count|Entropy|Relativised|Harmonic|Intensity|Choice|RA|RRA|Total Depth|T\d+ |NACH|NAIN|Angular Mean|Angular Node|Angular Total|Topological (Choice|Mean|Total)|Metric (Choice|Mean|Total))/.test(name)) return '<p class="rad">Tanpa akhiran radius = radius <b>n</b> (global): seluruh sistem dihitung.</p>';
   return '';
 }
+/* penjelasan singkat sebuah kolom dalam bahasa tertentu (dipakai laporan & tombol (i)) */
+function attrInfoDesc(name, lang) {
+  const k = ATTR_INFO.findIndex(([re]) => re.test(name));
+  if (k < 0) return lang === 'en' ? 'User-created or imported data column.' : 'Kolom data buatan pengguna atau hasil impor.';
+  return lang === 'en' ? trEN(ATTR_INFO[k][1]) : ATTR_INFO[k][1];
+}
 function attrInfoHTML(name) {
   if (!name) return '<p>Belum ada atribut. Jalankan analisis, lalu pilih atribut di daftar.</p>';
   const hit = ATTR_INFO.find(([re]) => re.test(name));
@@ -225,7 +231,7 @@ function insertGluedBefore(ref, btn) {
   if (isFlex(ref.parentNode)) {
     /* label bertumpuk (teks di atas kotak isian): teks + (i) menjadi satu baris */
     const pv = ref.previousSibling;
-    if (pv && pv.nodeType === 3 && /\S/.test(pv.nodeValue)) { const sp = document.createElement('span'); sp.className = 'ibtext'; sp.append(pv.nodeValue.trim(), btn); pv.replaceWith(sp); return; }
+    if (pv && pv.nodeType === 3 && /\S/.test(pv.nodeValue)) { const sp = document.createElement('span'); sp.className = 'ibtext'; sp.append(pv.nodeValue.trim(), btn); pv.replaceWith(sp); if (typeof i18nAdopt === 'function') i18nAdopt(sp.firstChild, pv); return; }
     ref.before(btn); return;
   }
   const prev = ref.previousSibling;

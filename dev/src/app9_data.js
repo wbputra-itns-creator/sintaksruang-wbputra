@@ -107,13 +107,13 @@ async function gateSheets() {
     <tr><td>Periode: …… s/d …… (${dur} menit)</td><td>Gate: <b>G${ga[i]}</b> · segmen Ref ${i}</td></tr></table>
     ${['Arah A → B', 'Arah B → A'].map(dir => `<h3>${dir}</h3><table class="tl"><tr>${cats.map(c => `<th>${e(c)}</th>`).join('')}</tr><tr class="tally">${cats.map(() => '<td></td>').join('')}</tr><tr><td colspan="${cats.length}" class="tot">TOTAL: ${cats.map(c => e(c) + ' ……').join(' · ')}</td></tr></table>`).join('')}
     <p class="note">Gambar garis khayal melintang jalan di lokasi gate. Hitung setiap orang yang melintasi garis, per arah, selama ${dur} menit. Gunakan turus (IIII). Hitungan per jam = jumlah × ${60 / dur}.</p></section>`;
-  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Lembar pengamatan — ${e(area)}</title><style>
+  let html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Lembar pengamatan — ${e(area)}</title><style>
     body{font:13px system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:18px} h1{font-size:20px;margin:0 0 6px} h2{font-size:16px;margin:0 0 8px;color:#c00} h3{font-size:13px;margin:10px 0 4px}
     table{border-collapse:collapse;width:100%} td,th{border:1px solid #444;padding:5px 6px;text-align:left} .hd td{border:0;padding:3px 0}
     .tally td{height:90px} .tot{font-size:12px} .sheet{page-break-inside:avoid;margin:0 0 26px;padding-bottom:12px;border-bottom:2px dashed #999}
     .sum th,.sum td{font-size:11px;padding:3px;text-align:center} img{max-width:100%;border:1px solid #ccc} .note{font-size:11px;color:#444}
     .bar{position:sticky;top:0;background:#fff;padding:6px 0;margin-bottom:10px} @media print{.bar{display:none}}</style></head><body>
-    <div class="bar"><button onclick="print()">🖨 Cetak</button> <small>Dibuat dengan SintaksRuang · ${new Date().toLocaleDateString('id-ID')}</small></div>
+    <div class="bar"><button onclick="print()">🖨 Cetak</button> <small>Dibuat dengan SintaksRuang · ${new Date().toLocaleDateString(LOC())}</small></div>
     <h1>Pengamatan gerak pejalan kaki — ${e(area)}</h1>
     <p>${gates.length} gate · durasi ${dur} menit per jam · kategori: ${cats.map(e).join(', ')}</p>
     ${img ? `<img src="${img}" alt="Peta gate">` : ''}
@@ -123,6 +123,7 @@ async function gateSheets() {
     <div style="page-break-after:always"></div>
     ${gates.map(sheet).join('')}
     <p class="note">Peta dasar: ${S.layers.some(l => l.osm) || basemapReady() ? '© kontributor OpenStreetMap' : e(S.fileName || '')}</p></body></html>`;
+  html = tr(html);   // EN: terjemahkan seluruh dokumen lembar pengamatan
   const blob = new Blob([html], { type: 'text/html' }), url = URL.createObjectURL(blob);
   const w = window.open(url, '_blank');
   if (!w) { download(baseName() + '_lembar_pengamatan.html', html, 'text/html'); toast('Jendela baru diblokir browser; lembar pengamatan diunduh sebagai file HTML. Buka lalu cetak.', 'warn', 8000); }
@@ -173,7 +174,7 @@ function tableRender() {
   $('#tbCols').innerHTML = M.attrNames.map(n => `<label class="tbchip${TB.cols.includes(n) ? ' on' : ''}"><input type="checkbox" value="${escapeHtml(n)}"${TB.cols.includes(n) ? ' checked' : ''}>${escapeHtml(n)}</label>`).join('');
   const ga = M.attrs.get(GATE_COL);
   const head = `<tr><th>Ref</th>${ga ? '<th>Gate</th>' : ''}${TB.cols.map(c => `<th title="${escapeHtml(c)}">${escapeHtml(c)}</th>`).join('')}</tr>`;
-  const body = show.map(i => `<tr data-i="${i}"><td class="ref">${i}</td>${ga ? `<td class="ref">${isFinite(ga[i]) ? 'G' + ga[i] : ''}</td>` : ''}${TB.cols.map((c, j) => { const v = M.attrs.get(c)[i]; return `<td><input data-c="${j}" inputmode="decimal" value="${isFinite(v) ? String(+v.toPrecision(10)).replace('.', ',') : ''}"></td>`; }).join('')}</tr>`).join('');
+  const body = show.map(i => `<tr data-i="${i}"><td class="ref">${i}</td>${ga ? `<td class="ref">${isFinite(ga[i]) ? 'G' + ga[i] : ''}</td>` : ''}${TB.cols.map((c, j) => { const v = M.attrs.get(c)[i]; return `<td><input data-c="${j}" inputmode="decimal" value="${isFinite(v) ? String(+v.toPrecision(10)).replace('.', LANG === 'en' ? '.' : ',') : ''}"></td>`; }).join('')}</tr>`).join('');
   $('#tbGrid').innerHTML = `<table class="tbl">${head}${body}</table>`;
   $('#tbInfo').textContent = `${fmtInt(idx.length)} baris${pages > 1 ? ` · halaman ${TB.page + 1}/${pages}` : ''} · ${TB.cols.length} kolom ditampilkan`;
   $('#tbPrev').disabled = TB.page <= 0; $('#tbNext').disabled = TB.page >= pages - 1;

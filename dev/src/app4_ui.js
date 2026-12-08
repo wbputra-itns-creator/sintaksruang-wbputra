@@ -13,6 +13,7 @@ function refreshAll() {
   $('#stage').classList.toggle('light', !S.bgDark);
   refreshTabs(); refreshLayers(); refreshInfo(); refreshDisplay(); refreshSelection();
   requestDraw();
+  if (typeof conclRefresh === 'function' && !S.busy) setTimeout(conclRefresh, 0);
 }
 function refreshTabs() {
   $$('#mapTabs button').forEach(b => {
@@ -32,7 +33,7 @@ function refreshLayers() {
     row.dataset.id = L.id;
     row.innerHTML = `<input type="checkbox" ${L.visible ? 'checked' : ''} title="Tampilkan / sembunyikan">
       <span class="sw" style="background:${L.color}"></span>
-      <span class="nm" title="${escapeHtml(L.name)}">${escapeHtml(L.name)}<small>${(L.segs.length / 4).toLocaleString('id-ID')} garis</small></span>
+      <span class="nm" title="${escapeHtml(L.name)}">${escapeHtml(L.name)}<small>${(L.segs.length / 4).toLocaleString(LOC())} garis</small></span>
       <span><select title="Peran layer">${['wall', 'axial', 'ignore'].map(r => `<option value="${r}" ${r === L.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select>
       <button class="del" title="Hapus layer">×</button></span>`;
     box.appendChild(row);
@@ -66,8 +67,8 @@ function refreshInfo() {
   if (bb) {
     const nWall = S.layers.filter(l => l.visible && l.role === 'wall').reduce((s, l) => s + l.segs.length / 4, 0);
     const nAx = S.layers.filter(l => l.visible && l.role === 'axial').reduce((s, l) => s + l.segs.length / 4, 0);
-    $('#planInfo').innerHTML = `${S.fileName ? '<b>' + escapeHtml(S.fileName) + '</b><br>' : ''}Ukuran: <b>${fmt(bb.x1 - bb.x0)} × ${fmt(bb.y1 - bb.y0)}</b>${u}${S.units ? '' : ' <small>(satuan tidak diketahui)</small>'}<br>Dinding: <b>${nWall.toLocaleString('id-ID')}</b> garis · Axial: <b>${nAx.toLocaleString('id-ID')}</b> garis`;
-    { const lc = linkCounts(); $('#axialInfo').innerHTML = (nAx ? `<b>${nAx.toLocaleString('id-ID')}</b> garis dari layer berperan <em>Axial / As jalan</em>.` : 'Belum ada garis axial. Atur peran layer atau gambar garis axial.') + (lc.u || lc.l ? `<br><b>${lc.u}</b> unlink · <b>${lc.l}</b> link manual` : ''); }
+    $('#planInfo').innerHTML = `${S.fileName ? '<b>' + escapeHtml(S.fileName) + '</b><br>' : ''}Ukuran: <b>${fmt(bb.x1 - bb.x0)} × ${fmt(bb.y1 - bb.y0)}</b>${u}${S.units ? '' : ' <small>(satuan tidak diketahui)</small>'}<br>Dinding: <b>${nWall.toLocaleString(LOC())}</b> garis · Axial: <b>${nAx.toLocaleString(LOC())}</b> garis`;
+    { const lc = linkCounts(); $('#axialInfo').innerHTML = (nAx ? `<b>${nAx.toLocaleString(LOC())}</b> garis dari layer berperan <em>Axial / As jalan</em>.` : 'Belum ada garis axial. Atur peran layer atau gambar garis axial.') + (lc.u || lc.l ? `<br><b>${lc.u}</b> unlink · <b>${lc.l}</b> link manual` : ''); }
   } else {
     $('#planInfo').innerHTML = '<span>Belum ada denah.</span>';
     $('#axialInfo').innerHTML = '';
@@ -76,7 +77,7 @@ function refreshInfo() {
   const V = S.vga;
   if (V) {
     const n = countFilled();
-    $('#gridInfo').innerHTML = `Grid <b>${V.grid.w} × ${V.grid.h}</b> · sel <b>${fmt(V.grid.s)}</b>${u}<br>Terisi: <b>${n.toLocaleString('id-ID')}</b> sel${V.matrix && V.matrixVersion === V.version ? ' · graf siap' : ''}${n > 25000 ? '<br><span style="color:var(--warn)">Banyak sel — perhitungan akan lama.</span>' : ''}`;
+    $('#gridInfo').innerHTML = `Grid <b>${V.grid.w} × ${V.grid.h}</b> · sel <b>${fmt(V.grid.s)}</b>${u}<br>Terisi: <b>${n.toLocaleString(LOC())}</b> sel${V.matrix && V.matrixVersion === V.version ? ' · graf siap' : ''}${n > 25000 ? '<br><span style="color:var(--warn)">Banyak sel — perhitungan akan lama.</span>' : ''}`;
   } else $('#gridInfo').innerHTML = '';
   $('#segSrc').dispatchEvent(new Event('sync'));
 }
@@ -108,8 +109,8 @@ function refreshDisplay() {
     if (d.auto) { d.min = st.min; d.max = st.max; }
     $('#rangeMin').value = isFinite(d.min) ? fmtDec(d.min) : '';
     $('#rangeMax').value = isFinite(d.max) ? fmtDec(d.max) : '';
-    $('#stats').innerHTML = `<span>N</span><b>${st.n.toLocaleString('id-ID')}</b><span>Rata-rata</span><b>${fmt(st.mean)}</b>
-      <span>Min</span><b>${fmt(st.min)}</b><span>Simp. baku</span><b>${fmt(st.std)}</b><span>Maks</span><b>${fmt(st.max)}</b><span>Tanpa nilai</span><b>${(st.total - st.n).toLocaleString('id-ID')}</b>`;
+    $('#stats').innerHTML = `<span>N</span><b>${st.n.toLocaleString(LOC())}</b><span>Rata-rata</span><b>${fmt(st.mean)}</b>
+      <span>Min</span><b>${fmt(st.min)}</b><span>Simp. baku</span><b>${fmt(st.std)}</b><span>Maks</span><b>${fmt(st.max)}</b><span>Tanpa nilai</span><b>${(st.total - st.n).toLocaleString(LOC())}</b>`;
   } else { $('#stats').innerHTML = ''; $('#rangeMin').value = ''; $('#rangeMax').value = ''; }
   if (M && M.intel && S.active === 'axial' && isFinite(M.intel.r2)) $('#stats').innerHTML += `<span>Intelligibility (R²)</span><b>${fmt(M.intel.r2, 3)}</b>`;
   drawLegend(); refreshScatterSelects(); drawScatter();
@@ -324,7 +325,7 @@ async function exportPNG() {
   g.fillText(fmt(len) + (S.units ? ' ' + S.units : ''), sx + px / 2, sy - 6);
   g.textAlign = 'right'; g.textBaseline = 'top'; g.font = `18px ${font}`;
   g.fillStyle = S.bgDark ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.5)';
-  g.fillText(`${APP_NAME} · ${({ plan: 'Denah', vga: 'VGA', axial: 'Axial', seg: 'Segmen' })[S.active]} · ${new Date().toLocaleDateString('id-ID')}`, W - 20, 16);
+  g.fillText(`${APP_NAME} · ${({ plan: 'Denah', vga: 'VGA', axial: 'Axial', seg: 'Segmen' })[S.active]} · ${new Date().toLocaleDateString(LOC())}`, W - 20, 16);
   const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Gambar gagal dibuat (ukuran kanvas terlalu besar?).')), 'image/png'));
   download(fname, blob);
   });
@@ -389,7 +390,7 @@ async function saveProject() {
   const ok = await withBusy('Menyimpan proyek', async () => {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
     layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, segs: L.segs.map(v => +v.toPrecision(12)) })),
-    geoRef: S.geoRef, basemap: S.basemap, models: S.models, compare: S.compare };
+    geoRef: S.geoRef, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
   if (S.vga) {
     const V = S.vga, cells = [];
     for (let c = 0; c < V.filled.length; c++) if (V.filled[c]) cells.push(c);
@@ -411,6 +412,7 @@ async function loadProject(P) {
   if (P.geoRef && Array.isArray(P.geoRef.origin) && P.geoRef.origin.length === 2 && P.geoRef.origin.every(isFinite)) S.geoRef = { origin: P.geoRef.origin.map(Number), source: String(P.geoRef.source || '') };
   if (P.basemap) { S.basemap.on = !!P.basemap.on && !!S.geoRef; const op = +P.basemap.opacity; S.basemap.opacity = op >= 0.05 && op <= 1 ? op : 0.6; $('#basemapOp').value = S.basemap.opacity; }
   syncBasemapUI();
+  S.runs = Array.isArray(P.runs) ? P.runs.filter(r => r && typeof r.type === 'string').slice(-200) : [];
   if (Array.isArray(P.models)) S.models = P.models.filter(m => m && m.y && Array.isArray(m.xs) && Array.isArray(m.beta) && m.beta.length === m.xs.length + 1 && TRANSFORMS[m.y.tr] && m.xs.every(x => TRANSFORMS[x.tr]));
   if (P.compare && typeof P.compare.attr2 === 'string') { S.compare.on = !!P.compare.on; S.compare.attr2 = P.compare.attr2; }
   S.fileName = P.fileName || ''; S.units = P.units || ''; S.bgDark = P.bgDark !== false;
@@ -524,7 +526,7 @@ const HELP = {
     <li><em>Bantuan → Pemandu</em> menyorot setiap langkah tutorial UCL satu per satu.</li>
   </ul>
   <h3>Baris menu</h3>
-  <p>Semua fitur juga tersedia di baris menu atas: <b>File</b> (buka, contoh, simpan, ekspor, skala), <b>Edit</b> (batalkan, pilih, hapus, gambar, peran layer), <b>Tampilan</b> (zoom, panel, warna, layer), <b>Peta</b> (Denah/VGA/Axial/Segmen dan atribut), <b>Atribut</b> (tambah/ubah/hapus kolom, rumus, pilih dengan kueri), <b>Alat</b>, <b>Analisis</b> (VGA, isovist, axial, segmen, agen), dan <b>Bantuan</b>. Menu bisa dibuka dengan <kbd>F10</kbd> lalu dijelajahi dengan tombol panah. Item yang redup belum bisa dipakai; bila diklik, aplikasi menjelaskan langkah yang perlu dilakukan lebih dulu.</p>
+  <p>Semua fitur juga tersedia di baris menu atas: <b>File</b> (buka, contoh, simpan, ekspor, skala), <b>Edit</b> (batalkan, pilih, hapus, gambar, peran layer), <b>Tampilan</b> (zoom, panel, warna, layer), <b>Peta</b> (Denah/VGA/Axial/Segmen dan atribut), <b>Atribut</b> (tambah/ubah/hapus kolom, rumus, pilih dengan kueri), <b>Alat</b>, <b>Analisis</b> (VGA, isovist, axial, segmen, agen), <b>Laporan</b> (laporan A4 dan kesimpulan), dan <b>Bantuan</b>. Tombol <b>ID | EN</b> di kanan atas mengganti bahasa antarmuka. Menu bisa dibuka dengan <kbd>F10</kbd> lalu dijelajahi dengan tombol panah. Item yang redup belum bisa dipakai; bila diklik, aplikasi menjelaskan langkah yang perlu dilakukan lebih dulu.</p>
   <h3>Tips</h3>
   <ul>
     <li>Navigasi: roda mouse = zoom, seret = geser, tombol <em>Paskan</em> (Z) untuk melihat seluruh denah.</li>
@@ -678,7 +680,9 @@ const HELP = {
   </table>
   <p>Di Mac, gunakan <kbd>⌘</kbd> sebagai pengganti <kbd>Ctrl</kbd>.</p>`
 };
+let HELP_CUR = 'mulai';
 function showHelp(tab) {
+  HELP_CUR = tab;
   $('#helpModal').hidden = false;
   $$('#helpTabs button').forEach(b => b.classList.toggle('on', b.dataset.h === tab));
   $('#helpBody').innerHTML = HELP[tab] || '';
@@ -762,9 +766,11 @@ function init() {
   $('#segSrc').addEventListener('change', syncSeg); $('#segSrc').addEventListener('sync', syncSeg); syncSeg();
   window.addEventListener('resize', () => { resize(); drawLegend(); drawScatter(); });
   new ResizeObserver(() => resize()).observe($('#stage'));
-  $('#cores').textContent = (Pool.size) + ' worker' + (CAN_SHARE ? ' · memori bersama' : '');
+  syncCoresLabel();
   $('#appName').textContent = APP_NAME;
   resize(); setTool('select'); refreshAll();
   window.addEventListener('beforeunload', (e) => { if (S.layers.length && S.undo.length) { e.preventDefault(); e.returnValue = ''; } });
 }
 init();
+/* label jumlah worker di bilah status (dipanggil ulang saat bahasa diganti) */
+function syncCoresLabel() { const el = $('#cores'); if (el) el.textContent = Pool.size + ' worker' + (CAN_SHARE ? tr(' · memori bersama') : ''); }

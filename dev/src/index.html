@@ -27,6 +27,7 @@
     <input type="file" id="tableFile" accept=".csv,.tsv,.txt" hidden>
     <input type="file" id="pointsFile" accept=".csv,.geojson,.json" hidden>
   </nav>
+  <div class="langsw" id="langSw" role="group" aria-label="Bahasa / Language" title="Bahasa antarmuka / Interface language"><button type="button" data-lang="id" aria-pressed="true">ID</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
 </header>
 
 <div class="app" id="app">
@@ -218,6 +219,11 @@
       <h3>Terpilih</h3>
       <div id="selInfo" class="selinfo"><span class="muted">Klik elemen di peta untuk melihat nilainya.</span></div>
     </section>
+    <section class="card" id="conclCard">
+      <h3 id="conclTitle">Kesimpulan</h3>
+      <div id="conclBody" class="concl"></div>
+      <div class="btnrow"><button class="btn sm" id="btnReport" type="button">🖨 Laporan lengkap (A4)…</button></div>
+    </section>
     <section class="card">
       <h3>Scatter plot <small id="r2"></small></h3>
       <div class="row"><label>X</label><select id="scX"></select></div>
@@ -232,6 +238,7 @@
   <span id="coords">x: –, y: –</span>
   <span id="statusMsg">Siap.</span>
   <span class="prog" id="prog" hidden><span class="bar"><i id="progBar"></i></span><span id="progTxt"></span><button class="btn xs" id="btnCancel">Batal</button></span>
+  <button class="updpill" id="updPill" type="button" hidden title="Ada versi baru SintaksRuang">🔔 Pembaruan tersedia</button>
   <span class="cores" id="cores"></span>
 </footer>
 
@@ -335,6 +342,45 @@
         <p class="tip small" id="osmFair">Maksimum <b>2.000 × 2.000 m</b> per pengambilan. Di pusat kota yang padat disarankan <b>≤ 1.000 m</b> bila bangunan ikut diambil, supaya cepat. Server OpenStreetMap gratis untuk pemakaian wajar: hindari mengambil area besar berulang-ulang.</p>
         <p class="tip small">Koordinat diubah ke meter. Jalan OSM adalah garis tengah jalan (<em>road centre line</em>): cocok untuk analisis <b>segmen</b>. Untuk analisis axial, gambar garis axial di atas peta latar. Data © kontributor OpenStreetMap (ODbL); cantumkan atribusi ini di laporan.</p>
         <div class="askbtns"><button class="btn" id="osmCancel" type="button">Batal</button><button class="btn primary" id="osmGo" type="button">Sisipkan ke denah</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="updbox" id="updBox" role="alertdialog" aria-labelledby="updHead" hidden>
+  <div class="updhead"><b id="updHead">🔔 Pembaruan tersedia</b><button class="iconbtn" id="updX" type="button" title="Nanti" aria-label="Tutup">✕</button></div>
+  <p class="updtxt">SintaksRuang <b id="updVer"></b><span id="updDate"></span> sudah terbit. Versi yang sedang Anda pakai: <span id="updCur"></span>.</p>
+  <ul class="updnotes" id="updNotes"></ul>
+  <p class="tip small">Klik <b>Refresh</b> untuk memuat versi terbaru. Simpan proyek dulu bila ada hasil yang belum disimpan.</p>
+  <div class="btnrow"><button class="btn primary" id="updGo" type="button">⟳ Refresh sekarang</button><button class="btn" id="updLater" type="button">Nanti</button></div>
+</div>
+
+<div class="modal" id="reportModal" hidden>
+  <div class="osmbox rpbox" role="dialog" aria-labelledby="rpTitleH">
+    <div class="osmhead"><h3 id="rpTitleH">Laporan analisis (A4)</h3><button class="iconbtn" id="rpClose" title="Tutup" aria-label="Tutup">✕</button></div>
+    <div class="osmmain">
+      <iframe id="rpFrame" class="rpframe" title="Pratinjau laporan"></iframe>
+      <div class="osmside rpside">
+        <div class="row"><label for="rpLang">Bahasa laporan</label><select id="rpLang"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select></div>
+        <div class="row"><label for="rpTitle">Judul</label><input type="text" id="rpTitle" placeholder="Laporan Analisis Space Syntax"></div>
+        <div class="row"><label for="rpAuthor">Penulis</label><input type="text" id="rpAuthor" placeholder="Nama / NIM"></div>
+        <div class="row"><label for="rpInst">Institusi</label><input type="text" id="rpInst" placeholder="Program studi, universitas"></div>
+        <div class="row"><label for="rpSite">Lokasi studi</label><input type="text" id="rpSite" placeholder="mis. Koridor Malioboro"></div>
+        <h4 id="rpSecTitle">Bagian laporan</h4>
+        <div class="rpsecs" id="rpSecs">
+          <label class="chk"><input type="checkbox" id="rpSecMaps" checked> Peta (heatmap / axial / segmen)</label>
+          <label class="chk"><input type="checkbox" id="rpSecStats" checked> Statistik deskriptif</label>
+          <label class="chk"><input type="checkbox" id="rpSecFormula" checked> Rumus &amp; algoritma</label>
+          <label class="chk"><input type="checkbox" id="rpSecValid" checked> Validasi</label>
+          <label class="chk"><input type="checkbox" id="rpSecMethod" checked> Pembahasan metode (artikel ilmiah)</label>
+          <label class="chk"><input type="checkbox" id="rpSecConcl" checked> Kesimpulan</label>
+          <label class="chk"><input type="checkbox" id="rpSecRef" checked> Daftar pustaka</label>
+          <label class="chk"><input type="checkbox" id="rpSecData" checked> Data hasil &amp; lampiran</label>
+        </div>
+        <div class="row"><label for="rpRows">Baris data</label><select id="rpRows"><option>20</option><option selected>50</option><option>100</option><option>500</option></select></div>
+        <p class="tip small" id="rpTip">Teks di pratinjau bisa diedit langsung (klik lalu ketik) sebelum dicetak. Saat mencetak pilih kertas <b>A4</b>; pilih printer "Simpan sebagai PDF" untuk file PDF.</p>
+        <div class="btnrow"><button class="btn sm" id="rpRefresh" type="button">↻ Perbarui pratinjau</button></div>
+        <div class="askbtns"><button class="btn" id="rpHtml" type="button">Unduh HTML</button><button class="btn primary" id="rpPrint" type="button">🖨 Cetak / PDF (A4)</button></div>
       </div>
     </div>
   </div>

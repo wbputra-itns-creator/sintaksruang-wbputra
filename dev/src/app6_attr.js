@@ -65,7 +65,7 @@ function linkClick(wx, wy) {
 function linksChanged(msg) {
   if (S.axial) S.axial.stale = true;
   if (S.seg && S.seg.src === 'axial') S.seg.stale = true;
-  toast(msg + ' Jalankan ulang analisis axial/segmen agar hasilnya ikut berubah.', 'ok', 8000);
+  toast(tr(msg) + ' ' + tr('Jalankan ulang analisis axial/segmen agar hasilnya ikut berubah.'), 'ok', 8000);
   refreshAll();
 }
 function clearLinks() {

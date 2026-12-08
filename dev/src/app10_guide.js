@@ -354,7 +354,7 @@ function tourShow() {
   try { if (st.before) st.before(); } catch (e) { /* abaikan */ }
   $('#tourTitle').textContent = st.t;
   $('#tourText').innerHTML = st.x;
-  $('#tourStep').textContent = `${T.title} · ${TR.i + 1}/${T.steps.length}`;
+  $('#tourStep').textContent = `${tr(T.title)} · ${TR.i + 1}/${T.steps.length}`;
   $('#tourPrev').disabled = TR.i === 0;
   $('#tourNext').textContent = TR.i === T.steps.length - 1 ? 'Selesai' : 'Berikutnya ›';
   $('#tourDone').hidden = true; TR.doneShown = false;

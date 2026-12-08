@@ -13,8 +13,8 @@ const TRANSFORMS = {
 const trOpts = (sel) => Object.entries(TRANSFORMS).map(([k, t]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${t.label}</option>`).join('');
 const MD = { last: null, rows: 'valid', ycol: null, ytr: 'ln2', xs: new Map() };
 function modelMapName(M) { return M === S.seg ? 'Segmen' : M === S.axial ? 'Axial' : M === S.vga ? 'VGA' : '?'; }
-function fmtN(v, d) { if (!isFinite(v)) return '—'; const a = Math.abs(v); return a !== 0 && (a < 1e-4 || a >= 1e7) ? v.toExponential(3) : (+v.toFixed(d === undefined ? 6 : d)).toLocaleString('id-ID', { maximumFractionDigits: d === undefined ? 6 : d }); }
-function fmtP(p) { return !isFinite(p) ? '—' : p < 0.0001 ? '&lt;0,0001' : (+p.toFixed(4)).toLocaleString('id-ID', { minimumFractionDigits: 4 }); }
+function fmtN(v, d) { if (!isFinite(v)) return '—'; const a = Math.abs(v); return a !== 0 && (a < 1e-4 || a >= 1e7) ? v.toExponential(3) : (+v.toFixed(d === undefined ? 6 : d)).toLocaleString(LOC(), { maximumFractionDigits: d === undefined ? 6 : d }); }
+function fmtP(p) { return !isFinite(p) ? '—' : p < 0.0001 ? (LANG === 'en' ? '&lt;0.0001' : '&lt;0,0001') : (+p.toFixed(4)).toLocaleString(LOC(), { minimumFractionDigits: 4 }); }
 function guessY(M) {
   const n = M.attrNames;
   return n.find(c => /hourly|per.?jam|pedmov|ped_?mov|pejalan|movement|gerak/i.test(c)) || n.find(c => /count|hitung|_5min|_10min/i.test(c)) || n[0];
@@ -99,11 +99,11 @@ function modelShow(R) {
     [f.r2 >= 0.5, `R² = ${fmtN(f.r2, 3)} ${f.r2 >= 0.5 ? '≥' : '<'} 0,5 — ${f.r2 >= 0.5 ? 'daya jelaskan model memadai' : 'daya jelaskan terlalu rendah (SOP UCL: R² < 0,5)'}`],
     [R.xs.every((_, j) => sig(j + 1)), R.xs.every((_, j) => sig(j + 1)) ? 'Semua X signifikan (|t| > 2 dan p < 0,01)' : 'Ada X yang tidak signifikan (|t| ≤ 2 atau p ≥ 0,01) — hapus agar model sesederhana mungkin'],
     [k < 2 || R.vif.every(v => v < 5), k < 2 ? 'Satu X — tidak ada multikolinearitas' : R.vif.every(v => v < 5) ? 'VIF semua X < 5 (tidak ada multikolinearitas berat)' : 'Ada VIF ≥ 5: X saling berkorelasi kuat (mis. choice beberapa radius) — pilih salah satu'],
-    [f.n >= 10 * (k + 1), `${f.n} observasi untuk ${k + 1} parameter` + (f.n >= 10 * (k + 1) ? '' : ' — sebaiknya ≥ 10 observasi per parameter')]
+    [f.n >= 10 * (k + 1), tr(`${f.n} observasi untuk ${k + 1} parameter`) + (f.n >= 10 * (k + 1) ? '' : tr(' — sebaiknya ≥ 10 observasi per parameter'))]
   ];
   const ycolName = TRANSFORMS[R.y.tr].name(R.y.col);
   let h = `<h4>Response ${escapeHtml(ycolName)}</h4>
-  <div class="mdchecks">${checks.map(([ok, t]) => `<div class="${ok ? 'ok' : 'bad'}">${ok ? '✔' : '✖'} ${t}</div>`).join('')}</div>
+  <div class="mdchecks">${checks.map(([ok, t]) => `<div class="${ok ? 'ok' : 'bad'}">${ok ? '✔' : '✖'} ${escapeHtml(tr(t))}</div>`).join('')}</div>
   <table class="mdt"><tr><th colspan="2">Summary of Fit <button type="button" class="ib" data-info="r2">i</button></th></tr>
     <tr><td>RSquare</td><td>${fmtN(f.r2, 6)}</td></tr><tr><td>RSquare Adj</td><td>${fmtN(f.r2adj, 6)}</td></tr>
     <tr><td>Root Mean Square Error</td><td>${fmtN(f.rmse, 6)}</td></tr><tr><td>Mean of Response</td><td>${fmtN(f.ybar, 6)}</td></tr>

@@ -7,3 +7,12 @@
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+
+# Halaman aplikasi selalu diperiksa ulang ke server, agar versi baru langsung terpakai setelah "Refresh".
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+# Berkas versi dipakai notifikasi "Pembaruan tersedia": jangan pernah disimpan di cache.
+/version.json
+  Cache-Control: no-store

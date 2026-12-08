@@ -3,7 +3,9 @@
 Aplikasi web untuk analisis **space syntax** yang mengikuti algoritma depthmapX (UCL). Hasil VGA, axial, dan segmen telah dicocokkan angka demi angka dengan `depthmapXcli` resmi (lihat *Kesesuaian dengan depthmapX*). Aplikasi ini dibuat untuk **pendidikan** mahasiswa arsitektur, perencanaan kota, dan desain interior:
 
 - setiap tahap analisis dipandu dengan tombol **(i)**, **sorotan oranye** pada langkah berikutnya, tooltip, dan tur pemandu;
-- tutorial **Urban Performance Model** UCL, termasuk regresi ala JMP, bisa dikerjakan seluruhnya di dalam aplikasi.
+- tutorial **Urban Performance Model** UCL, termasuk regresi ala JMP, bisa dikerjakan seluruhnya di dalam aplikasi;
+- semua hasil bisa disusun menjadi **laporan A4** (rumus, algoritma, peta, scatter plot, data, validasi, pembahasan metode, kesimpulan) untuk karya tulis ilmiah;
+- antarmuka tersedia dalam **Bahasa Indonesia** (utama) dan **English**.
 
 Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). Tidak perlu instalasi, tidak perlu server, dan file denah tidak diunggah ke mana pun.
 
@@ -11,7 +13,7 @@ Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). T
 
 | Modul | Isi |
 |---|---|
-| **Baris menu** | File, Edit, Tampilan, Peta, Atribut, Alat, Analisis, Bantuan berisi semua fitur, lengkap dengan submenu, tanda centang, pintasan papan ketik (F10 + tombol panah), proyek baru, tambah layer dari file, pilih semua, dan sembunyikan panel |
+| **Baris menu** | File, Edit, Tampilan, Peta, Atribut, Alat, Analisis, Laporan, Bantuan berisi semua fitur, lengkap dengan submenu, tanda centang, pintasan papan ketik (F10 + tombol panah), proyek baru, tambah layer dari file, pilih semua, dan sembunyikan panel |
 | **Impor** | DXF ASCII (LINE, LWPOLYLINE/POLYLINE + bulge, ARC, CIRCLE, ELLIPSE, SPLINE perkiraan, BLOCK/INSERT bersarang), GeoJSON (lintang/bujur diproyeksikan otomatis ke meter), TXT/CSV `x1,y1,x2,y2` |
 | **Peta OSM** | *Sisipkan peta dari OpenStreetMap*: cari tempat (Nominatim), ketik koordinat, atau klik peta untuk menentukan titik pusat; atur lebar area (kotak L × L m, maks. 2.000 m, seperti cad.iclass.id); lalu jalan (utama, lokal, pejalan kaki), bangunan, air, rel, dan taman diunduh lewat Overpass API sebagai layer dalam meter. Ada enam server dengan pindah server otomatis, pemecahan petak, dan cadangan API OSM, sehingga unduhan tetap jalan saat satu server sibuk. Setiap layer langsung diberi peran otomatis. Ada juga **peta latar OSM** di kanvas yang ikut di ekspor PNG, dengan atribusi |
 | **Layer** | Peran tiap layer: *Dinding*, *Axial / As jalan*, atau *Abaikan*. Skala mm/cm → meter. Alat gambar dinding & garis axial, hapus, dan *undo* |
@@ -26,7 +28,10 @@ Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). T
 | **Agen** | Simulasi agen aturan *standard* depthmapX (laju lepas 0,1; 5000 langkah; umur 1000; medan pandang 15 bin; belok tiap 3 langkah) dengan animasi; menghasilkan *Gate Counts* |
 | **Tampilan** | Skema warna (spektral ala depthmap, Axmanesque, Viridis, dll.), kelas kontinu, interval sama, kuantil, atau **natural breaks (Jenks)**, rentang manual, legenda, statistik, **label nilai**, **sembunyikan tanpa nilai**, **dua peta berdampingan**, scatter plot + R² |
 | **Belajar** | Tombol **(i)** di setiap bagian fitur (panel, kontrol, kartu tahap, setiap nama kolom, tabel hasil regresi), termasuk arti **n, R1, R2, R3, R800 metric, R1.00**; **sorotan oranye** pada tombol/perintah berikutnya dan nomor tahap berikutnya (tahap selesai = ✔); tooltip dengan padanan depthmapX/JMP; tiga tur pemandu (kota, bangunan, UPM). Lihat [`docs/PANDUAN_BELAJAR.md`](docs/PANDUAN_BELAJAR.md) |
-| **Ekspor** | PNG (dengan legenda & skala), CSV atribut, GeoJSON (untuk QGIS), DXF garis, simpan/buka proyek (`.srproj.json`) |
+| **Ekspor** | PNG (dengan legenda & skala), CSV atribut, GeoJSON (untuk QGIS), DXF garis, simpan/buka proyek (`.srproj.json`, termasuk riwayat pengaturan analisis) |
+| **Laporan A4** | *Laporan → Cetak laporan (A4)*: pratinjau A4 yang bisa diedit, dicetak/disimpan PDF, atau diunduh HTML, dalam Bahasa Indonesia atau Inggris. Isinya untuk setiap analisis: pengaturan, rumus bernomor, algoritma, peta heatmap/axial/segmen, scatter plot, statistik, data hasil, **validasi** (intelligibility, synergy, data pengamatan per radius, efek tepi, kesesuaian depthmapX; untuk regresi: LOOCV/PRESS, Jarque–Bera, Breusch–Pagan, jarak Cook, VIF), **pembahasan metode** siap pakai untuk artikel, **kesimpulan**, daftar pustaka, dan lampiran. Kartu **Kesimpulan** otomatis di panel kanan. Lihat [`docs/LAPORAN.md`](docs/LAPORAN.md) |
+| **Bahasa** | Tombol **ID \| EN** di kanan atas (juga *Tampilan → Bahasa antarmuka*). Semua teks antarmuka diterjemahkan dan bisa diganti kapan saja tanpa memuat ulang; pilihan diingat browser. Bahasa utama: Bahasa Indonesia |
+| **Pembaruan** | Bila versi baru sudah dipasang di server, muncul pop-up *Pembaruan tersedia* dengan catatan rilis dan tombol **Refresh**; bisa juga diperiksa lewat *Bantuan → Periksa pembaruan* |
 
 ## Mencoba di komputer sendiri
 
@@ -40,15 +45,17 @@ File contoh tersedia di folder `public/contoh/`. Contoh yang sama juga bisa dibu
 public/             ← SEMUA yang di-deploy ke Cloudflare ada di sini
   index.html        ← aplikasi lengkap (satu file)
   404.html          ← halaman "tidak ditemukan"
-  _headers          ← header HTTP: mengaktifkan memori bersama antar-worker
+  _headers          ← header HTTP: memori bersama antar-worker, aturan cache halaman & version.json
+  version.json      ← versi & nomor build (dibuat build.js) untuk notifikasi pembaruan
   contoh/           ← file DXF contoh untuk latihan mahasiswa
-docs/               ← panduan (SOP UPM, panduan belajar, tutorial UCL, peta OSM, kesesuaian depthmapX, cakupan tutorial)
+docs/               ← panduan (SOP UPM, panduan belajar, laporan A4, tutorial UCL, peta OSM, kesesuaian depthmapX, cakupan tutorial)
 wrangler.jsonc      ← konfigurasi Cloudflare Workers (Worker: sintaksruang, domain: sintaksruang.iclass.id)
-package.json        ← skrip npm: build, test, dev, deploy
+package.json        ← skrip npm: build, test, i18n:extract, i18n:todo, dev, deploy
 README.md, CHANGELOG.md, LICENSE (GPL-3.0), .gitignore
 dev/                ← kode sumber, skrip build, dan uji (tidak di-deploy)
-  src/              ← worker.js (mesin analisis), geom.js (DXF/geometri/statistik), app1–app11 (UI), style.css, index.html (templat)
-  build.js          ← menggabungkan dev/src menjadi public/index.html
+  src/              ← worker.js (mesin analisis), geom.js (DXF/geometri/statistik), app0–app13 (UI), style.css, index.html (templat)
+  i18n/             ← kamus bahasa Inggris (en.tsv) dan alatnya; lihat dev/i18n/README.md
+  build.js          ← menggabungkan dev/src + kamus menjadi public/index.html, menulis public/version.json
   gen_samples.js    ← membuat file contoh DXF
   test/algo.test.js ← uji rumus (bandingkan dengan perhitungan brute-force & manual)
   test/e2e_all.py   ← uji ujung ke ujung semua fitur di browser (Playwright)
@@ -59,7 +66,8 @@ Modul antarmuka di `dev/src/`:
 
 | File | Isi |
 |---|---|
-| `app1_core.js` | status aplikasi, layer, pesan |
+| `app0_i18n.js` | bahasa antarmuka ID/EN (penerjemah, tombol ID \| EN) |
+| `app1_core.js` | status aplikasi, layer, pesan, riwayat analisis |
 | `app2_view.js` | kanvas, warna, legenda, peta berdampingan |
 | `app3_analysis.js` | VGA, axial, segmen, step depth, agen |
 | `app4_ui.js` | panel, ekspor, proyek, bantuan |
@@ -70,6 +78,8 @@ Modul antarmuka di `dev/src/`:
 | `app9_data.js` | gate, tabel data, impor CSV/titik |
 | `app10_guide.js` | tooltip, 10 tahap UPM, tur pemandu |
 | `app11_info.js` | penjelasan (i) dan sorotan oranye |
+| `app12_report.js` | laporan A4, validasi, kesimpulan otomatis |
+| `app13_update.js` | notifikasi pembaruan + Refresh |
 
 ## Mengunggah ke GitHub
 
@@ -137,7 +147,10 @@ Bila memakai Pages, buat proyek Pages yang terhubung ke repo ini. Kosongkan buil
   ```bash
   python dev/test/serve.py 8770 1 public &
   python dev/test/e2e_all.py http://127.0.0.1:8770/index.html 3   # 3 putaran
+  LANG_UI=en python dev/test/e2e_all.py http://127.0.0.1:8770/index.html 1   # antarmuka EN: daftar teks tanpa terjemahan
   ```
+- **Menambah atau mengubah teks antarmuka:** tulis dalam Bahasa Indonesia di `dev/src/`, lalu lengkapi terjemahan bahasa Inggris di `dev/i18n/en.tsv` (`npm run i18n:extract` lalu `npm run i18n:todo` menunjukkan teks yang belum diterjemahkan). Lihat [`dev/i18n/README.md`](dev/i18n/README.md).
+- **Notifikasi pembaruan:** setiap `npm run build` menulis `public/version.json` berisi versi (`APP_VERSION` di `app1_core.js`), nomor build (sidik isi aplikasi), dan catatan rilis dari bagian teratas `CHANGELOG.md` (butir pertama bagian *Baru*, plus blok `<!-- notes-en … -->` untuk bahasa Inggris). Setelah deploy, pengguna yang sedang membuka aplikasi versi lama akan melihat pop-up *Pembaruan tersedia* (diperiksa 8 detik setelah dibuka, tiap 10 menit, dan saat tab kembali aktif). Pemeriksaan hanya berjalan bila aplikasi dibuka dari situs (http/https), bukan dari file lokal.
 - **Mengganti nama aplikasi:** cari-dan-ganti teks `SintaksRuang` (judul, header, layar sambutan, konstanta `APP_NAME`) di `dev/src/`, lalu jalankan `npm run build`. Jangan ubah `PROJECT_ID`, karena konstanta ini menjadi penanda file proyek lama.
 
 ## Kesesuaian dengan depthmapX

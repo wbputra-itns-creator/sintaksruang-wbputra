@@ -232,9 +232,9 @@ function osmUpdateInfo() {
     info.innerHTML = '<span class="warn">Titik pusat belum dipilih.</span> Cari tempat, ketik koordinat, klik <b>Lokasi saya</b>, atau klik peta.';
     $('#osmGo').disabled = true; return;
   }
-  const w = OP.width, km2 = w * w / 1e6, nf = (v, d) => v.toLocaleString('id-ID', { maximumFractionDigits: d });
-  info.innerHTML = `Kotak <b>${fmtInt(w)} × ${fmtInt(w)} m</b> (${nf(km2, km2 < 1 ? 2 : 1)} km²) · radius <b>${fmtInt(w / 2)} m</b> dari titik pusat.` +
-    (cats.has('building') && w > OSM_W_DENSE ? `<br><span class="warn">Bangunan di pusat kota padat bisa puluhan ribu: pengambilan bisa lambat. Disarankan ≤ ${fmtInt(OSM_W_DENSE)} m bila bangunan ikut diambil.</span>` : '');
+  const w = OP.width, km2 = w * w / 1e6, nf = (v, d) => v.toLocaleString(LOC(), { maximumFractionDigits: d });
+  info.innerHTML = trHTML(`Kotak <b>${fmtInt(w)} × ${fmtInt(w)} m</b> (${nf(km2, km2 < 1 ? 2 : 1)} km²) · radius <b>${fmtInt(w / 2)} m</b> dari titik pusat.`) +
+    (cats.has('building') && w > OSM_W_DENSE ? trHTML(`<br><span class="warn">Bangunan di pusat kota padat bisa puluhan ribu: pengambilan bisa lambat. Disarankan ≤ ${fmtInt(OSM_W_DENSE)} m bila bangunan ikut diambil.</span>`) : '');
   $('#osmGo').disabled = !cats.size;
 }
 function osmCats() { return new Set($$('#osmCats input:checked').map(c => c.value)); }
@@ -533,7 +533,7 @@ async function osmDownload(cats, bb, prog) {
     total: jobs.length, done: 0, servers: new Set(), errs: [], cur: '', lastNote: '',
     status(url) { this.cur = ovpName(url); this.tick(); },
     note(t) { this.lastNote = t; this.tick(); },
-    tick() { prog(Math.min(0.95, this.done / Math.max(1, this.total)), `${this.lastNote ? this.lastNote + ' · ' : ''}Server: ${this.cur || '…'} · ${this.done}/${this.total} bagian selesai`); }
+    tick() { prog(Math.min(0.95, this.done / Math.max(1, this.total)), `${this.lastNote ? tr(this.lastNote) + ' · ' : ''}Server: ${this.cur || '…'} · ` + tr(`${this.done}/${this.total} bagian selesai`)); }
   };
   const lists = new Array(jobs.length);
   let k = 0;
@@ -571,7 +571,7 @@ function ovpErrText(e) {
   if (e.cancel) return 'dibatalkan';
   if (e.kind === 'net' || (e.errs && e.errs.length && e.errs.every(x => x.kind === 'net'))) return 'tidak ada server OSM yang bisa dihubungi (periksa koneksi internet, atau jaringan memblokir server peta).';
   const per = new Map(); for (const x of e.errs || []) per.set(ovpName(x.url), x.msg);
-  return 'semua server OSM gagal' + (per.size ? ' — ' + [...per].map(([n, m]) => n + ': ' + m).join('; ') : '') + '. Coba lagi beberapa menit lagi, atau perkecil lebar area.';
+  return 'semua server OSM gagal' + (per.size ? ' — ' + [...per].map(([n, m]) => n + ': ' + tr(m)).join('; ') : '') + '. Coba lagi beberapa menit lagi, atau perkecil lebar area.';
 }
 async function osmInsert() {
   const bb = osmAreaBBox(), cats = osmCats();
@@ -598,12 +598,13 @@ async function osmInsert() {
     prog(0.97, `Mengubah ${fmtInt(dl.elements.length)} objek OSM menjadi garis…`);
     await nextPaint();
     res = Geo.parseOverpass({ elements: dl.elements }, { origin, cats, bbox: bb });
-  }, { note: `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m · ` + Array.from(cats).map(c => Geo.OSM_CATS[c].label).join(', ') });
+  }, { note: `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m · ` + Array.from(cats).map(c => tr(Geo.OSM_CATS[c].label)).join(', ') });
   if (!ok || !res) { osmOpen(); return; }
   if (!res.layers.size) { toast('Tidak ada data OSM untuk jenis yang dipilih di area ini. Coba area lain atau jenis data lain.', 'warn', 8000); osmOpen(); return; }
   try { localStorage.setItem('sr_osm_last', JSON.stringify({ lon: OP.center[0], lat: OP.center[1], w: OP.width })); } catch (e) { /* abaikan */ }
   if (mode === 'replace') resetAll();
   await importLayers(res, 'OpenStreetMap', mode === 'add' ? 'add' : null);
+  logRun('osm', { center: OP.center.slice(), width: OP.width, cats: [...cats], counts: res.counts, servers });
   if (S.geoRef) { S.basemap.on = true; }
   syncBasemapUI();
   const roads = ['major', 'minor', 'foot'].some(c => res.counts[c]);
@@ -611,8 +612,8 @@ async function osmInsert() {
     $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change'));
     $('#segSplit').checked = false;
   }
-  const parts = Object.entries(res.counts).map(([k, v]) => `${Geo.OSM_CATS[k].label.toLowerCase()} ${fmtInt(v)}`);
-  toast(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).` + (roads ? ' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).' : '') + ' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).', 'ok', 12000);
+  const parts = Object.entries(res.counts).map(([k, v]) => `${tr(Geo.OSM_CATS[k].label).toLowerCase()} ${fmtInt(v)}`);
+  toast(tr(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).`) + (roads ? tr(' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).') : '') + tr(' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).'), 'ok', 12000);
   refreshAll(); requestDraw();
 }
 function osmInit() {

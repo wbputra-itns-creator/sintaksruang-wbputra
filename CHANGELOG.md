@@ -1,5 +1,48 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.4.0 — Desember 2026
+
+<!-- notes-en
+- Interface language switch ID / EN (Indonesian stays the main language)
+- New Report menu: A4 print-ready report with maps, formulas, algorithms, scatter plots, data, validation, method discussion and conclusions
+- Automatic conclusions for every analysis in the right panel
+- Update notification with a Refresh button
+-->
+
+### Baru
+
+- **Pilihan bahasa antarmuka ID / EN**; bahasa utama tetap Bahasa Indonesia:
+  - tombol ID | EN di kanan atas, juga *Tampilan → Bahasa antarmuka*;
+  - semua teks diterjemahkan: menu, panel, tombol, tooltip, penjelasan (i), panduan F1, tur pemandu, 10 tahap UPM, pesan, jendela model/tabel/OSM, dan pop-up pembaruan;
+  - bisa diganti kapan saja tanpa memuat ulang; hasil analisis dan isian tidak berubah; pilihan diingat browser;
+  - format angka mengikuti bahasa (0,5 ↔ 0.5); nama kolom hasil analisis dan data pengguna tidak diterjemahkan.
+- **Menu Laporan → Cetak laporan (A4)** untuk karya tulis ilmiah dan jurnal:
+  - pratinjau A4 yang bisa diedit langsung, dicetak atau disimpan sebagai PDF (Ctrl+P), atau diunduh sebagai HTML; laporan dalam Bahasa Indonesia atau Inggris;
+  - isi untuk setiap analisis yang dijalankan (VGA, axial, segmen, step depth, agen, UPM): pengaturan, rumus bernomor, algoritma, peta heatmap/axial/segmen dengan legenda, skala, dan arah utara, scatter plot dengan garis regresi, statistik deskriptif, data hasil perhitungan, dan sebaran nilai tertinggi;
+  - bab **Metode** (pembahasan metode siap pakai dengan rujukan), **Validasi** (intelligibility, sinergi lokal–global, korelasi dengan data pengamatan per radius, efek tepi, kesesuaian dengan depthmapX, diagnostik regresi: LOOCV/PRESS, Jarque–Bera, Breusch–Pagan, jarak Cook, VIF), **Kesimpulan**, daftar pustaka, dan lampiran data;
+  - bagian laporan bisa dipilih, jumlah baris data diatur, serta judul, penulis, instansi, dan lokasi diisi.
+- **Kesimpulan otomatis** setiap analisis di panel kanan:
+  - selalu diperbarui setelah analisis dijalankan; kesimpulan yang sama masuk ke laporan.
+- **Notifikasi pembaruan** dengan tombol **Refresh**:
+  - bila versi baru sudah dipasang di server, muncul pop-up berisi catatan rilis; Refresh mengingatkan untuk menyimpan proyek dulu;
+  - *Nanti* menyimpan tanda di bilah status; bisa juga diperiksa lewat *Bantuan → Periksa pembaruan*.
+
+### Berubah
+
+- Model regresi menyimpan diagnostik tambahan (R² prediksi LOOCV, Jarque–Bera, Breusch–Pagan, jarak Cook) untuk laporan.
+- Riwayat analisis (pengaturan setiap analisis) disimpan di proyek `.srproj.json`, sehingga laporan bisa disusun ulang setelah proyek dibuka lagi.
+- `public/_headers`: halaman aplikasi tidak disimpan lama di cache, dan `version.json` tidak pernah disimpan di cache.
+
+### Pengembang
+
+- Kamus bahasa Inggris: `dev/i18n/en.tsv` (± 1.800 teks + 260 templat). Alur kerja ada di [`dev/i18n/README.md`](dev/i18n/README.md).
+- `dev/build.js` menambahkan nomor build (sidik isi) dan menulis `public/version.json` (versi, build, tanggal, catatan rilis ID/EN dari CHANGELOG).
+
+### Diuji
+
+- Skenario baru di `dev/test/e2e_all.py`: *Bahasa ID/EN* (teks statis kembali persis saat bolak-balik ID → EN → ID, dengan dan tanpa hasil analisis), *Laporan A4 (ID & EN)*, *Notifikasi pembaruan + Refresh*. Mode `LANG_UI=en` menjalankan semua skenario dalam bahasa Inggris dan mendaftar teks yang belum diterjemahkan.
+- Uji unit baru: distribusi χ², PRESS/LOOCV, Jarque–Bera, Breusch–Pagan, jarak Cook (dibandingkan dengan perhitungan langsung), sidik teks kamus, dan contoh terjemahan.
+
 ## 1.3.2 — Desember 2026
 
 ### Diperbaiki

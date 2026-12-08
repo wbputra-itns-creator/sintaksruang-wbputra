@@ -875,7 +875,63 @@ Stat.ols = function (X, y) {
   for (let j = 0; j < p; j++) { let s = 0; for (let c = j; c < p; c++) s += Ri[j][c] * Ri[j][c]; se[j] = Math.sqrt(s * mse); t[j] = beta[j] / se[j]; pv[j] = Stat.pT2(t[j], dfE); }
   const r2 = sst > 0 ? 1 - sse / sst : NaN;
   const F = dfM > 0 ? (ssm / dfM) / mse : NaN;
-  return { n, p, beta, se, t, p: pv, r2, r2adj: 1 - (1 - r2) * (n - 1) / dfE, rmse: Math.sqrt(mse), ybar, sse, sst, ssm, dfM, dfE, F, pF: Stat.pF(F, dfM, dfE), fitted, resid };
+  // leverage h_ii = ||x_i R^-1||² (diagonal matriks topi), untuk PRESS/LOOCV dan jarak Cook
+  const lev = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let h = 0;
+    for (let c = 0; c < p; c++) { let z = Ri[0][c]; for (let j = 1; j <= c; j++) z += X[i][j - 1] * Ri[j][c]; h += z * z; }
+    lev[i] = h;
+  }
+  return { n, p, beta, se, t, p: pv, r2, r2adj: 1 - (1 - r2) * (n - 1) / dfE, rmse: Math.sqrt(mse), ybar, sse, sst, ssm, dfM, dfE, F, pF: Stat.pF(F, dfM, dfE), fitted, resid, lev };
+};
+/* fungsi gamma tak lengkap teregulasi Q(a, x) = 1 − P(a, x) (Numerical Recipes: deret / pecahan berlanjut) */
+Stat.gammq = function (a, x) {
+  if (!(x >= 0) || !(a > 0)) return NaN;
+  if (x === 0) return 1;
+  const gln = Stat.lgamma(a);
+  if (x < a + 1) {
+    let ap = a, sum = 1 / a, del = sum;
+    for (let n = 0; n < 500; n++) { ap += 1; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; }
+    return Math.max(0, 1 - sum * Math.exp(-x + a * Math.log(x) - gln));
+  }
+  let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d;
+  for (let i = 1; i < 500; i++) {
+    const an = -i * (i - a); b += 2;
+    d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+    c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+    d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break;
+  }
+  return Math.exp(-x + a * Math.log(x) - gln) * h;
+};
+Stat.chi2sf = (x, k) => Stat.gammq(k / 2, x / 2);   // P(χ²_k > x)
+/* diagnostik & validasi regresi: LOOCV (PRESS), normalitas residual (Jarque–Bera),
+   heteroskedastisitas (Breusch–Pagan versi Koenker), pengamatan berpengaruh (jarak Cook) */
+Stat.diagnostics = function (X, y, fit) {
+  const n = fit.n, p = fit.beta.length, e = fit.resid, h = fit.lev;   // (fit.p berisi nilai p, bukan jumlah parameter)
+  let press = 0, cookMax = 0, cookN = 0, maxLev = 0;
+  const mse = fit.sse / fit.dfE;
+  for (let i = 0; i < n; i++) {
+    const d = 1 - h[i];
+    press += d > 1e-12 ? (e[i] / d) * (e[i] / d) : Infinity;
+    const D = d > 1e-12 ? e[i] * e[i] * h[i] / (p * mse * d * d) : Infinity;
+    if (D > cookMax) cookMax = D;
+    if (D > 4 / n) cookN++;
+    if (h[i] > maxLev) maxLev = h[i];
+  }
+  const r2pred = fit.sst > 0 ? 1 - press / fit.sst : NaN;
+  // Jarque–Bera
+  let m2 = 0, m3 = 0, m4 = 0;
+  for (let i = 0; i < n; i++) { const v = e[i]; m2 += v * v; m3 += v * v * v; m4 += v * v * v * v; }
+  m2 /= n; m3 /= n; m4 /= n;
+  const skew = m2 > 0 ? m3 / Math.pow(m2, 1.5) : 0, kurt = m2 > 0 ? m4 / (m2 * m2) : 3;
+  const jb = n / 6 * (skew * skew + (kurt - 3) * (kurt - 3) / 4), jbP = Math.exp(-jb / 2);
+  // Breusch–Pagan (Koenker): n·R² dari regresi e² terhadap X, χ² dengan k derajat bebas
+  let bp = NaN, bpP = NaN;
+  const k = p - 1;
+  if (k > 0 && n > p + 1) {
+    try { const e2 = Array.from(e, v => v * v); const aux = Stat.ols(X, e2); bp = n * (isFinite(aux.r2) ? aux.r2 : 0); bpP = Stat.chi2sf(bp, k); } catch (er) { bp = NaN; }
+  }
+  return { press, r2pred, skew, kurt, jb, jbP, bp, bpP, cookMax, cookN, maxLev };
 };
 Stat.vif = function (X) {
   const k = X[0].length; if (k < 2) return [1];
@@ -949,4 +1005,4 @@ Geo.rampLUT = function (schemeKey, invert, size) {
   return lut;
 };
 
-if (typeof module !== 'undefined') module.exports = Geo;
+if (typeof module !== 'undefined') { module.exports = Geo; Geo.Stat = Stat; }   // Node (uji): statistik ikut diekspor

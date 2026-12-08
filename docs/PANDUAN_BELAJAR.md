@@ -102,6 +102,12 @@ Rincian setiap tahap ada di [SOP_UPM.md](SOP_UPM.md).
 - Minta mahasiswa membuka **(i)** sebelum menjalankan setiap analisis, lalu menuliskan arti kolom yang dipakai di laporan dengan kata-kata sendiri.
 - Gunakan **Contoh latihan** UPM untuk satu sesi kelas: kesepuluh tahap bisa dicoba dalam satu sesi, sebelum mahasiswa mengumpulkan data lapangan sendiri.
 - Tur pemandu bisa diulang kapan saja. Sorotan oranye bisa dimatikan untuk ujian atau tugas mandiri.
+- Minta mahasiswa mengumpulkan **laporan A4** (*Laporan → Cetak laporan (A4)*) bersama file proyek. Laporan memuat pengaturan, rumus, peta, validasi, dan kesimpulan otomatis. Tugas mahasiswa adalah menyunting tafsirannya dan mengaitkannya dengan kondisi lapangan. Lihat [LAPORAN.md](LAPORAN.md).
+
+## 5. Bahasa dan kesimpulan otomatis
+
+- Tombol **ID | EN** di kanan atas mengganti bahasa seluruh antarmuka, termasuk penjelasan (i), panduan, dan tur. Cara ini berguna untuk mahasiswa internasional, atau untuk membiasakan diri dengan istilah bahasa Inggris dalam artikel jurnal. Nama kolom hasil tetap memakai istilah depthmapX dalam kedua bahasa.
+- Kartu **Kesimpulan** di panel kanan menuliskan temuan utama analisis yang sedang aktif: di mana nilai tertinggi, seberapa kuat intelligibility, dan ukuran mana yang paling menjelaskan data pengamatan. Pakai kartu ini sebagai titik awal diskusi, bukan sebagai jawaban akhir.
 
 ## Rujukan
 

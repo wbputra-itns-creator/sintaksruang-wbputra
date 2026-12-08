@@ -274,5 +274,71 @@ function setupVGA(walls, s, seedX, seedY) {
   }
   console.log('osm: proyeksi, potong bbox, kategori OK');
 }
+// ---------- statistik: distribusi χ², diagnostik regresi (laporan) ----------
+{
+  const St = Geo.Stat;
+  ok(near(St.chi2sf(3.841459, 1), 0.05, 1e-5), 'chi2sf(3.84, 1) ≠ 0,05: ' + St.chi2sf(3.841459, 1));
+  ok(near(St.chi2sf(5.991465, 2), 0.05, 1e-5), 'chi2sf(5.99, 2) ≠ 0,05');
+  ok(near(St.chi2sf(11.0705, 5), 0.05, 1e-4), 'chi2sf(11.07, 5) ≠ 0,05');
+  ok(St.chi2sf(0, 3) === 1 || near(St.chi2sf(0, 3), 1, 1e-12), 'chi2sf(0) ≠ 1');
+  // data sintetis deterministik
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const n = 60, X = [], y = [];
+  for (let i = 0; i < n; i++) { const a = rnd() * 10, b = rnd() * 5; X.push([a, b]); y.push(2 + 0.8 * a - 1.5 * b + (rnd() - 0.5) * (1 + a * 0.4)); }
+  const fit = St.ols(X, y), D = St.diagnostics(X, y, fit);
+  // PRESS & R² prediksi = validasi silang leave-one-out sungguhan (fit ulang n kali)
+  let press = 0;
+  for (let i = 0; i < n; i++) {
+    const Xi = X.filter((_, j) => j !== i), yi = y.filter((_, j) => j !== i), f = St.ols(Xi, yi);
+    const pred = f.beta[0] + f.beta[1] * X[i][0] + f.beta[2] * X[i][1];
+    press += (y[i] - pred) ** 2;
+  }
+  ok(near(D.press, press, 1e-8), `PRESS ${D.press} ≠ LOOCV ${press}`);
+  ok(near(D.r2pred, 1 - press / fit.sst, 1e-8), 'R² prediksi salah');
+  // Jarque–Bera dari momen residual
+  const e = fit.resid; let m2 = 0, m3 = 0, m4 = 0; for (const v of e) { m2 += v * v / n; m3 += v ** 3 / n; m4 += v ** 4 / n; }
+  const S3 = m3 / m2 ** 1.5, K = m4 / m2 ** 2, jb = n / 6 * (S3 * S3 + (K - 3) ** 2 / 4);
+  ok(near(D.jb, jb, 1e-9) && near(D.jbP, Math.exp(-jb / 2), 1e-9), 'Jarque–Bera salah');
+  // Breusch–Pagan (Koenker) = n·R² regresi e² terhadap X; varians naik dengan a → harus signifikan
+  const aux = St.ols(X, e.map(v => v * v));
+  ok(near(D.bp, n * aux.r2, 1e-9) && near(D.bpP, St.chi2sf(n * aux.r2, 2), 1e-9), 'Breusch–Pagan salah');
+  ok(D.bpP < 0.05, 'Breusch–Pagan tidak mendeteksi heteroskedastisitas buatan: p = ' + D.bpP);
+  // jarak Cook maksimum: hitung langsung dari definisi (perubahan prediksi saat satu titik dibuang)
+  let cmax = 0; const mse = fit.sse / fit.dfE;
+  for (let i = 0; i < n; i++) {
+    const f = St.ols(X.filter((_, j) => j !== i), y.filter((_, j) => j !== i));
+    let s = 0; for (let j = 0; j < n; j++) { const a = fit.beta[0] + fit.beta[1] * X[j][0] + fit.beta[2] * X[j][1], b = f.beta[0] + f.beta[1] * X[j][0] + f.beta[2] * X[j][1]; s += (a - b) ** 2; }
+    cmax = Math.max(cmax, s / (3 * mse));
+  }
+  ok(near(D.cookMax, cmax, 1e-7), `jarak Cook ${D.cookMax} ≠ ${cmax}`);
+  console.log(`statistik: χ², PRESS/LOOCV, JB, BP, Cook OK (R²pred ${D.r2pred.toFixed(3)}, BP p ${D.bpP.toExponential(2)})`);
+}
+// ---------- bahasa: sidik teks aplikasi = sidik alat kamus; penerjemah EN ----------
+{
+  const fs = require('fs'), path = require('path');
+  const H = require('../i18n/hash.js');
+  const src = fs.readFileSync(path.join(__dirname, '../src/app0_i18n.js'), 'utf8');
+  const fnSrc = src.match(/function i18nHash\(s\) \{[\s\S]*?\n\}/)[0];
+  const appHash = new Function(fnSrc + '; return i18nHash;')();
+  for (const t of ['Buka file', 'Jalankan analisis segmen', 'Ukuran sel {0} m', 'ä€😀 — ±', '', 'x'.repeat(5000)]) ok(appHash(t) === H.i18nHash(t), 'sidik berbeda untuk: ' + t.slice(0, 30));
+  const { data } = require('../i18n/dict.js').buildDict();
+  const make = lang => {
+    const sandbox = { getItem: () => lang, setItem() {} };
+    const code = src.replace(/\ni18nInit\(\);\s*$/, '\n') + '\ni18nLoad(DATA); return { tr, trEN, setLang: l => { LANG = l; } };';
+    return new Function('localStorage', 'DATA', 'document', 'window', 'status', code)(sandbox, data, {}, {}, () => {});
+  };
+  const EN = make('en'), ID = make('id');
+  const cases = [['Buka file', 'Open file'], ['Gate G3 dihapus.', 'Gate G3 removed.'], ['Proses dibatalkan.', 'Process cancelled.'],
+    ['Menjalankan VGA…', 'Running VGA…'], ['Jenis analisis segmen: Sudut penuh.', 'Segment analysis type: Full angular.'],
+    ['Data OSM disisipkan: bangunan 20 (server: overpass-api.de).', null]];
+  for (const [id, en] of cases) {
+    const v = EN.tr(id);
+    ok(en === null ? v !== id : v === en, `EN: "${id}" → "${v}"`);
+    ok(ID.tr(id) === id, `ID harus apa adanya: "${id}"`);
+  }
+  ok(EN.tr('T1024 Choice R800 metric') === 'T1024 Choice R800 metric', 'nama kolom ikut diterjemahkan');
+  ok(EN.tr('  Buka file  ') === '  Open file  ', 'spasi tepi tidak dipertahankan');
+  console.log(`bahasa: sidik sama, ${Object.keys(data.x).length} teks + ${data.r.length} templat, terjemahan contoh OK`);
+}
 console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');
 process.exit(fails ? 1 : 0);
