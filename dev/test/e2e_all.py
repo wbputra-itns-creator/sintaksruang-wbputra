@@ -30,23 +30,65 @@ def png256():
 PNG = png256()
 
 STATION = {}
+# ---- "dunia" OSM tiruan di sekitar Malioboro: jalan & bangunan dengan id tetap, sehingga hasil
+#      dari beberapa petak/server bisa digabung dan dibandingkan (uji pemecahan petak & server cadangan)
+C_LAT, C_LON = -7.7926, 110.3658
+def _world():
+    ways = []; nid = [1000]
+    def node(la, lo):
+        nid[0] += 1; return {'id': nid[0], 'lat': round(la, 7), 'lon': round(lo, 7)}
+    for k in range(-9, 9):                         # jalan arah barat–timur, tiap 0,002° (±220 m)
+        la = C_LAT + 0.001 + k * 0.002
+        pts = [node(la, C_LON - 0.02 + i * 0.0005) for i in range(81)]
+        ways.append({'type': 'way', 'id': 100 + k + 9, 'tags': {'highway': 'primary' if k == 0 else 'residential'}, 'nodes': pts})
+    for k in range(-8, 8):                         # jalan arah utara–selatan, tiap 0,0025°
+        lo = C_LON + 0.00125 + k * 0.0025
+        pts = [node(C_LAT - 0.02 + i * 0.0005, lo) for i in range(81)]
+        ways.append({'type': 'way', 'id': 200 + k + 8, 'tags': {'highway': 'residential'}, 'nodes': pts})
+    bid = 5000
+    for i in range(-9, 9):                         # satu bangunan di tengah setiap blok
+        for j in range(-8, 8):
+            la0 = C_LAT + 0.001 + i * 0.002 + 0.0006; lo0 = C_LON + 0.00125 + j * 0.0025 + 0.0007
+            p = [node(la0, lo0), node(la0, lo0 + 0.0008), node(la0 + 0.0007, lo0 + 0.0008), node(la0 + 0.0007, lo0)]
+            bid += 1; ways.append({'type': 'way', 'id': bid, 'tags': {'building': 'yes'}, 'nodes': p + [p[0]]})
+    return ways
+WORLD = _world()
+def query_bbox(q):
+    m = re.search(r'\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)', q)
+    return tuple(map(float, m.groups()))
+def world_select(q):
+    s, w, n, e = query_bbox(q)
+    want_hw, want_b = 'highway' in q, '"building"' in q
+    out = []
+    for wy in WORLD:
+        if ('highway' in wy['tags'] and not want_hw) or ('building' in wy['tags'] and not want_b): continue
+        if any(s <= p['lat'] <= n and w <= p['lon'] <= e for p in wy['nodes']): out.append(wy)
+    return out
 def overpass_mock(body):
     q = unquote_plus(parse_qs(body)['data'][0])
-    m = re.search(r'\(([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)\)', q)
-    s, w, n, e = map(float, m.groups())
+    s, w, n, e = query_bbox(q)
     if 'node[' in q and 'way[' not in q:  # halte/stasiun
         la, lo = STATION.get('ll', ((s + n) / 2, (w + e) / 2))
         return {'elements': [{'type': 'node', 'id': 1, 'lat': la, 'lon': lo, 'tags': {'railway': 'station'}}]}
-    els = []
-    lats = [s + (n - s) * t for t in (0.15, 0.4, 0.65, 0.9)]; lons = [w + (e - w) * t for t in (0.1, 0.35, 0.6, 0.85)]
-    for i, la in enumerate(lats):
-        els.append({'type': 'way', 'tags': {'highway': 'primary' if i == 1 else 'residential'}, 'geometry': [{'lat': la, 'lon': w - .001}] + [{'lat': la, 'lon': lo} for lo in lons] + [{'lat': la, 'lon': e + .001}]})
-    for j, lo in enumerate(lons):
-        els.append({'type': 'way', 'tags': {'highway': 'residential'}, 'geometry': [{'lat': la, 'lon': lo} for la in lats]})
-    for i in range(3):
-        a0 = lats[i] + (lats[i + 1] - lats[i]) * .3; a1 = lats[i] + (lats[i + 1] - lats[i]) * .7
-        els.append({'type': 'way', 'tags': {'building': 'yes'}, 'geometry': [{'lat': a0, 'lon': lons[0] + .0003}, {'lat': a0, 'lon': lons[1] - .0003}, {'lat': a1, 'lon': lons[1] - .0003}, {'lat': a1, 'lon': lons[0] + .0003}, {'lat': a0, 'lon': lons[0] + .0003}]})
-    return {'elements': els}
+    return {'elements': [{'type': 'way', 'id': wy['id'], 'tags': wy['tags'], 'geometry': [{'lat': p['lat'], 'lon': p['lon']} for p in wy['nodes']]} for wy in world_select(q)]}
+def osm_api_xml(url):
+    """jawaban tiruan API OSM 0.6 /map?bbox=w,s,e,n (XML)"""
+    w, s, e, n = map(float, re.search(r'bbox=([-\d.,]+)', url).group(1).split(','))
+    q = f'way["highway"]({s},{w},{n},{e}); way["building"]({s},{w},{n},{e});'
+    ways = world_select(q)
+    nodes = {p['id']: p for wy in ways for p in wy['nodes']}
+    x = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="tiruan">']
+    x += [f'  <node id="{p["id"]}" visible="true" lat="{p["lat"]}" lon="{p["lon"]}"/>' for p in nodes.values()]
+    for wy in ways:
+        x.append(f'  <way id="{wy["id"]}" visible="true">')
+        x += [f'    <nd ref="{p["id"]}"/>' for p in wy['nodes']]
+        x += [f'    <tag k="{k}" v="{v}"/>' for k, v in wy['tags'].items()]
+        x.append('  </way>')
+    x.append('</osm>')
+    return '\n'.join(x)
+OVERPASS_HOSTS = ('overpass-api.de', 'z.overpass-api.de', 'lz4.overpass-api.de', 'maps.mail.ru', 'overpass.private.coffee', 'overpass.kumi.systems')
+def is_overpass(url): return url.startswith('https://') and url.split('/')[2] in OVERPASS_HOSTS and 'interpreter' in url
+def is_osm_api(url): return url.startswith('https://api.openstreetmap.org/api/0.6/map')
 
 class T:
     def __init__(self, name): self.name = name; self.fail = []; self.notes = []
@@ -64,7 +106,9 @@ async def new_page(b):
     async def h_over(route): await route.fulfill(status=200, body=json.dumps(overpass_mock(route.request.post_data)), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
     async def h_nom(route): await route.fulfill(status=200, body=json.dumps([{'display_name': 'Malioboro, Yogyakarta', 'lat': '-7.7926', 'lon': '110.3658', 'boundingbox': ['-7.7966', '-7.7886', '110.3618', '110.3698']}]), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
     await page.route(re.compile(r'https://tile\.openstreetmap\.org/.*'), h_tile)
-    await page.route(re.compile(r'https://overpass.*'), h_over)
+    async def h_api(route): await route.fulfill(status=200, body=osm_api_xml(route.request.url), headers={'Content-Type': 'text/xml', 'Access-Control-Allow-Origin': '*'})
+    await page.route(is_overpass, h_over)
+    await page.route(is_osm_api, h_api)
     await page.route(re.compile(r'https://nominatim.*'), h_nom)
     await page.goto(URL); await page.wait_for_timeout(500)
     await page.evaluate("window.__dl = []; window.download = (n, t) => { window.__dl.push([n, t.length, String(t).slice(0, 400)]); }; window.__win = []; window.open = (u) => { window.__win.push(u); return {}; }; 0")
@@ -419,9 +463,114 @@ async def sc_edge(b, t):
     t.check(not await page.evaluate('compareActive()'), 'berdampingan aktif di tab Denah')
     t.fail += page.errs; await page.close()
 
+async def sc_failover(b, t):
+    """Server OSM cadangan: pindah server otomatis, hedging, pecah petak, API OSM, sibuk, offline, batal."""
+    import math
+    def wm(q):
+        s_, w_, n_, e_ = query_bbox(q); return (e_ - w_) * 111320 * math.cos(math.radians((s_ + n_) / 2))
+    async def setup(policy):
+        page = await new_page(b)
+        log = []
+        async def h(route):
+            url = route.request.url; host = url.split('/')[2]
+            q = unquote_plus(parse_qs(route.request.post_data)['data'][0])
+            act = policy(host, q, wm(q), log)
+            log.append((host, round(wm(q)), 'B' if '"building"' in q else 'J', act))
+            H = {'Access-Control-Allow-Origin': '*'}
+            try:
+                if act.startswith('delay:'):
+                    await asyncio.sleep(float(act[6:])); act = 'ok'
+                if act == 'ok': await route.fulfill(status=200, body=json.dumps(overpass_mock(route.request.post_data)), headers={**H, 'Content-Type': 'application/json'})
+                elif act == 'timeout_html': await route.fulfill(status=200, body='<?xml version="1.0"?><html><body><p><strong>Error</strong>: runtime error: Query timed out in "query" at line 3 after 76 seconds.</p></body></html>', headers={**H, 'Content-Type': 'text/html'})
+                elif act == '504': await route.fulfill(status=504, body='Gateway Timeout', headers=H)
+                elif act == '429': await route.fulfill(status=429, body='rate_limited', headers=H)
+                elif act == 'garbage': await route.fulfill(status=200, body='<html>502 Bad Gateway</html>', headers={**H, 'Content-Type': 'text/html'})
+                elif act == 'abort': await route.abort()
+            except Exception: pass
+        api_log = []
+        async def h_api(route):
+            api_log.append(route.request.url)
+            try:
+                if policy('api', '', 0, log) == 'abort': await route.abort()
+                else: await route.fulfill(status=200, body=osm_api_xml(route.request.url), headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/xml'})
+            except Exception: pass
+        await page.unroute(is_overpass); await page.unroute(is_osm_api)
+        await page.route(is_overpass, h); await page.route(is_osm_api, h_api)
+        await page.evaluate("Object.assign(OVP, { hedge: 1500, timeout: 5000, timeoutTile: 4000, busyWait: 500, apiTimeout: 5000 }); 0")
+        return page, log, api_log
+    async def insert(page, width='1000', cancel_after=None):
+        await page.click('#btnOsm'); await page.wait_for_timeout(300)
+        await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(500)
+        await page.click(f'#osmWChips button[data-w="{width}"]')
+        await page.evaluate("document.querySelectorAll('.toast').forEach(x => x.remove())")
+        t0 = time.time(); await page.click('#osmGo')
+        if cancel_after:
+            await page.wait_for_timeout(int(cancel_after * 1000)); await page.click('#ldCancel'); t0 = time.time()
+        while time.time() - t0 < 90:
+            await page.wait_for_timeout(100)
+            if not await page.evaluate('S.busy'): break
+        dt = time.time() - t0
+        await page.wait_for_timeout(200)
+        sig = await page.evaluate("S.layers.map(l => l.name + ':' + l.segs.length).sort().join(',')")
+        toasts = ' | '.join(await page.evaluate("[...document.querySelectorAll('.toast')].map(x => x.innerText)"))
+        return sig, toasts, dt
+    ok_all = lambda host, q, w, log: 'ok'
+    page, log, _ = await setup(ok_all)
+    ref, toasts, dt = await insert(page)
+    t.check('OSM_BANGUNAN' in ref and 'OSM_JALAN_UTAMA' in ref, f'acuan tanpa data {ref}')
+    nb = sum(1 for x in log if x[2] == 'B')
+    t.check(nb == 4 and sum(1 for x in log if x[2] == 'J') == 1, f'rencana petak 1000 m salah (bangunan {nb})')
+    t.note(f'acuan {ref} · {len(log)} permintaan · {dt:.1f} s'); t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
+    # A. kasus pengguna: server utama menjawab "runtime error: Query timed out" (HTML) → pindah server
+    page, log, _ = await setup(lambda host, q, w, log: 'timeout_html' if host == 'overpass-api.de' else 'ok')
+    sig, toasts, dt = await insert(page)
+    order = await page.evaluate("JSON.parse(localStorage.getItem('sr_overpass_order') || '[]')[0] || ''")
+    t.check(sig == ref and 'maps.mail.ru' in toasts and 'mail.ru' in order, f'A: tidak pindah server ({sig} · {toasts[:160]} · {order})')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
+    # B. semua server kelebihan beban untuk area > 600 m → area dipecah, hasil sama persis (tanpa kembar)
+    page, log, _ = await setup(lambda host, q, w, log: '504' if w > 600 else 'ok')
+    sig, toasts, dt = await insert(page, '2000')
+    page2, log2, _ = await setup(ok_all); ref2, _, _ = await insert(page2, '2000'); await page2.close()
+    t.check(sig == ref2 and any(x[1] <= 600 and x[2] == 'J' and x[3] == 'ok' for x in log), f'B: pecah petak gagal ({sig} vs {ref2})')
+    t.note(f'B: 2000 m dengan semua server menolak > 600 m → {sum(1 for x in log if x[3] == "ok")} petak berhasil, {dt:.1f} s')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
+    # C. semua server Overpass rusak untuk bangunan → petak bangunan diambil dari API utama OSM
+    page, log, api_log = await setup(lambda host, q, w, log: 'garbage' if '"building"' in q else 'ok')
+    sig, toasts, dt = await insert(page)
+    t.check(sig == ref and 'api.openstreetmap.org' in toasts and len(api_log) == 4, f'C: cadangan API OSM gagal ({sig} · {len(api_log)} · {toasts[:120]})')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
+    # D. hedging: server pertama lambat → server kedua ikut dicoba dan dipakai
+    page, log, _ = await setup(lambda host, q, w, log: 'delay:4.5' if host == 'overpass-api.de' else 'ok')
+    sig, toasts, dt = await insert(page)
+    t.check(sig == ref and dt < 4.2 and 'maps.mail.ru' in toasts, f'D: hedging tidak bekerja ({dt:.1f} s · {toasts[:120]})')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
+    # E. semua server sibuk (429) untuk 8 permintaan pertama → tunggu, coba lagi, berhasil
+    page, log, _ = await setup(lambda host, q, w, log: '429' if len(log) < 8 else 'ok')
+    sig, toasts, dt = await insert(page)
+    t.check(sig == ref, f'E: tidak pulih dari server sibuk ({sig} · {toasts[:160]})')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
+    # F. tanpa internet: semua server & API tidak bisa dihubungi → pesan jelas, jendela OSM terbuka lagi
+    page, log, api_log = await setup(lambda host, q, w, log: 'abort')
+    sig, toasts, dt = await insert(page)
+    st = await page.evaluate("[S.busy, document.querySelector('#osmModal').hidden, S.layers.length]")
+    t.check('tidak ada server OSM yang bisa dihubungi' in toasts and st == [False, False, 0] and dt < 15, f'F: offline ({st} · {dt:.1f} s · {toasts[:160]})')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e and 'tidak ada server OSM' not in e]; await page.close()
+
+    # G. batal saat menunggu server lambat
+    page, log, _ = await setup(lambda host, q, w, log: 'delay:8')
+    sig, toasts, dt = await insert(page, cancel_after=1.0)
+    t.check('dibatalkan' in toasts and dt < 2 and not await page.evaluate('S.busy'), f'G: batal tidak segera ({dt:.1f} s · {toasts[:120]})')
+    t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
-             ('Peta OSM + halte (tiruan)', sc_osm), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge)]
+             ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge)]
 
 async def main():
     async with async_playwright() as p:

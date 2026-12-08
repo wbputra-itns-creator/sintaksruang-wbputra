@@ -2531,7 +2531,7 @@ Geo.osmCategory = function (t) {
   return null;
 };
 /* kueri Overpass QL untuk kategori terpilih; bbox = [selatan, barat, utara, timur] */
-Geo.overpassQuery = function (cats, bb) {
+Geo.overpassQuery = function (cats, bb, timeoutSec) {
   const B = '(' + bb.map(v => (+v).toFixed(7)).join(',') + ')';
   const q = [];
   const hw = []; for (const k of ['major', 'minor', 'foot']) if (cats.has(k)) hw.push(...Geo.OSM_HW[k]);
@@ -2540,7 +2540,55 @@ Geo.overpassQuery = function (cats, bb) {
   if (cats.has('water')) q.push(`way["natural"="water"]${B};`, `relation["natural"="water"]${B};`, `way["waterway"~"^(river|canal|stream|drain|riverbank)$"]${B};`);
   if (cats.has('rail')) q.push(`way["railway"~"^(rail|light_rail|subway|tram|narrow_gauge)$"]${B};`);
   if (cats.has('green')) q.push(`way["leisure"~"^(park|garden|playground|pitch)$"]${B};`, `way["landuse"~"^(grass|forest|recreation_ground|village_green)$"]${B};`);
-  return `[out:json][timeout:90];\n(\n  ${q.join('\n  ')}\n);\nout geom;`;
+  return `[out:json][timeout:${timeoutSec || 90}];\n(\n  ${q.join('\n  ')}\n);\nout geom qt;`;
+};
+/* bagi bbox [s,w,n,e] menjadi n × n petak sama besar */
+Geo.splitBBox = function (bb, n) {
+  const out = [], dl = (bb[2] - bb[0]) / n, dw = (bb[3] - bb[1]) / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    out.push([bb[0] + i * dl, bb[1] + j * dw, i === n - 1 ? bb[2] : bb[0] + (i + 1) * dl, j === n - 1 ? bb[3] : bb[1] + (j + 1) * dw]);
+  }
+  return out;
+};
+/* gabungkan elemen dari beberapa petak/server; elemen yang sama (tipe + id) hanya disimpan sekali */
+Geo.mergeOsmElements = function (lists) {
+  const seen = new Map();
+  const anon = [];
+  for (const L of lists) for (const el of L || []) {
+    if (el.id === undefined || el.id === null) { anon.push(el); continue; }
+    const k = el.type + '/' + el.id;
+    if (!seen.has(k)) seen.set(k, el);
+  }
+  return [...seen.values()].concat(anon);
+};
+/* XML API OSM 0.6 (/api/0.6/map) → elemen bergaya Overpass "out geom" */
+Geo.osmXmlToElements = function (xml) {
+  const ent = v => v.replace(/&(lt|gt|quot|apos|amp|#x[0-9a-f]+|#\d+);/gi, (m, e) => {
+    const k = e.toLowerCase();
+    if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'quot') return '"'; if (k === 'apos') return "'"; if (k === 'amp') return '&';
+    return String.fromCodePoint(k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10));
+  });
+  const attrs = t => { const a = {}; t.replace(/([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')/g, (m, k, q, v1, v2) => { a[k] = ent(v1 !== undefined ? v1 : v2); return m; }); return a; };
+  const tagsOf = body => { const t = {}; body.replace(/<tag\b([^>]*?)\/?>/g, (m, at) => { const a = attrs(at); if (a.k !== undefined) t[a.k] = a.v; return m; }); return t; };
+  const nodes = new Map();
+  xml.replace(/<node\b([^>]*?)(\/>|>)/g, (m, at) => { const a = attrs(at); if (a.id && a.lat !== undefined) nodes.set(a.id, { lat: +a.lat, lon: +a.lon }); return m; });
+  const ways = new Map(), out = [];
+  xml.replace(/<way\b([^>]*?)>([\s\S]*?)<\/way>/g, (m, at, body) => {
+    const a = attrs(at), geom = [];
+    body.replace(/<nd\b([^>]*?)\/?>/g, (mm, nat) => { const n = nodes.get(attrs(nat).ref); geom.push(n ? { lat: n.lat, lon: n.lon } : null); return mm; });
+    const w = { type: 'way', id: +a.id, tags: tagsOf(body), geometry: geom };
+    ways.set(a.id, w); out.push(w); return m;
+  });
+  xml.replace(/<relation\b([^>]*?)>([\s\S]*?)<\/relation>/g, (m, at, body) => {
+    const a = attrs(at), members = [];
+    body.replace(/<member\b([^>]*?)\/?>/g, (mm, mat) => {
+      const b = attrs(mat);
+      if (b.type === 'way' && ways.has(b.ref)) members.push({ type: 'way', ref: +b.ref, role: b.role || '', geometry: ways.get(b.ref).geometry });
+      return mm;
+    });
+    out.push({ type: 'relation', id: +a.id, tags: tagsOf(body), members }); return m;
+  });
+  return out;
 };
 /* ubah respons Overpass menjadi layer garis (meter lokal), dipotong ke bbox */
 Geo.parseOverpass = function (json, opt) {
@@ -2760,7 +2808,7 @@ if (typeof module !== 'undefined') module.exports = Geo;
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -6270,7 +6318,17 @@ async function attrQuery() {
  * Data © kontributor OpenStreetMap, lisensi ODbL. Ubin: tile.openstreetmap.org.
  * ===================================================================== */
 const OSM_TILE = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
-const OSM_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+/* Server Overpass publik (data seluruh dunia). Bila satu sibuk/lambat/mati, aplikasi otomatis pindah ke server lain. */
+const OSM_OVERPASS = [
+  { url: 'https://overpass-api.de/api/interpreter', name: 'overpass-api.de' },
+  { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', name: 'maps.mail.ru (VK)' },
+  { url: 'https://overpass.private.coffee/api/interpreter', name: 'overpass.private.coffee' },
+  { url: 'https://overpass.kumi.systems/api/interpreter', name: 'overpass.kumi.systems' },
+  { url: 'https://z.overpass-api.de/api/interpreter', name: 'z.overpass-api.de' },
+  { url: 'https://lz4.overpass-api.de/api/interpreter', name: 'lz4.overpass-api.de' }
+];
+/* cadangan terakhir: API utama OpenStreetMap (XML), hanya untuk petak kecil */
+const OSM_API_MAP = 'https://api.openstreetmap.org/api/0.6/map';
 const OSM_NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 const OSM_ATTR = '© kontributor OpenStreetMap';
 
@@ -6600,31 +6658,232 @@ function osmBindMap() {
   window.addEventListener('resize', () => { if (!$('#osmModal').hidden) { OP.W = box.clientWidth; OP.H = box.clientHeight; osmRender(); } });
 }
 
-/* ---------- unduh & sisipkan ---------- */
-async function osmFetchOverpass(query) {
-  let lastErr = null;
-  for (const ep of OSM_OVERPASS) {
-    const ctl = new AbortController();
-    Pool.cur = () => ctl.abort();
-    const tm = setTimeout(() => ctl.abort('timeout'), 120000);
-    try {
-      const r = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
-      clearTimeout(tm);
-      if (r.status === 429) throw new Error('server OSM sedang sibuk (terlalu banyak permintaan). Coba lagi 1–2 menit lagi.');
-      if (r.status === 504) throw new Error('server OSM kehabisan waktu. Pilih area yang lebih kecil.');
-      if (!r.ok) throw new Error('server OSM menjawab HTTP ' + r.status);
-      const txt = await r.text();
-      let js; try { js = JSON.parse(txt); } catch (e) { throw new Error('jawaban server OSM tidak bisa dibaca' + (/runtime error|timeout/i.test(txt) ? ' (kehabisan waktu — pilih area lebih kecil)' : '')); }
-      if (js.remark && /runtime error|out of memory|timed out/i.test(js.remark)) throw new Error('server OSM: ' + js.remark.slice(0, 120) + ' — pilih area lebih kecil.');
-      return js;
-    } catch (e) {
-      clearTimeout(tm);
-      if (Pool.cancelled) throw new Error('dibatalkan');
-      lastErr = e.name === 'AbortError' ? new Error('waktu habis menunggu server OSM') : e;
-      if (/HTTP 4\d\d/.test(String(lastErr.message)) && !/429/.test(lastErr.message)) break;
-    } finally { Pool.cur = null; }
+/* ---------- unduh & sisipkan ----------
+   Ketahanan unduhan (seperti cad.iclass.id):
+   1. beberapa server Overpass; urutan menyesuaikan diri (server yang terakhir berhasil dicoba dulu,
+      server yang sibuk/mati diistirahatkan sebentar);
+   2. "hedging": bila server pertama belum menjawab dalam OVP.hedge ms, server berikutnya ikut dicoba;
+      jawaban pertama yang sah dipakai, sisanya dibatalkan;
+   3. area dipecah menjadi petak (bangunan ≤ ±700 m); petak yang gagal di semua server dipecah lagi;
+   4. petak kecil yang tetap gagal diambil dari API utama OpenStreetMap. */
+const OVP_MAX_HEAVY = 2, OVP_TILE_BLD = 700, OVP_MIN_TILE = 160, OVP_PAR = 2;
+/* waktu (ms): hedge = tunggu sebelum server cadangan ikut dicoba; timeout per permintaan; busyWait = jeda bila semua sibuk */
+const OVP = { active: new Set(), cool: new Map(), order: null, hedge: 20000, timeout: 75000, timeoutTile: 45000, busyWait: 10000, apiTimeout: 60000 };
+function ovpOrder() {
+  if (!OVP.order) {
+    let saved = []; try { saved = JSON.parse(localStorage.getItem('sr_overpass_order') || '[]'); } catch (e) { saved = []; }
+    const known = OSM_OVERPASS.map(s => s.url);
+    OVP.order = saved.filter(u => known.includes(u)).concat(known.filter(u => !saved.includes(u)));
   }
-  throw new Error('Gagal mengunduh data OSM: ' + (lastErr ? lastErr.message : 'tidak diketahui') + (/Failed to fetch|NetworkError|Load failed/i.test(String(lastErr && lastErr.message)) ? ' (tidak ada koneksi internet atau server diblokir jaringan)' : ''));
+  const now = Date.now(), ok = [], resting = [];
+  for (const u of OVP.order) ((OVP.cool.get(u) || 0) > now ? resting : ok).push(u);
+  return ok.concat(resting);
+}
+function ovpGood(url) {
+  OVP.cool.delete(url);
+  OVP.order = [url].concat(ovpOrder().filter(u => u !== url));
+  try { localStorage.setItem('sr_overpass_order', JSON.stringify(OVP.order)); } catch (e) { /* abaikan */ }
+}
+function ovpBad(url, kind) {
+  const rest = { busy: 60e3, net: 300e3, heavy: 20e3, bad: 120e3 }[kind] || 30e3;
+  OVP.cool.set(url, Date.now() + rest);
+  OVP.order = ovpOrder().filter(u => u !== url).concat([url]);
+}
+const ovpName = url => (OSM_OVERPASS.find(s => s.url === url) || { name: url.replace(/^https:\/\/([^/]+).*/, '$1') }).name;
+function ovpErr(kind, msg) { const e = new Error(msg); e.kind = kind; return e; }
+function ovpCancelErr() { const e = new Error('dibatalkan'); e.cancel = true; return e; }
+/* satu permintaan ke satu server; galat diberi jenis: busy | heavy | net | bad */
+async function ovpFetchOne(url, query, ctl, tmoMs) {
+  let r;
+  try {
+    r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+  } catch (e) {
+    if (ctl.timedOut) throw ovpErr('heavy', 'tidak menjawab dalam ' + Math.round(tmoMs / 1000) + ' detik');
+    if (ctl.signal.aborted) throw ovpCancelErr();
+    throw ovpErr('net', 'tidak bisa dihubungi');
+  }
+  if (r.status === 429) throw ovpErr('busy', 'sibuk (terlalu banyak permintaan)');
+  if (r.status === 504 || r.status === 503 || r.status === 502) throw ovpErr('heavy', 'kehabisan waktu/kelebihan beban (HTTP ' + r.status + ')');
+  if (!r.ok) throw ovpErr('bad', 'menjawab HTTP ' + r.status);
+  let txt;
+  try { txt = await r.text(); } catch (e) {
+    if (ctl.timedOut) throw ovpErr('heavy', 'tidak selesai mengirim data dalam ' + Math.round(tmoMs / 1000) + ' detik');
+    if (ctl.signal.aborted) throw ovpCancelErr();
+    throw ovpErr('net', 'sambungan terputus');
+  }
+  let js = null; try { js = JSON.parse(txt); } catch (e) { js = null; }
+  if (!js) {
+    if (/rate_limited|too many requests/i.test(txt)) throw ovpErr('busy', 'sibuk (antrean penuh)');
+    if (/timed? ?out|timeout|out of memory|runtime error/i.test(txt)) throw ovpErr('heavy', 'kehabisan waktu');
+    throw ovpErr('bad', 'jawaban tidak bisa dibaca');
+  }
+  if (js.remark && /runtime error|out of memory|timed out|timeout/i.test(js.remark)) throw ovpErr('heavy', js.remark.slice(0, 100));
+  if (!Array.isArray(js.elements)) throw ovpErr('bad', 'jawaban tanpa data');
+  return js;
+}
+/* satu kueri ke beberapa server dengan hedging; hasil = { js, url }.
+   Setelah OVP_MAX_HEAVY server kehabisan waktu, berhenti (area akan dipecah oleh pemanggil). */
+function ovpRace(query, onTry, tmoMs) {
+  const urls = ovpOrder();
+  tmoMs = tmoMs || OVP.timeout;
+  return new Promise((resolve, reject) => {
+    let next = 0, running = 0, settled = false, heavy = 0;
+    const errs = [], mine = new Set();
+    const finishFail = () => { if (!settled && running === 0 && (next >= urls.length || heavy >= OVP_MAX_HEAVY)) { settled = true; const e = ovpErr('all', 'semua server gagal'); e.errs = errs; reject(e); } };
+    const launch = () => {
+      if (settled || next >= urls.length || heavy >= OVP_MAX_HEAVY) return false;
+      if (Pool.cancelled) { settled = true; mine.forEach(c => c.abort()); reject(ovpCancelErr()); return false; }
+      const url = urls[next++]; running++;
+      const ctl = new AbortController(); mine.add(ctl); OVP.active.add(ctl);
+      const tmo = setTimeout(() => { ctl.timedOut = true; ctl.abort(); }, tmoMs);
+      const hedge = setTimeout(() => { if (!settled && running < 2) launch(); }, Math.min(OVP.hedge, tmoMs / 2));
+      if (onTry) onTry(url);
+      const done = () => { clearTimeout(tmo); clearTimeout(hedge); mine.delete(ctl); OVP.active.delete(ctl); running--; };
+      ovpFetchOne(url, query, ctl, tmoMs).then(js => {
+        done();
+        if (settled) return;
+        settled = true; mine.forEach(c => c.abort()); ovpGood(url); resolve({ js, url });
+      }, e => {
+        done();
+        if (settled) return;
+        if (e.cancel || Pool.cancelled) { settled = true; mine.forEach(c => c.abort()); reject(ovpCancelErr()); return; }
+        errs.push({ url, kind: e.kind || 'bad', msg: e.message });
+        ovpBad(url, e.kind || 'bad');
+        if (e.kind === 'heavy') heavy++;
+        if (!launch()) finishFail();
+      });
+      return true;
+    };
+    launch();
+  });
+}
+const ovpSleep = ms => new Promise((res, rej) => {
+  const t0 = Date.now();
+  const tick = () => { if (Pool.cancelled) rej(ovpCancelErr()); else if (Date.now() - t0 >= ms) res(); else setTimeout(tick, 200); };
+  tick();
+});
+/* cadangan: API utama OSM untuk petak kecil */
+async function osmApiMap(bb) {
+  const ctl = new AbortController(); OVP.active.add(ctl);
+  const tmo = setTimeout(() => { ctl.timedOut = true; ctl.abort(); }, OVP.apiTimeout);
+  try {
+    let r;
+    try { r = await fetch(`${OSM_API_MAP}?bbox=${[bb[1], bb[0], bb[3], bb[2]].map(v => v.toFixed(7)).join(',')}`, { signal: ctl.signal }); }
+    catch (e) { if (ctl.timedOut) throw ovpErr('heavy', 'API OSM tidak menjawab'); if (ctl.signal.aborted) throw ovpCancelErr(); throw ovpErr('net', 'API OSM tidak bisa dihubungi'); }
+    if (r.status === 400) throw ovpErr('heavy', 'API OSM: terlalu banyak titik di petak ini');
+    if (r.status === 429 || r.status === 509) throw ovpErr('busy', 'API OSM sibuk');
+    if (!r.ok) throw ovpErr('bad', 'API OSM menjawab HTTP ' + r.status);
+    const txt = await r.text();
+    if (!/<osm\b/.test(txt)) throw ovpErr('bad', 'jawaban API OSM tidak bisa dibaca');
+    return Geo.osmXmlToElements(txt);
+  } finally { clearTimeout(tmo); OVP.active.delete(ctl); }
+}
+/* ambil satu area (rekursif): server Overpass → API OSM (petak kecil) → pecah petak */
+async function ovpFetchArea(cats, bb, ctx, depth) {
+  depth = depth || 0;
+  const w = bboxSizeM(bb)[0];
+  const q = Geo.overpassQuery(cats, bb, depth ? 45 : 75);
+  let busyTries = 0;
+  for (;;) {
+    if (ctx.stop) throw ovpCancelErr();
+    try {
+      const { js, url } = await ovpRace(q, url => ctx.status(url), depth ? OVP.timeoutTile : OVP.timeout);
+      ctx.servers.add(ovpName(url));
+      return js.elements;
+    } catch (e) {
+      if (e.cancel) throw e;
+      const errs = e.errs || [], kinds = new Set(errs.map(x => x.kind));
+      ctx.errs.push(...errs);
+      // semua server hanya "sibuk": tunggu sebentar lalu ulangi
+      if (kinds.size === 1 && kinds.has('busy') && busyTries < 2) {
+        busyTries++; ctx.note(`Semua server OSM sedang sibuk — mencoba lagi dalam ${Math.round(busyTries * OVP.busyWait / 1000)} detik`);
+        await ovpSleep(busyTries * OVP.busyWait); ctx.note(''); continue;
+      }
+      const allNet = kinds.size === 1 && kinds.has('net');
+      // petak kecil: API utama OpenStreetMap (infrastruktur terpisah dari Overpass)
+      if (w <= 600) {
+        try {
+          ctx.note('Server Overpass gagal — mencoba API utama OpenStreetMap');
+          const els = await osmApiMap(bb); ctx.servers.add('api.openstreetmap.org'); ctx.note(''); return els;
+        } catch (e2) {
+          if (e2.cancel) throw e2;
+          ctx.errs.push({ url: OSM_API_MAP, kind: e2.kind, msg: e2.message });
+          if (allNet && e2.kind === 'net') { const n = ovpErr('net', 'tanpa koneksi'); n.errs = errs.concat([{ url: OSM_API_MAP, kind: 'net', msg: e2.message }]); throw n; }
+        }
+      }
+      // pecah menjadi 4 petak lalu gabungkan
+      if (w / 2 >= OVP_MIN_TILE && depth < 4) {
+        ctx.note(`Bagian ${fmtInt(w)} m terlalu berat — dipecah menjadi 4 petak ${fmtInt(w / 2)} m`);
+        const parts = Geo.splitBBox(bb, 2);
+        ctx.total += parts.length - 1;
+        const lists = [];
+        for (const p of parts) { lists.push(await ovpFetchArea(cats, p, ctx, depth + 1)); ctx.done++; ctx.tick(); }
+        ctx.done--; // bagian induk dihitung oleh pemanggil
+        ctx.note('');
+        return Geo.mergeOsmElements(lists);
+      }
+      e.errs = ctx.errs.slice(-12);
+      throw e;
+    }
+  }
+}
+/* rencana petak: jalan/rel (ringan) satu kueri; bangunan/air/taman (berat) per petak ≤ OVP_TILE_BLD m */
+function ovpPlan(cats, bb) {
+  const light = new Set([...cats].filter(c => ['major', 'minor', 'foot', 'rail'].includes(c)));
+  const heavy = new Set([...cats].filter(c => !light.has(c)));
+  const jobs = [];
+  if (light.size) jobs.push({ cats: light, bb, label: 'jalan' });
+  if (heavy.size) {
+    const n = Math.max(1, Math.ceil(bboxSizeM(bb)[0] / OVP_TILE_BLD - 1e-9));
+    Geo.splitBBox(bb, n).forEach((p, k, all) => jobs.push({ cats: heavy, bb: p, label: all.length > 1 ? `bangunan petak ${k + 1}/${all.length}` : 'bangunan' }));
+  }
+  return jobs;
+}
+async function osmDownload(cats, bb, prog) {
+  const jobs = ovpPlan(cats, bb);
+  const ctx = {
+    total: jobs.length, done: 0, servers: new Set(), errs: [], cur: '', lastNote: '',
+    status(url) { this.cur = ovpName(url); this.tick(); },
+    note(t) { this.lastNote = t; this.tick(); },
+    tick() { prog(Math.min(0.95, this.done / Math.max(1, this.total)), `${this.lastNote ? this.lastNote + ' · ' : ''}Server: ${this.cur || '…'} · ${this.done}/${this.total} bagian selesai`); }
+  };
+  const lists = new Array(jobs.length);
+  let k = 0;
+  const worker = async () => {
+    while (!ctx.stop && k < jobs.length) {
+      const i = k++, j = jobs[i];
+      try { lists[i] = await ovpFetchArea(j.cats, j.bb, ctx, 0); }
+      catch (e) { if (!ctx.stop) { ctx.stop = true; OVP.active.forEach(c => c.abort()); } throw e; }
+      ctx.done++; ctx.lastNote = ''; ctx.tick();
+    }
+  };
+  Pool.cur = () => { OVP.active.forEach(c => c.abort()); };
+  let firstErr = null;
+  await Promise.all(Array.from({ length: Math.min(OVP_PAR, jobs.length) }, () => worker().catch(e => { if (!firstErr || (firstErr.cancel && !e.cancel)) firstErr = e; })));
+  Pool.cur = null;
+  if (firstErr) throw firstErr;
+  return { elements: Geo.mergeOsmElements(lists), servers: [...ctx.servers], errs: ctx.errs };
+}
+/* satu kueri bebas (mis. halte/stasiun) dengan pindah server otomatis */
+async function osmFetchOverpass(query) {
+  Pool.cur = () => { OVP.active.forEach(c => c.abort()); };
+  try {
+    for (let tries = 0; ; tries++) {
+      try { return (await ovpRace(query)).js; }
+      catch (e) {
+        if (e.cancel) throw new Error('dibatalkan');
+        const kinds = new Set((e.errs || []).map(x => x.kind));
+        if (kinds.size === 1 && kinds.has('busy') && tries < 2) { await ovpSleep((tries + 1) * OVP.busyWait); continue; }
+        throw new Error('Gagal mengunduh data OSM: ' + ovpErrText(e));
+      }
+    }
+  } finally { Pool.cur = null; }
+}
+function ovpErrText(e) {
+  if (e.cancel) return 'dibatalkan';
+  if (e.kind === 'net' || (e.errs && e.errs.length && e.errs.every(x => x.kind === 'net'))) return 'tidak ada server OSM yang bisa dihubungi (periksa koneksi internet, atau jaringan memblokir server peta).';
+  const per = new Map(); for (const x of e.errs || []) per.set(ovpName(x.url), x.msg);
+  return 'semua server OSM gagal' + (per.size ? ' — ' + [...per].map(([n, m]) => n + ': ' + m).join('; ') : '') + '. Coba lagi beberapa menit lagi, atau perkecil lebar area.';
 }
 async function osmInsert() {
   const bb = osmAreaBBox(), cats = osmCats();
@@ -6641,13 +6900,16 @@ async function osmInsert() {
   }
   const origin = mode === 'add' && S.geoRef ? S.geoRef.origin : OP.center.slice();
   osmClose();
-  let res = null;
+  let res = null, servers = [];
   const ok = await withBusy('Mengunduh data OpenStreetMap', async (prog) => {
-    prog(null, 'Meminta data dari Overpass API…');
-    const js = await osmFetchOverpass(Geo.overpassQuery(cats, bb));
-    prog(null, `Mengubah ${fmtInt((js.elements || []).length)} objek OSM menjadi garis…`);
+    prog(0, 'Menghubungi server OpenStreetMap…');
+    let dl;
+    try { dl = await osmDownload(cats, bb, prog); }
+    catch (e) { throw e.cancel ? new Error('dibatalkan') : new Error(ovpErrText(e)); }
+    servers = dl.servers;
+    prog(0.97, `Mengubah ${fmtInt(dl.elements.length)} objek OSM menjadi garis…`);
     await nextPaint();
-    res = Geo.parseOverpass(js, { origin, cats, bbox: bb });
+    res = Geo.parseOverpass({ elements: dl.elements }, { origin, cats, bbox: bb });
   }, { note: `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m · ` + Array.from(cats).map(c => Geo.OSM_CATS[c].label).join(', ') });
   if (!ok || !res) { osmOpen(); return; }
   if (!res.layers.size) { toast('Tidak ada data OSM untuk jenis yang dipilih di area ini. Coba area lain atau jenis data lain.', 'warn', 8000); osmOpen(); return; }
@@ -6662,7 +6924,7 @@ async function osmInsert() {
     $('#segSplit').checked = false;
   }
   const parts = Object.entries(res.counts).map(([k, v]) => `${Geo.OSM_CATS[k].label.toLowerCase()} ${fmtInt(v)}`);
-  toast(`Data OSM disisipkan: ${parts.join(', ')}.` + (roads ? ' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).' : '') + ' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).', 'ok', 12000);
+  toast(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).` + (roads ? ' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).' : '') + ' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).', 'ok', 12000);
   refreshAll(); requestDraw();
 }
 function osmInit() {
@@ -7852,7 +8114,7 @@ const INFO = {
   upm9: ['Tahap 9 · Estimasi', `<p>Rumus model dipakai untuk menghitung <b>prediksi</b> di semua segmen: Ŷ = e<sup>b₀ + Σ bᵢ·Xᵢ</sup> − 2. Untuk <b>desain usulan</b>: ubah denah, jalankan lagi analisis dengan pengaturan dan nama kolom yang sama, hitung lagi Metric Step Depth, lalu <em>Terapkan model tersimpan</em> — hasilnya kolom "(usulan)".</p>`],
   upm10: ['Tahap 10 · Visualisasi model', `<p>Tampilkan <b>berdampingan</b>: pergerakan teramati | prediksi (kelas warna sama), atau kondisi eksisting | usulan. Peta <b>residual</b> (skala ln: teramati − prediksi; positif = lebih ramai dari perkiraan) menunjukkan di mana model meleset — sering karena faktor yang belum dimasukkan (pasar, sekolah, parkir). Ekspor PNG untuk laporan.</p>`],
   agSpeed: ['Kecepatan animasi', `<p>Hanya memengaruhi tampilan gerak agen di layar. Hasil <b>Gate Counts</b> sama untuk semua pilihan; pilih <em>tanpa animasi</em> untuk simulasi panjang agar selesai paling cepat.</p>`],
-  osm: ['Sisipkan peta OpenStreetMap', `<p>1) Cari tempat (atau ketik koordinat, <em>Lokasi saya</em>, klik peta) → titik pusat. 2) Atur <b>Lebar area</b>: kotak oranye L × L m berpusat di titik itu. 3) Centang data (jalan, bangunan, air …) → <b>Sisipkan</b>. Koordinat menjadi meter dengan titik pusat sebagai (0, 0); jalan OSM = garis tengah jalan, cocok untuk analisis segmen. Data © kontributor OpenStreetMap (ODbL) — cantumkan di laporan.</p>`],
+  osm: ['Sisipkan peta OpenStreetMap', `<p>1) Cari tempat (atau ketik koordinat, <em>Lokasi saya</em>, klik peta) → titik pusat. 2) Atur <b>Lebar area</b>: kotak oranye L × L m berpusat di titik itu. 3) Centang data (jalan, bangunan, air …) → <b>Sisipkan</b>. Koordinat menjadi meter dengan titik pusat sebagai (0, 0); jalan OSM = garis tengah jalan, cocok untuk analisis segmen. Data diambil dari enam server OSM: bila satu sibuk atau lambat, aplikasi otomatis pindah server dan memecah area menjadi petak. Data © kontributor OpenStreetMap (ODbL) — cantumkan di laporan.</p>`],
   osmArea: ['Lebar area impor', `<p>Area impor = kotak <b>L × L meter</b> yang berpusat di titik (lintang, bujur); radius dari pusat = L ÷ 2. Batas: 50–2.000 m per pengambilan.</p><ul><li><b>300–500 m</b> — satu blok/kawasan kecil: VGA ruang luar, isovist, axial kawasan.</li><li><b>1.000 m</b> — lingkungan: analisis segmen R400–R800.</li><li><b>2.000 m</b> — kawasan kota, area studi UPM (±1–2 km dari tapak). Ambil jalan saja bila bangunan tidak diperlukan, agar cepat.</li></ul><p><b>Efek tepi</b>: segmen di dekat batas kotak kehilangan sebagian jaringannya, sehingga nilai radius besar (n, R2000) di tepi terlalu rendah. Ambil area lebih luas dari tapak yang dianalisis, lalu bahas hasil di bagian tengah.</p>`]
 };
 /* penjelasan dinamis untuk nama atribut (termasuk akhiran radius) */

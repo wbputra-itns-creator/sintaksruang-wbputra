@@ -247,7 +247,31 @@ function setupVGA(walls, s, seedX, seedY) {
   ok(!r.layers.has('OSM_AIR'), 'OSM: sungai di luar bbox tidak menghasilkan garis');
   ok(r.counts.major === 1 && r.counts.building === 2, 'OSM: hitungan objek');
   const q = Geo.overpassQuery(new Set(['major', 'building']), bb);
-  ok(/way\["highway"~"\^\(motorway\|/.test(q) && /relation\["building"\]/.test(q) && /out geom;/.test(q) && q.includes('(-7.7920000,110.3620000,-7.7880000,110.3680000)'), 'OSM: kueri Overpass');
+  ok(/way\["highway"~"\^\(motorway\|/.test(q) && /relation\["building"\]/.test(q) && /out geom qt;/.test(q) && /\[timeout:90\]/.test(q) && /\[timeout:45\]/.test(Geo.overpassQuery(new Set(['building']), [-7.792, 110.362, -7.788, 110.368], 45)) && q.includes('(-7.7920000,110.3620000,-7.7880000,110.3680000)'), 'OSM: kueri Overpass');
+  // petak: 3 × 3 menutup bbox tanpa celah
+  {
+    const bb = [-6.93, 107.60, -6.91, 107.62], P = Geo.splitBBox(bb, 3);
+    const area = P.reduce((a, p) => a + (p[2] - p[0]) * (p[3] - p[1]), 0);
+    ok(P.length === 9 && Math.abs(area - 0.02 * 0.02) < 1e-15 && P[8][2] === bb[2] && P[8][3] === bb[3] && P[0][0] === bb[0], 'OSM: pecah petak');
+    // elemen kembar dari beberapa petak/server hanya disimpan sekali
+    const a = [{ type: 'way', id: 5, tags: {} }, { type: 'way', id: 6 }], b = [{ type: 'way', id: 5 }, { type: 'relation', id: 5 }];
+    const M = Geo.mergeOsmElements([a, b, null]);
+    ok(M.length === 3 && M[0] === a[0], 'OSM: gabung elemen tanpa kembar');
+    // XML API 0.6 → elemen ala Overpass "out geom"
+    const xml = `<?xml version="1.0"?><osm version="0.6"><bounds minlat="-6.92" minlon="107.6" maxlat="-6.91" maxlon="107.61"/>
+      <node id="1" visible="true" lat="-6.9150000" lon="107.6050000"/><node id="2" lat="-6.9151" lon="107.6060"><tag k="amenity" v="cafe"/></node>
+      <node id='3' lon='107.6061' lat='-6.9160'/><node id="4" lat="-6.9149" lon="107.6049"/>
+      <way id="10" visible="true"><nd ref="1"/><nd ref="2"/><nd ref="3"/><tag k="highway" v="residential"/><tag k="name" v="Jl. A &amp; B &#8211; &quot;x&quot;"/></way>
+      <way id="11"><nd ref="1"/><nd ref="4"/><nd ref="2"/><nd ref="1"/><tag k="building" v="yes"/></way>
+      <way id="12"><nd ref="4"/><nd ref="99"/><nd ref="3"/></way>
+      <relation id="20"><member type="way" ref="12" role="outer"/><member type="way" ref="777" role="inner"/><member type="node" ref="1" role=""/><tag k="type" v="multipolygon"/><tag k="building" v="yes"/></relation>
+    </osm>`;
+    const E = Geo.osmXmlToElements(xml), w10 = E.find(e => e.id === 10), r20 = E.find(e => e.id === 20), w12 = E.find(e => e.id === 12);
+    ok(E.length === 4 && w10.type === 'way' && w10.tags.highway === 'residential' && w10.tags.name === 'Jl. A & B – "x"' && w10.geometry.length === 3 && w10.geometry[2].lat === -6.916 && w10.geometry[2].lon === 107.6061, 'OSM XML: way + tag + entitas');
+    ok(w12.geometry[1] === null && r20.type === 'relation' && r20.members.length === 1 && r20.members[0].geometry === w12.geometry && r20.tags.building === 'yes', 'OSM XML: relasi multipolygon & titik hilang');
+    const R = Geo.parseOverpass({ elements: E }, { origin: [107.605, -6.915], cats: new Set(['minor', 'building']), bbox: [-6.92, 107.60, -6.91, 107.61] });
+    ok(R.counts.minor === 1 && R.counts.building === 2 && R.layers.get('OSM_JALAN_LINGKUNGAN').segs.length === 8 && R.layers.get('OSM_BANGUNAN').segs.length === 12, 'OSM XML → layer');
+  }
   console.log('osm: proyeksi, potong bbox, kategori OK');
 }
 console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');

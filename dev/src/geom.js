@@ -681,7 +681,7 @@ Geo.osmCategory = function (t) {
   return null;
 };
 /* kueri Overpass QL untuk kategori terpilih; bbox = [selatan, barat, utara, timur] */
-Geo.overpassQuery = function (cats, bb) {
+Geo.overpassQuery = function (cats, bb, timeoutSec) {
   const B = '(' + bb.map(v => (+v).toFixed(7)).join(',') + ')';
   const q = [];
   const hw = []; for (const k of ['major', 'minor', 'foot']) if (cats.has(k)) hw.push(...Geo.OSM_HW[k]);
@@ -690,7 +690,55 @@ Geo.overpassQuery = function (cats, bb) {
   if (cats.has('water')) q.push(`way["natural"="water"]${B};`, `relation["natural"="water"]${B};`, `way["waterway"~"^(river|canal|stream|drain|riverbank)$"]${B};`);
   if (cats.has('rail')) q.push(`way["railway"~"^(rail|light_rail|subway|tram|narrow_gauge)$"]${B};`);
   if (cats.has('green')) q.push(`way["leisure"~"^(park|garden|playground|pitch)$"]${B};`, `way["landuse"~"^(grass|forest|recreation_ground|village_green)$"]${B};`);
-  return `[out:json][timeout:90];\n(\n  ${q.join('\n  ')}\n);\nout geom;`;
+  return `[out:json][timeout:${timeoutSec || 90}];\n(\n  ${q.join('\n  ')}\n);\nout geom qt;`;
+};
+/* bagi bbox [s,w,n,e] menjadi n × n petak sama besar */
+Geo.splitBBox = function (bb, n) {
+  const out = [], dl = (bb[2] - bb[0]) / n, dw = (bb[3] - bb[1]) / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    out.push([bb[0] + i * dl, bb[1] + j * dw, i === n - 1 ? bb[2] : bb[0] + (i + 1) * dl, j === n - 1 ? bb[3] : bb[1] + (j + 1) * dw]);
+  }
+  return out;
+};
+/* gabungkan elemen dari beberapa petak/server; elemen yang sama (tipe + id) hanya disimpan sekali */
+Geo.mergeOsmElements = function (lists) {
+  const seen = new Map();
+  const anon = [];
+  for (const L of lists) for (const el of L || []) {
+    if (el.id === undefined || el.id === null) { anon.push(el); continue; }
+    const k = el.type + '/' + el.id;
+    if (!seen.has(k)) seen.set(k, el);
+  }
+  return [...seen.values()].concat(anon);
+};
+/* XML API OSM 0.6 (/api/0.6/map) → elemen bergaya Overpass "out geom" */
+Geo.osmXmlToElements = function (xml) {
+  const ent = v => v.replace(/&(lt|gt|quot|apos|amp|#x[0-9a-f]+|#\d+);/gi, (m, e) => {
+    const k = e.toLowerCase();
+    if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'quot') return '"'; if (k === 'apos') return "'"; if (k === 'amp') return '&';
+    return String.fromCodePoint(k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10));
+  });
+  const attrs = t => { const a = {}; t.replace(/([\w:-]+)\s*=\s*("([^"]*)"|'([^']*)')/g, (m, k, q, v1, v2) => { a[k] = ent(v1 !== undefined ? v1 : v2); return m; }); return a; };
+  const tagsOf = body => { const t = {}; body.replace(/<tag\b([^>]*?)\/?>/g, (m, at) => { const a = attrs(at); if (a.k !== undefined) t[a.k] = a.v; return m; }); return t; };
+  const nodes = new Map();
+  xml.replace(/<node\b([^>]*?)(\/>|>)/g, (m, at) => { const a = attrs(at); if (a.id && a.lat !== undefined) nodes.set(a.id, { lat: +a.lat, lon: +a.lon }); return m; });
+  const ways = new Map(), out = [];
+  xml.replace(/<way\b([^>]*?)>([\s\S]*?)<\/way>/g, (m, at, body) => {
+    const a = attrs(at), geom = [];
+    body.replace(/<nd\b([^>]*?)\/?>/g, (mm, nat) => { const n = nodes.get(attrs(nat).ref); geom.push(n ? { lat: n.lat, lon: n.lon } : null); return mm; });
+    const w = { type: 'way', id: +a.id, tags: tagsOf(body), geometry: geom };
+    ways.set(a.id, w); out.push(w); return m;
+  });
+  xml.replace(/<relation\b([^>]*?)>([\s\S]*?)<\/relation>/g, (m, at, body) => {
+    const a = attrs(at), members = [];
+    body.replace(/<member\b([^>]*?)\/?>/g, (mm, mat) => {
+      const b = attrs(mat);
+      if (b.type === 'way' && ways.has(b.ref)) members.push({ type: 'way', ref: +b.ref, role: b.role || '', geometry: ways.get(b.ref).geometry });
+      return mm;
+    });
+    out.push({ type: 'relation', id: +a.id, tags: tagsOf(body), members }); return m;
+  });
+  return out;
 };
 /* ubah respons Overpass menjadi layer garis (meter lokal), dipotong ke bbox */
 Geo.parseOverpass = function (json, opt) {

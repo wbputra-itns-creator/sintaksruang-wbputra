@@ -1,5 +1,22 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.3.2 — Desember 2026
+
+### Diperbaiki
+
+- **Unduhan OpenStreetMap tidak lagi gagal** hanya karena satu server sibuk atau kehabisan waktu. Sebelumnya muncul galat "jawaban server OSM tidak bisa dibaca (kehabisan waktu)". Sekarang:
+  - enam server Overpass dengan pindah server otomatis; urutan server menyesuaikan diri dan diingat browser;
+  - *hedging*: server cadangan ikut dicoba bila server pertama belum menjawab dalam 20 detik;
+  - area dipecah menjadi petak (bangunan ≤ ±700 m); petak yang gagal dipecah lagi; objek kembar digabung;
+  - tunggu-lalu-coba-lagi bila semua server sibuk;
+  - cadangan terakhir: API utama OpenStreetMap untuk petak kecil;
+  - jendela proses menampilkan server yang dipakai dan kemajuan per bagian; tombol Batal menghentikan semua permintaan seketika.
+- Galat akhir, bila semua server gagal, menyebut jawaban tiap server.
+
+### Diuji
+
+- Skenario baru *Server OSM cadangan* di `dev/test/e2e_all.py` (7 kasus) dan uji unit untuk `Geo.splitBBox`, `Geo.mergeOsmElements`, `Geo.osmXmlToElements`.
+
 ## 1.3.1 — Desember 2026
 
 ### Berubah

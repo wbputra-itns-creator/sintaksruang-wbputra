@@ -59,21 +59,47 @@ Setelah disisipkan:
 
 - **Butuh internet.** Data dan ubin diambil dari server OSM saat itu juga. Setelah disisipkan dan disimpan sebagai proyek, denah bisa dibuka tanpa internet. Hanya peta latarnya yang perlu internet.
 - **Kelengkapan data** bergantung pada pemetaan sukarelawan OSM. Di beberapa wilayah Indonesia, bangunan atau gang kecil belum lengkap. Periksa dengan peta latar atau survei, lalu tambah atau hapus garis dengan alat gambar.
-- **Server sibuk.** Bila muncul "server OSM sedang sibuk" atau "kehabisan waktu", coba lagi beberapa menit kemudian, atau perkecil area. Aplikasi otomatis mencoba server Overpass cadangan.
+- **Server sibuk atau lambat ditangani otomatis** (lihat bagian berikut). Pesan galat hanya muncul bila *semua* server gagal; pesan itu menyebut jawaban tiap server. Bila terjadi, coba lagi beberapa menit kemudian atau perkecil lebar area.
 - **Skala.** Jangan menerapkan *Skala koordinat* pada data OSM (sudah dalam meter). Bila diskalakan, posisi geografis dilepas dan peta latar dimatikan.
+
+## Unduhan tahan gangguan (banyak server)
+
+Mahasiswa sering mengunduh pada jam yang sama, dan server Overpass publik kadang sibuk atau kehabisan waktu. Karena itu, SintaksRuang memakai beberapa lapis cadangan:
+
+1. **Enam server Overpass:**
+   - `overpass-api.de`;
+   - `maps.mail.ru` (VK);
+   - `overpass.private.coffee`;
+   - `overpass.kumi.systems`;
+   - `z.overpass-api.de`;
+   - `lz4.overpass-api.de`.
+
+   Server yang terakhir berhasil dicoba lebih dulu, dan urutannya diingat browser. Server yang sibuk, lambat, atau mati diistirahatkan sementara dan dipindah ke belakang antrean.
+2. **Pindah server otomatis.** Jawaban "sibuk" (HTTP 429), kelebihan beban (502/503/504), "runtime error / Query timed out", atau jawaban yang tidak bisa dibaca langsung dialihkan ke server berikutnya.
+3. **Hedging.** Bila server pertama belum menjawab dalam 20 detik, server berikutnya ikut dicoba. Jawaban pertama yang sah dipakai, dan permintaan lainnya dibatalkan.
+4. **Area dipecah menjadi petak:**
+   - jalan dan rel diambil sekaligus;
+   - bangunan, air, dan taman diambil per petak ≤ ±700 m (area 1.000 m = 4 petak, 2.000 m = 9 petak), paling banyak dua petak bersamaan;
+   - petak yang tetap gagal di semua server dipecah lagi menjadi 4, hingga ±160 m;
+   - objek yang muncul di beberapa petak hanya disimpan sekali.
+5. **Semua server sibuk:** aplikasi menunggu 10 lalu 20 detik, kemudian mencoba lagi.
+6. **Cadangan terakhir.** Petak kecil (≤ 600 m) yang gagal di semua server Overpass diambil dari **API utama OpenStreetMap** (`api.openstreetmap.org`, format XML). API ini memakai infrastruktur yang terpisah dari Overpass.
+
+Jendela proses menampilkan server yang sedang dipakai dan jumlah bagian yang selesai. Pesan akhir menyebut server yang benar-benar dipakai. Tombol **Batal** menghentikan semua permintaan seketika.
 
 ## Lisensi dan atribusi
 
 - Data © **kontributor OpenStreetMap**, lisensi **ODbL** (<https://www.openstreetmap.org/copyright>).
 - Cantumkan "© kontributor OpenStreetMap" pada gambar dan laporan yang memakai data atau peta latar ini. Aplikasi otomatis menuliskannya di pojok kanan bawah kanvas dan di ekspor PNG.
-- Layanan yang dipakai: ubin `tile.openstreetmap.org`, pencarian Nominatim (`nominatim.openstreetmap.org`), dan Overpass API (`overpass-api.de`, cadangan `overpass.kumi.systems`). Layanan ini gratis dengan aturan pemakaian wajar. Pencarian hanya dikirim saat tombol **Cari** ditekan, bukan saat mengetik.
+- Layanan yang dipakai: ubin `tile.openstreetmap.org`, pencarian Nominatim (`nominatim.openstreetmap.org`), Overpass API (enam server, lihat di atas), dan cadangan API utama OSM (`api.openstreetmap.org`). Layanan ini gratis dengan aturan pemakaian wajar. Pencarian hanya dikirim saat tombol **Cari** ditekan, bukan saat mengetik.
 
 ## Catatan teknis (untuk pengembang)
 
 - **Kode:**
-  - `dev/src/app7_osm.js`: jendela pemilih, peta latar, unduhan;
-  - `dev/src/geom.js`: `Geo.overpassQuery`, `Geo.parseOverpass`, `Geo.clipSeg`, `Geo.lonLatToLocal`/`localToLonLat`.
+  - `dev/src/app7_osm.js`: jendela pemilih, peta latar, unduhan banyak server (`OSM_OVERPASS`, `ovpRace`, `ovpFetchArea`, `osmDownload`, `osmApiMap`);
+  - `dev/src/geom.js`: `Geo.overpassQuery`, `Geo.parseOverpass`, `Geo.splitBBox`, `Geo.mergeOsmElements`, `Geo.osmXmlToElements`, `Geo.clipSeg`, `Geo.lonLatToLocal`/`localToLonLat`.
+- **Mengubah daftar server:** edit `OSM_OVERPASS` di `app7_osm.js`. Waktu tunggu ada di objek `OVP` (`hedge`, `timeout`, `timeoutTile`, `busyWait`, `apiTimeout`).
 - **Proyeksi:** ekuirektangular lokal, `x = (λ−λ₀)·R·cos φ₀`, `y = (φ−φ₀)·R` dengan R = 6.371.008,8 m. Galat di bawah 0,1% untuk area beberapa kilometer.
 - **Header Cloudflare.** Situs memakai `Cross-Origin-Embedder-Policy: require-corp` (untuk memori bersama). Ubin dimuat dengan `crossOrigin="anonymous"`, dan server OSM mengirim `Access-Control-Allow-Origin: *`, sehingga tetap bisa dimuat dan ekspor PNG tidak terblokir. Tidak perlu mengubah `_headers`.
 - **Posisi geografis** disimpan di file proyek (`geoRef.origin = [bujur, lintang]`), bersama status peta latar.
-- **Pengujian:** uji unit (`npm test`, bagian "OSM") memeriksa proyeksi, pemotongan, kategori, dan kueri. Uji browser memakai jawaban tiruan dari server OSM: alur cari → titik pusat & lebar area (klik peta, ketik koordinat, pilihan cepat, batas 50–2.000 m) → sisipkan → analisis segmen → ekspor PNG → simpan/muat proyek → sisipan kedua, serta pesan galat saat tidak ada koneksi.
+- **Pengujian:** uji unit (`npm test`, bagian "OSM") memeriksa proyeksi, pemotongan, kategori, dan kueri. Uji browser memakai jawaban tiruan dari server OSM: alur cari → titik pusat & lebar area (klik peta, ketik koordinat, pilihan cepat, batas 50–2.000 m) → sisipkan → analisis segmen → ekspor PNG → simpan/muat proyek → sisipan kedua, serta pesan galat saat tidak ada koneksi. Skenario *Server OSM cadangan* menguji: server utama menjawab "Query timed out" → pindah server; semua server menolak area > 600 m → area dipecah dan hasilnya identik dengan unduhan normal; semua Overpass rusak untuk bangunan → API OSM; server lambat → hedging; semua sibuk → tunggu lalu berhasil; tanpa internet → pesan jelas; batal → berhenti < 2 detik.
