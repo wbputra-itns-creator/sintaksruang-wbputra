@@ -305,15 +305,22 @@
       <div class="osmmap" id="osmMap">
         <div id="osmTiles"></div>
         <div id="osmExisting" class="osmexisting" hidden title="Denah yang sudah ada"></div>
-        <div id="osmRect" class="osmrect" hidden></div>
+        <div id="osmRect" class="osmrect" hidden><span id="osmRectLbl"></span></div>
+        <div id="osmPin" class="osmpin" hidden></div>
         <div class="osmzoom"><button type="button" id="osmZin" title="Perbesar">+</button><button type="button" id="osmZout" title="Perkecil">−</button><span id="osmZoom"></span></div>
         <div class="osmattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">kontributor OpenStreetMap</a></div>
       </div>
       <div class="osmside">
         <div class="row"><input type="text" id="osmQ" placeholder="Cari tempat atau koordinat (−6.2, 106.8)" style="flex:1"><button class="btn sm" id="osmSearchBtn" type="button">Cari</button></div>
         <div id="osmResults" class="osmresults"></div>
-        <div class="btnrow"><button class="btn sm" id="osmLocate" type="button">📍 Lokasi saya</button><button class="btn sm" id="osmRectBtn" type="button">⬚ Pilih area</button><button class="btn sm" id="osmClearRect" type="button">Pakai tampilan peta</button></div>
-        <p class="tip small" id="osmHint"></p>
+        <div class="btnrow"><button class="btn sm" id="osmLocate" type="button">📍 Lokasi saya</button><button class="btn sm" id="osmFitBtn" type="button">⤢ Tampilkan seluruh kotak</button></div>
+        <p class="tip small" id="osmHint">Kotak oranye = area yang akan diimpor. Seret peta untuk menggeser, <b>klik peta</b> untuk memindahkan titik pusat.</p>
+        <div class="osmfields">
+          <div class="row"><label for="osmLat">Lintang (lat)</label><input type="text" id="osmLat" inputmode="decimal" placeholder="-6.921846" autocomplete="off"></div>
+          <div class="row"><label for="osmLon">Bujur (lon)</label><input type="text" id="osmLon" inputmode="decimal" placeholder="107.607083" autocomplete="off"></div>
+          <div class="row"><label for="osmW">Lebar area (m)</label><input type="number" id="osmW" min="50" max="2000" step="50" value="1000"></div>
+          <div class="osmchips" id="osmWChips"><button type="button" data-w="300">300 m</button><button type="button" data-w="500">500 m</button><button type="button" data-w="1000">1.000 m</button><button type="button" data-w="2000">2.000 m</button></div>
+        </div>
         <div class="osminfo" id="osmInfo"></div>
         <h4>Data yang disisipkan</h4>
         <div id="osmCats" class="osmcats">
@@ -325,6 +332,7 @@
           <label class="chk"><input type="checkbox" value="rail"> Rel kereta <small>→ Abaikan</small></label>
           <label class="chk"><input type="checkbox" value="green"> Taman &amp; ruang hijau <small>→ Abaikan</small></label>
         </div>
+        <p class="tip small" id="osmFair">Maksimum <b>2.000 × 2.000 m</b> per pengambilan. Di pusat kota yang padat disarankan <b>≤ 1.000 m</b> bila bangunan ikut diambil, supaya cepat. Server OpenStreetMap gratis untuk pemakaian wajar: hindari mengambil area besar berulang-ulang.</p>
         <p class="tip small">Koordinat diubah ke meter. Jalan OSM adalah garis tengah jalan (<em>road centre line</em>): cocok untuk analisis <b>segmen</b>. Untuk analisis axial, gambar garis axial di atas peta latar. Data © kontributor OpenStreetMap (ODbL); cantumkan atribusi ini di laporan.</p>
         <div class="askbtns"><button class="btn" id="osmCancel" type="button">Batal</button><button class="btn primary" id="osmGo" type="button">Sisipkan ke denah</button></div>
       </div>

@@ -1,20 +1,31 @@
 # Sisipkan peta dari OpenStreetMap
 
-Fitur ini (SintaksRuang 1.2) mengambil data jalan, bangunan, dan sungai dari **OpenStreetMap (OSM)** langsung ke denah, tanpa file DXF. Ada juga **peta latar OSM** di bawah denah, yang berguna untuk menggambar garis axial di atas peta.
+Fitur ini (sejak SintaksRuang 1.2; pemilih area berbentuk kotak tetap sejak 1.3.1) mengambil data jalan, bangunan, dan sungai dari **OpenStreetMap (OSM)** langsung ke denah, tanpa file DXF. Ada juga **peta latar OSM** di bawah denah, yang berguna untuk menggambar garis axial di atas peta.
 
 ## Cara pakai
 
 1. Klik **🗺 Sisipkan peta dari OpenStreetMap** di panel *1 Denah & layer*, atau **File → Sisipkan peta dari OpenStreetMap…**.
-2. Cari lokasi dengan salah satu cara berikut:
-   - ketik nama tempat atau alamat (mis. `Malioboro, Yogyakarta`) lalu klik **Cari**, kemudian klik salah satu hasilnya;
-   - ketik koordinat `lintang, bujur` (mis. `-7.7926, 110.3658`, atau `-7,7926 110,3658` dengan koma desimal);
+2. Tentukan **titik pusat** area dengan salah satu cara berikut:
+   - ketik nama tempat atau alamat (mis. `Bandung` atau `Malioboro, Yogyakarta`) lalu klik **Cari**. Hasil pertama langsung menjadi titik pusat; klik hasil lain untuk menggantinya;
+   - ketik koordinat `lintang, bujur` di kotak cari (mis. `-6.921846, 107.607083`, atau `-6,921846 107,607083` dengan koma desimal), atau isi kolom **Lintang (lat)** dan **Bujur (lon)**;
    - klik **📍 Lokasi saya**;
-   - geser peta (seret) dan zoom (roda mouse, cubit, tombol +/−).
-3. Tentukan area:
-   - **⬚ Pilih area**, lalu seret di peta untuk menggambar kotak. Shift+seret juga bisa;
-   - tanpa kotak, area = tampilan peta saat itu (**Pakai tampilan peta**).
+   - **klik peta**: titik yang diklik menjadi pusat. Seret peta untuk menggeser (tidak mengubah pusat), roda mouse/cubit/tombol +/− untuk zoom.
+3. Atur **Lebar area (m)**, atau klik pilihan cepat **300 m · 500 m · 1.000 m · 2.000 m**.
 
-   Ukuran area tampil di panel kanan. Batasnya **6 km²** bila bangunan ikut diunduh, dan **60 km²** untuk jalan saja.
+   Area impor selalu berupa **kotak L × L meter** yang berpusat di titik tersebut (radius dari pusat = L ÷ 2), digambar sebagai **kotak oranye** dengan label ukurannya. Batasnya sama dengan cad.iclass.id:
+   - minimum 50 m, maksimum **2.000 × 2.000 m** per pengambilan;
+   - di pusat kota yang padat disarankan **≤ 1.000 m** bila bangunan ikut diambil, supaya cepat;
+   - server OpenStreetMap gratis untuk pemakaian wajar, jadi hindari mengambil area besar berulang-ulang.
+
+   | Lebar | Cocok untuk |
+   |---|---|
+   | 300–500 m | satu blok/kawasan kecil: VGA ruang luar, isovist, axial kawasan |
+   | 1.000 m | lingkungan: analisis segmen R400–R800 |
+   | 2.000 m | kawasan kota, area studi UPM (±1–2 km dari tapak); ambil jalan saja bila bangunan tidak diperlukan |
+
+   **Efek tepi:** segmen di dekat batas kotak kehilangan sebagian jaringannya, sehingga nilai radius besar (n, R2000) di tepi terlalu rendah. Ambil area lebih luas dari tapak yang dianalisis, lalu bahas hasil di bagian tengah.
+
+   Titik pusat dan lebar terakhir diingat browser untuk pemakaian berikutnya.
 4. Centang jenis data:
 
    | Data | Tag OSM | Nama layer | Peran |
@@ -31,7 +42,7 @@ Fitur ini (SintaksRuang 1.2) mengambil data jalan, bangunan, dan sungai dari **O
 
 Setelah disisipkan:
 
-- koordinat menjadi **meter** (proyeksi lokal dengan titik asal di tengah area), dan semua garis dipotong rapi di tepi area;
+- koordinat menjadi **meter** (proyeksi lokal dengan titik pusat sebagai titik asal (0, 0)), dan semua garis dipotong rapi di tepi kotak;
 - **peta latar OSM** langsung tampil. Tombol nyala/mati dan kecerahannya ada di panel kanan *Tampilan* (**Peta latar OSM**) dan di menu **Tampilan → Peta latar OSM**;
 - bila jalan ikut diunduh, sumber analisis segmen otomatis diatur ke **As jalan**, dengan sambungan hanya di simpul OSM. Jadi jalan layang yang hanya bersilangan di gambar tidak dianggap tersambung;
 - sisipan berikutnya (mode *Tambahkan*) memakai titik asal yang sama, sehingga posisinya pas.
@@ -65,4 +76,4 @@ Setelah disisipkan:
 - **Proyeksi:** ekuirektangular lokal, `x = (λ−λ₀)·R·cos φ₀`, `y = (φ−φ₀)·R` dengan R = 6.371.008,8 m. Galat di bawah 0,1% untuk area beberapa kilometer.
 - **Header Cloudflare.** Situs memakai `Cross-Origin-Embedder-Policy: require-corp` (untuk memori bersama). Ubin dimuat dengan `crossOrigin="anonymous"`, dan server OSM mengirim `Access-Control-Allow-Origin: *`, sehingga tetap bisa dimuat dan ekspor PNG tidak terblokir. Tidak perlu mengubah `_headers`.
 - **Posisi geografis** disimpan di file proyek (`geoRef.origin = [bujur, lintang]`), bersama status peta latar.
-- **Pengujian:** uji unit (`npm test`, bagian "OSM") memeriksa proyeksi, pemotongan, kategori, dan kueri. Uji browser memakai jawaban tiruan dari server OSM: alur cari → pilih area → sisipkan → analisis segmen → ekspor PNG → simpan/muat proyek → sisipan kedua, serta pesan galat saat tidak ada koneksi.
+- **Pengujian:** uji unit (`npm test`, bagian "OSM") memeriksa proyeksi, pemotongan, kategori, dan kueri. Uji browser memakai jawaban tiruan dari server OSM: alur cari → titik pusat & lebar area (klik peta, ketik koordinat, pilihan cepat, batas 50–2.000 m) → sisipkan → analisis segmen → ekspor PNG → simpan/muat proyek → sisipan kedua, serta pesan galat saat tidak ada koneksi.

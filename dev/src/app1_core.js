@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.3.1';
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));

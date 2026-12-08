@@ -1,5 +1,19 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.3.1 — Desember 2026
+
+### Berubah
+
+- **Pemilih area OpenStreetMap kini berupa kotak tetap**, seperti cad.iclass.id:
+  - titik pusat ditentukan lewat pencarian (hasil pertama langsung dipakai), koordinat, *Lokasi saya*, atau **klik peta**;
+  - **Lebar area (m)** diisi langsung, dengan pilihan cepat 300 / 500 / 1.000 / 2.000 m; radius dari pusat = setengahnya;
+  - kotak oranye dengan label ukuran dan penanda titik pusat selalu terlihat;
+  - batasnya 50–2.000 m per pengambilan, dengan saran ≤ 1.000 m bila bangunan ikut diambil di pusat kota padat;
+  - titik pusat menjadi titik asal koordinat (0, 0);
+  - titik pusat dan lebar terakhir diingat browser.
+- Tombol *Pilih area*, *Pakai tampilan peta*, dan Shift+seret di jendela OSM dihapus, karena area tidak lagi bergantung pada tampilan peta.
+- Tombol (i) baru di *Lebar area* menjelaskan pilihan lebar untuk VGA, segmen, dan UPM, serta efek tepi.
+
 ## 1.3 — Desember 2026
 
 Fokus: tutorial **Urban Performance Model** UCL dan alat bantu belajar untuk mahasiswa.

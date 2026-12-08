@@ -26,7 +26,7 @@ SintaksRuang dibuat untuk **pendidikan**. Mahasiswa dipandu di setiap tahap anal
   - Fit Y by X / Jalankan model;
   - Summary of Fit, Analysis of Variance, Parameter Estimates, dan rumus prediksi.
 - **Jendela Tabel data:** tabel, *Hitungan → per jam*, dan *Impor CSV*.
-- **Jendela Sisipkan peta OSM:** judul dan pilihan data yang disisipkan.
+- **Jendela Sisipkan peta OSM:** judul, lebar area (termasuk efek tepi), dan pilihan data yang disisipkan.
 
 **Penjelasan kolom bersifat dinamis.** Untuk kolom seperti `T1024 Choice R800 metric`, penjelasannya menguraikan bagian-bagiannya:
 

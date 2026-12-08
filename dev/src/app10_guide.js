@@ -6,7 +6,12 @@
 /* ---------- tooltip ---------- */
 const TIPS = {
   '#btnOpen': 'Buka DXF (CAD), GeoJSON, TXT/CSV garis, atau proyek .srproj.json. Map → Import di depthmapX.',
-  '#btnOsm': 'Tanpa DXF: unduh jalan, bangunan, sungai dari OpenStreetMap untuk area yang Anda pilih.',
+  '#btnOsm': 'Tanpa DXF: unduh jalan, bangunan, sungai dari OpenStreetMap untuk kotak L × L m di sekitar titik yang Anda pilih.',
+  '#osmLat': 'Lintang titik pusat (negatif = selatan khatulistiwa). Bisa diketik langsung, koma atau titik desimal.',
+  '#osmLon': 'Bujur titik pusat (Indonesia ±95 sampai 141).',
+  '#osmW': 'Lebar sisi kotak area impor, 50–2.000 m. Radius dari pusat = setengahnya.',
+  '#osmWChips': 'Pilihan cepat lebar area.',
+  '#osmFitBtn': 'Perbesar/perkecil peta agar seluruh kotak oranye terlihat.',
   '#btnSave': 'Simpan seluruh pekerjaan (garis, analisis, kolom data, gate, model) ke file .srproj.json.',
   '#btnExportPng': 'Ekspor peta yang tampil sebagai PNG resolusi tinggi lengkap dengan legenda.',
   '#gridSize': 'SOP: mulai dari sel 0,5–1 m untuk bangunan (2–5 m untuk ruang kota). Pastikan setiap ruang, termasuk koridor, terisi minimal satu sel. Coba beberapa ukuran.',

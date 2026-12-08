@@ -509,7 +509,7 @@ const HELP = {
   <ol>
     <li><b>Siapkan denah</b> di CAD: simpan sebagai <b>DXF</b> (ASCII). Pisahkan layer dinding, garis axial, dan perabot. Lihat tab <em>Menyiapkan DXF</em>.</li>
     <li><b>Buka file</b> (atau seret ke panel kiri). Periksa ukuran & satuan; bila denah dalam milimeter, gunakan <em>Skala koordinat → mm → meter</em>.</li>
-    <li>Tidak punya DXF? Klik <b>🗺 Sisipkan peta dari OpenStreetMap</b> (atau <em>File → Sisipkan peta dari OpenStreetMap</em>): cari tempat, pilih area, lalu jalan, bangunan, dan sungai diunduh sebagai layer dalam meter, lengkap dengan peta latar. Butuh koneksi internet.</li>
+    <li>Tidak punya DXF? Klik <b>🗺 Sisipkan peta dari OpenStreetMap</b> (atau <em>File → Sisipkan peta dari OpenStreetMap</em>): cari tempat (atau klik peta) sebagai titik pusat, atur lebar area (kotak 50–2.000 m), lalu jalan, bangunan, dan sungai diunduh sebagai layer dalam meter, lengkap dengan peta latar. Butuh koneksi internet.</li>
     <li><b>Atur peran layer</b>: <em>Dinding</em> (menghalangi pandangan), <em>Axial / As jalan</em> (untuk analisis axial & segmen), <em>Abaikan</em>.</li>
     <li><b>VGA</b>: tentukan ukuran sel (umumnya 0,5–1 m untuk bangunan), klik <em>Isi ruang</em>, klik di dalam ruang-ruang yang ingin dianalisis, lalu <em>Jalankan VGA</em>.</li>
     <li><b>Axial / Segmen</b>: klik tombol jalankan. Peta hasil muncul di tab <em>Axial</em> atau <em>Segmen</em>.</li>

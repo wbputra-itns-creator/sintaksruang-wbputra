@@ -317,14 +317,56 @@ async def sc_upm(b, t):
 async def sc_osm(b, t):
     page = await new_page(b)
     await page.click('#btnOsm'); await page.wait_for_timeout(500)
-    await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(500)
-    await page.click('.osmres'); await page.wait_for_timeout(400)
+    # belum ada titik pusat → tombol sisipkan nonaktif dan ada petunjuk
+    t.check(await page.evaluate("document.querySelector('#osmGo').disabled && /belum dipilih/.test(document.querySelector('#osmInfo').textContent)"), 'tanpa titik pusat: tombol Sisipkan tidak nonaktif')
+    await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(600)
+    # hasil pertama langsung menjadi titik pusat; kotak oranye & isian lintang/bujur terisi
+    st = await page.evaluate("[OP.center && OP.center[1], document.querySelector('#osmLat').value, document.querySelector('#osmLon').value, !document.querySelector('#osmRect').hidden, document.querySelector('#osmGo').disabled]")
+    t.check(st[0] and abs(st[0] + 7.7926) < 1e-6 and st[1] == '-7.792600' and st[2] == '110.365800' and st[3] and not st[4], f'hasil cari tidak menjadi titik pusat {st}')
+    # kotak oranye L × L m: ukuran di layar sesuai lebar area
+    for w in ['300', '2000', '1000']:
+        await page.click(f'#osmWChips button[data-w="{w}"]'); await page.wait_for_timeout(150)
+        sz = await page.evaluate("(() => { const bb = osmAreaBBox(); return bboxSizeM(bb); })()")
+        lbl = await page.inner_text('#osmRectLbl')
+        t.check(abs(sz[0] - int(w)) < 0.5 and abs(sz[1] - int(w)) < 0.5 and lbl.startswith(f'{int(w):,}'.replace(',', '.')), f'lebar {w}: kotak {sz} label {lbl}')
+        box = await page.evaluate("(() => { const m = document.querySelector('#osmMap').getBoundingClientRect(), r = document.querySelector('#osmRect').getBoundingClientRect(); return [r.left >= m.left - 1, r.top >= m.top - 1, r.right <= m.right + 1, r.bottom <= m.bottom + 1]; })()")
+        t.check(all(box), f'lebar {w}: kotak tidak terlihat utuh {box}')
+    # lebar di luar batas → dibatasi 2000 m
+    await page.fill('#osmW', '3500'); await page.press('#osmW', 'Enter'); await page.dispatch_event('#osmW', 'change'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate('OP.width') == 2000 and 'maksimum' in (await toast_last(page)).lower(), 'lebar > 2000 tidak dibatasi')
+    await page.fill('#osmW', '20'); await page.dispatch_event('#osmW', 'change'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate('OP.width') == 50, 'lebar < 50 tidak dibatasi')
+    await page.click('#osmWChips button[data-w="1000"]')
+    # ketik koordinat (koma desimal) → titik pusat pindah
+    await page.fill('#osmLat', '-6,921846'); await page.fill('#osmLon', '107.607083'); await page.dispatch_event('#osmLon', 'change'); await page.wait_for_timeout(150)
+    c = await page.evaluate('OP.center')
+    t.check(abs(c[1] + 6.921846) < 1e-9 and abs(c[0] - 107.607083) < 1e-9, f'ketik koordinat gagal {c}')
+    # geser peta tidak memindahkan titik pusat; klik peta memindahkan
+    m = await page.evaluate("(() => { const r = document.querySelector('#osmMap').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    cx, cy = m[0] + m[2] / 2, m[1] + m[3] / 2
+    await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 120, cy + 40, steps=6); await page.mouse.up(); await page.wait_for_timeout(150)
+    c2 = await page.evaluate('OP.center')
+    t.check(c2 == c, 'menggeser peta ikut memindahkan titik pusat')
+    await page.mouse.click(cx - 60, cy - 30); await page.wait_for_timeout(150)
+    c3 = await page.evaluate('OP.center')
+    t.check(c3 != c and await page.evaluate("Math.abs(parseFloat(document.querySelector('#osmLat').value) - OP.center[1]) < 1e-6"), 'klik peta tidak memindahkan titik pusat')
+    pin = await page.evaluate("(() => { const p = document.querySelector('#osmPin').getBoundingClientRect(); return [p.left + p.width / 2, p.top + p.height / 2]; })()")
+    t.check(abs(pin[0] - (cx - 60)) < 2 and abs(pin[1] - (cy - 30)) < 2, f'penanda pusat tidak di titik klik {pin}')
+    # kembali ke hasil pencarian
+    await page.click('.osmres'); await page.wait_for_timeout(200)
     await page.click('#osmGo')
     for _ in range(80):
         await page.wait_for_timeout(150)
         if not await page.evaluate('S.busy') and await page.evaluate('S.layers.length > 0'): break
     t.check(await page.evaluate("S.layers.some(l => l.name === 'OSM_BANGUNAN' && l.role === 'wall')"), 'OSM tanpa bangunan')
     t.check(await page.evaluate('!!S.geoRef && S.basemap.on'), 'OSM tanpa georef/peta latar')
+    g = await page.evaluate("[S.geoRef.origin, (() => { const b = planBBox(); return [b.x0, b.x1, b.y0, b.y1]; })()]")
+    t.check(abs(g[0][1] + 7.7926) < 1e-9 and abs(g[0][0] - 110.3658) < 1e-9, f'titik asal koordinat ≠ titik pusat {g[0]}')
+    t.check(g[1][0] >= -500.5 and g[1][1] <= 500.5 and g[1][1] - g[1][0] > 990, f'data tidak terpotong pada kotak 1000 m {g[1]}')
+    # buka lagi: kotak berpusat di denah, lebar diingat
+    await page.click('#btnOsm'); await page.wait_for_timeout(400)
+    t.check(await page.evaluate("OP.width === 1000 && !document.querySelector('#osmRect').hidden"), 'buka lagi: kotak/lebar tidak diingat')
+    await page.click('#osmCancel'); await page.wait_for_timeout(150)
     await page.evaluate("openStep('stepSeg')"); await page.click('#btnRunSeg'); await idle(page)
     # stasiun jauh dari jalan → pesan peringatan, tidak ada yang dipilih
     await later(page, 'osmStopsSelect()'); await ask_ok(page); await idle(page); await page.wait_for_timeout(300)
