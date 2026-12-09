@@ -236,7 +236,7 @@ async function checkVgaBudget(opt, what, retry) {
       `${what} dengan ukuran sel <b>${fmtDec(s)} ${u}</b> diperkirakan cukup berat:${estTable(n, opt)}
        Perkiraan ini tergantung kecepatan komputer. Selama berjalan, pop-up kemajuan tampil dan Anda bisa membatalkan kapan saja.<br><br>
        Alternatif lebih cepat: sel <b>${fmtDec(s2)} ${u}</b> → ± ${fmtInt(n2)} sel, ± ${fmtDur(e2.t)}.`
-       + (noIso ? '<br>' + tr(`Atau hilangkan centang <b>Properti isovist</b>: ukuran global dan lokal tetap dihitung (± ${fmtDur(noIso.t)}). Properti isovist paling berguna untuk denah bangunan; untuk kawasan kota dari OSM, pakai alat Isovist di titik-titik tertentu.`) : ''),
+       + (noIso ? '<br>' + tr(`Atau hilangkan centang <b>Properti isovist</b>: ukuran global dan lokal tetap dihitung (± ${fmtDur(noIso.t)}). Tetap jalankan bila bidang pandang penting untuk studi Anda, mis. jalur evakuasi.`) : ''),
       btns);
     if (v === 'use') { if (changeGrid(s2)) await retry(); return false; }
     if (v === 'noiso') { $('#vgaIso').checked = false; status('Properti isovist tidak dihitung kali ini (centang dihilangkan).'); return true; }

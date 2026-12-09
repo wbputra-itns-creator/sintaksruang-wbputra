@@ -613,19 +613,19 @@ async function osmInsert() {
     $('#segSplit').checked = false;
     $('#segMergeOn').checked = true; $('#segMergeOn').dispatchEvent(new Event('change'));
   }
-  // kawasan kota: properti isovist per sel sangat berat (ribuan dinding) dan jarang diperlukan → centang dihilangkan
-  const isoOff = !!res.counts.building && $('#vgaIso').checked;
-  if (isoOff) $('#vgaIso').checked = false;
+  // kawasan kota: properti isovist per sel bisa lama (ribuan dinding). Centang TIDAK diubah — mahasiswa yang memutuskan
+  // (mis. studi jalur evakuasi justru membutuhkannya); cukup diberi tahu bila sedang tercentang.
+  const isoOn = !!res.counts.building && $('#vgaIso').checked;
   const parts = Object.entries(res.counts).map(([k, v]) => `${tr(Geo.OSM_CATS[k].label).toLowerCase()} ${fmtInt(v)}`);
   toast(tr(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).`) + (roads ? tr(' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).') : '') + tr(' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).')
-    + (isoOff ? tr(' Centang "Properti isovist" (VGA) dihilangkan karena untuk kawasan kota perhitungannya sangat lama; centang lagi bila memang diperlukan.') : ''), 'ok', 14000);
+    + (isoOn ? tr(' "Properti isovist" (VGA) tercentang: untuk kawasan kota perhitungannya bisa lama; perkiraan waktunya ditampilkan sebelum VGA berjalan.') : ''), 'ok', 14000);
   refreshAll(); requestDraw();
 }
 function osmInit() {
-  // pengingat saat "Properti isovist" dicentang pada denah berisi bangunan OSM (keputusan tetap di tangan pengguna)
+  // informasi saat "Properti isovist" dicentang pada denah berisi bangunan OSM (keputusan tetap di tangan pengguna)
   $('#vgaIso').addEventListener('change', () => {
     if ($('#vgaIso').checked && S.layers.some(l => l.osm && l.role === 'wall'))
-      toast('Properti isovist untuk kawasan kota bisa sangat lama (ribuan dinding). Sebelum VGA berjalan, perkiraan waktunya ditampilkan; bila lama, Anda bisa memilih menjalankan tanpa properti isovist.', 'warn', 9000);
+      toast('Properti isovist pada kawasan kota butuh waktu lebih lama (banyak dinding), tetapi penting bila bidang pandang adalah inti studi Anda, mis. jalur evakuasi. Perkiraan waktunya ditampilkan sebelum VGA berjalan.', 'ok', 9000);
   });
   $('#btnOsm').onclick = osmOpen;
   $('#osmClose').onclick = osmClose;

@@ -481,5 +481,6 @@ async function rpSecJgraph(o) {
     h += rpH2(RL('Kesimpulan', 'Conclusions'));
     h += '<ul class="concl">' + sm.concl.map(c => `<li>${rpE(tc(c))}</li>`).join('') + '</ul>';
   }
+  h += rpValSection('jg', o);
   return h;
 }

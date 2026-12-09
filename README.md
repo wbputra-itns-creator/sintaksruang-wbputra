@@ -38,6 +38,7 @@ Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). T
 | **Belajar** | **Tooltip dua tingkat**: kalimat sederhana untuk pemula + contoh, lalu istilah teknis/padanan depthmapX di baris kecil. Tombol **(i)** di setiap bagian fitur (panel, kontrol, kartu tahap, setiap nama kolom, tabel hasil regresi), termasuk arti **n, R1, R2, R3, R800 metric, R1.00**; **sorotan oranye** pada tombol/perintah berikutnya dan nomor tahap berikutnya (tahap selesai = ✔); tooltip dengan padanan depthmapX/JMP; tiga tur pemandu (kota, bangunan, UPM). Lihat [`docs/PANDUAN_BELAJAR.md`](docs/PANDUAN_BELAJAR.md) |
 | **Ekspor** | PNG (dengan legenda & skala), CSV atribut, GeoJSON (untuk QGIS), DXF garis, simpan/buka proyek (`.srproj.json`, termasuk riwayat pengaturan analisis) |
 | **Laporan A4** | *Laporan → Cetak laporan (A4)*: pratinjau A4 yang bisa diedit, dicetak/disimpan PDF, atau diunduh HTML, dalam Bahasa Indonesia atau Inggris. Isinya untuk setiap analisis: pengaturan, rumus bernomor, algoritma, peta heatmap/axial/segmen, scatter plot, statistik, data hasil, **validasi** (intelligibility, synergy, data pengamatan per radius, efek tepi, kesesuaian depthmapX; untuk regresi: LOOCV/PRESS, Jarque–Bera, Breusch–Pagan, jarak Cook, VIF), **pembahasan metode** siap pakai untuk artikel, **kesimpulan**, daftar pustaka, dan lampiran. Kartu **Kesimpulan** otomatis di panel kanan. Lihat [`docs/LAPORAN.md`](docs/LAPORAN.md) |
+| **Validasi independen** | Setiap laporan memuat **verifikasi ulang perhitungan**. Setiap ukuran dihitung ulang oleh validator terpisah (`dev/src/validate.js`) dengan algoritma sederhana: uji garis pandang langsung, BFS/Dijkstra biasa, isovist *brute force*, persamaan normal. Hasilnya dibandingkan per elemen dengan % identik, ME, MAE, RMSE, MAPE, regresi (b, a, R²), contoh perhitungan manual, Lampiran D (data per elemen), dan unduhan CSV. Ukuran yang di depthmapX memakai pendekatan dibandingkan juga dengan definisi eksak. Hasil aplikasi tidak untuk dipercaya begitu saja — lihat [`docs/VALIDASI.md`](docs/VALIDASI.md) |
 | **Bahasa** | Tombol **ID \| EN** di kanan atas (juga *Tampilan → Bahasa antarmuka*). Semua teks antarmuka diterjemahkan dan bisa diganti kapan saja tanpa memuat ulang; pilihan diingat browser. Bahasa utama: Bahasa Indonesia |
 | **Pembaruan** | Bila versi baru sudah dipasang di server, muncul pop-up *Pembaruan tersedia* dengan catatan rilis dan tombol **Refresh**; bisa juga diperiksa lewat *Bantuan → Periksa pembaruan* |
 
@@ -56,16 +57,17 @@ public/             ← SEMUA yang di-deploy ke Cloudflare ada di sini
   _headers          ← header HTTP: memori bersama antar-worker, aturan cache halaman & version.json
   version.json      ← versi & nomor build (dibuat build.js) untuk notifikasi pembaruan
   contoh/           ← file DXF contoh untuk latihan mahasiswa
-docs/               ← panduan (SOP UPM, panduan belajar, laporan A4, J-graph, animasi isovist, tutorial UCL, peta OSM, kesesuaian depthmapX, cakupan tutorial)
+docs/               ← panduan (SOP UPM, panduan belajar, laporan A4, validasi independen, J-graph, animasi isovist, tutorial UCL, peta OSM, kesesuaian depthmapX, cakupan tutorial)
 wrangler.jsonc      ← konfigurasi Cloudflare Workers (Worker: sintaksruang, domain: sintaksruang.iclass.id)
 package.json        ← skrip npm: build, test, i18n:extract, i18n:todo, dev, deploy
 README.md, CHANGELOG.md, LICENSE (GPL-3.0), .gitignore
 dev/                ← kode sumber, skrip build, dan uji (tidak di-deploy)
-  src/              ← worker.js (mesin analisis), geom.js (DXF/geometri/statistik/GIF), app0–app17 (UI), style.css, index.html (templat)
+  src/              ← worker.js (mesin analisis), geom.js (DXF/geometri/statistik/GIF), validate.js (validator independen), app0–app18 (UI), style.css, index.html (templat)
   i18n/             ← kamus bahasa Inggris (en.tsv) dan alatnya; lihat dev/i18n/README.md
   build.js          ← menggabungkan dev/src + kamus menjadi public/index.html, menulis public/version.json
   gen_samples.js    ← membuat file contoh DXF
   test/algo.test.js ← uji rumus (bandingkan dengan perhitungan brute-force & manual)
+  test/validate.test.js ← uji validator independen terhadap mesin aplikasi (data acak + uji mutasi)
   test/e2e_all.py   ← uji ujung ke ujung semua fitur di browser (Playwright)
   test/serve.py     ← server lokal untuk uji, dengan header COOP/COEP
 ```
@@ -92,6 +94,8 @@ Modul antarmuka di `dev/src/`:
 | `app15_start.js` | *Mulai di sini*, kartu tujuan, dialog Tentang, info perangkat |
 | `app16_anlayers.js` | kartu Layer analisis (tampil, sembunyi, hapus) |
 | `app17_jgraph.js` | J-graph dari VGA, saran langkah setelah VGA |
+| `validate.js` | validator independen (murni, tanpa DOM; juga dipakai uji Node) |
+| `app18_validate.js` | verifikasi ulang di laporan: menjalankan validator, tabel statistik, contoh hitung manual, Lampiran D, CSV |
 
 ## Mengunggah ke GitHub
 
@@ -152,7 +156,7 @@ Bila memakai Pages, buat proyek Pages yang terhubung ke repo ini. Kosongkan buil
 - **Pengembangan:** edit file di `dev/src/`, lalu jalankan:
   ```bash
   npm run build              # = node dev/build.js, menulis ulang public/index.html
-  npm test                   # = node dev/test/algo.test.js, menguji rumus
+  npm test                   # = algo.test.js (rumus) + validate.test.js (validator independen)
   node dev/gen_samples.js    # membuat ulang public/contoh/*.dxf
   ```
 - **Uji semua fitur di browser** (butuh Python, `pip install playwright pillow`, lalu `python -m playwright install chromium`):

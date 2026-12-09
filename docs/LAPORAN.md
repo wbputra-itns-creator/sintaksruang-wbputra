@@ -30,10 +30,11 @@ Menu **Laporan → Cetak laporan (A4)…** (atau `Ctrl+P`, atau tombol *Laporan 
 | J-graph (bila ruang 1 sudah dipilih) | cara ruang dikenali (lebar pintu maks., gabungan manual), rumus MD, RA, RRA, D<sub>k</sub>, integrasi, control, tipe ruang a/b/c/d, gambar J-graph, peta kedalaman ruang dengan nomor ruang, ringkasan, tabel ukuran per ruang, validasi (uji otomatis, CSV, kepekaan, korelasi dengan Visual Integration), kesimpulan |
 | Animasi isovist sepanjang jalur (bila ada jalur) | metode (jarak bingkai d<sub>k</sub> = min(k·Δ, L), rumus luas shoelace, kekompakan, drift), gambar jalur dengan isovist di titik awal, titik terluas, dan titik akhir, grafik luas dan oklusivitas terhadap jarak, statistik setiap ukuran, cuplikan data, validasi, kesimpulan |
 | Model kinerja urban (regresi) | metode, persamaan model, *Summary of Fit*, estimasi parameter (estimate, SE, t, p, VIF), plot *Actual by Predicted* dan residual–prediksi, validasi model (diagnostik di bagian 3), kesimpulan |
+| Validasi independen (sejak 1.10.0) | ringkasan verifikasi ulang semua analisis, rumus statistik ketelitian (ME, MAE, RMSE, MAPE, regresi b, a, R²), verifikasi isovist titik, dan cara memeriksa ulang sendiri (kalkulator, Excel, depthmapX, kode). Di setiap bab analisis juga ada bagian *Verifikasi ulang perhitungan* — lihat [`VALIDASI.md`](VALIDASI.md) |
 | Pembahasan metode | teks siap pakai untuk bab metode artikel: data & representasi spasial, perangkat lunak & algoritma, ukuran konfigurasi & radius, pengamatan & pemodelan statistik, metode validasi, keterbatasan, lengkap dengan sitasi |
 | Kesimpulan umum | rangkuman kesimpulan setiap analisis |
 | Daftar pustaka | rujukan utama space syntax (Hillier & Hanson 1984; Turner dkk. 2001; Turner 2001, 2007; Hillier, Yang & Turner 2012; Benedikt 1979; dll.) |
-| Lampiran | A. data hasil per elemen, B. kamus kolom (arti setiap kolom dan akhiran radius), C. riwayat analisis lengkap dengan pengaturannya |
+| Lampiran | A. data hasil per elemen, B. kamus kolom (arti setiap kolom dan akhiran radius), C. riwayat analisis lengkap dengan pengaturannya, **D. data validasi per elemen** (nilai aplikasi, nilai validator, selisih; 9 angka bermakna) |
 
 Rumus yang dicantumkan sama dengan rumus yang dihitung aplikasi, misalnya:
 
@@ -71,6 +72,26 @@ Untuk model regresi (UPM), laporan menambahkan:
 Kekuatan hubungan (R²) ditafsirkan sebagai: **≥ 0,50 kuat**, **0,25–0,49 sedang**, **0,10–0,24 lemah**, **< 0,10 sangat lemah**.
 
 Semua rumus diagnostik diuji di `dev/test/algo.test.js` terhadap perhitungan langsung (misalnya PRESS dibandingkan dengan validasi silang yang benar-benar menghitung ulang model n kali).
+
+### Verifikasi ulang perhitungan (validasi independen, sejak 1.10.0)
+
+Uji di atas menilai **makna** hasil, misalnya apakah integrasi menjelaskan pergerakan. Verifikasi ulang menilai **kebenaran angka**: setiap ukuran dihitung ulang oleh validator yang ditulis terpisah (`dev/src/validate.js`) dengan algoritma sederhana, lalu dibandingkan per elemen.
+
+Di setiap bab analisis, laporan menampilkan:
+- metode validator dan aturan sampel;
+- pemeriksaan struktur (graf visibilitas dengan uji garis pandang, graf axial dari semua pasangan garis, sudut belok segmen, kekekalan jumlah *choice*);
+- tabel statistik per ukuran (% identik, ME, MAE, RMSE, selisih maks., MAPE, regresi b, a, R²);
+- grafik aplikasi terhadap validator;
+- **contoh perhitungan manual** satu elemen, yang bisa dihitung ulang dengan kalkulator.
+
+Ukuran yang di depthmapX memakai pendekatan dibandingkan juga dengan definisi eksak, ditandai <sup>e</sup> dan dijelaskan.
+
+Opsi di jendela laporan:
+- **Verifikasi ulang perhitungan** (centang): menyertakan bagian ini;
+- **Sampel validasi**: banyaknya elemen yang diperiksa per analisis, bawaan 30;
+- **Data validasi (CSV)**: mengunduh semua angka pembanding.
+
+Rincian lengkap ada di [`VALIDASI.md`](VALIDASI.md).
 
 ## 4. Kesimpulan otomatis
 

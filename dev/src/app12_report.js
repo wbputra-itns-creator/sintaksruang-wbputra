@@ -490,6 +490,7 @@ async function rpSecMap(key, o) {
     h += `<p>${RL('Kesesuaian numerik algoritma dengan perangkat lunak acuan telah diverifikasi: hasil ' + (key === 'vga' ? 'VGA (connectivity, integrasi, kedalaman, entropi, klaster, control) identik 100% dengan depthmapX 0.8.0 pada data uji, dan properti isovist identik pada 97–99,9% sel (selisih hanya pada sinar yang menyerempet ujung dinding).' : key === 'axial' ? 'axial (connectivity, integrasi, choice, entropi, RA/RRA) identik 100% dengan depthmapX 0.8.0 pada data uji.' : 'segmen (tulip 8–1024 bin, sudut penuh, topologis, metrik, berbobot, step depth) identik dengan depthmapXcli 0.8.0 pada data uji 66 dan 834 segmen.'),
       'Numerical agreement with the reference software has been verified: ' + (key === 'vga' ? 'VGA results (connectivity, integration, depth, entropy, clustering, control) are 100% identical to depthmapX 0.8.0 on test data, and isovist properties are identical for 97–99.9% of cells (differences only for rays grazing wall ends).' : key === 'axial' ? 'axial results (connectivity, integration, choice, entropy, RA/RRA) are 100% identical to depthmapX 0.8.0 on test data.' : 'segment results (tulip 8–1024 bins, full angular, topological, metric, weighted, step depth) are identical to depthmapXcli 0.8.0 on test data of 66 and 834 segments.'))}</p>`;
   }
+  h += rpValSection(key, o);
   // data
   if (o.data) {
     const cols = key === 'vga' ? [K.conn, K.integG, K.integL, K.clust, K.area, K.gate] : key === 'axial' ? [K.conn, K.integG, K.integL, K.choice] : [K.conn, K.nachG, K.nainG, ...(K.nach || []).filter(n => n !== 'NACH').slice(0, 2), K.choiceG];
@@ -536,6 +537,7 @@ function rpSecModel(o) {
     }
     if (o.concl) { h += rpH2(RL('Kesimpulan', 'Conclusions')); h += '<ul class="concl">' + rpModelConclusion(R, d).map(c => `<li>${c}</li>`).join('') + '</ul>'; }
   }
+  if (R) h += rpValSection('model', o);
   if (S.models.length) {
     h += rpTable([RL('Model', 'Model'), RL('Rumus', 'Formula'), 'R²', 'n'], S.models.map(m => [rpE(m.name.split(':')[0]), `<code>${rpE(modelFormula(m, 6))}</code>`, rpN(m.r2, 3), rpInt(m.n)]), RL('Model tersimpan (dapat diterapkan pada desain usulan).', 'Saved models (applicable to proposed designs).'), { num: [2, 3], cls: 'small' });
   }
@@ -637,6 +639,7 @@ function rpSecAppendix(o) {
     h += `<h2>C. ${RL('Riwayat analisis', 'Analysis log')}</h2>`;
     h += rpTable(['#', RL('Analisis', 'Analysis'), RL('Pengaturan', 'Settings'), RL('Waktu', 'Time')], S.runs.map((r, i) => [String(i + 1), rpRunName(r.type), rpSettingsText(r), new Date(r.time).toLocaleString(rpLoc(), { dateStyle: 'short', timeStyle: 'medium' })]), RL('Semua analisis yang dijalankan pada proyek ini (untuk keterulangan).', 'All analyses run in this project (for reproducibility).'), { cls: 'small' });
   }
+  h += rpSecValAppendix(o);
   RP.sec = sv;
   return h;
 }
@@ -651,6 +654,9 @@ function rpAttrText(c) {
 
 /* ---------- dokumen ---------- */
 const RP_CSS = `@page{size:A4;margin:18mm 16mm 20mm 18mm}
+.vok{color:#0a7d32;font-weight:600}.vbad{color:#c0262d;font-weight:700}.vexp{color:#8a5a00;font-weight:600}
+table.vtab td,table.vtab th,table.vdata td,table.vdata th{font-size:7.2pt;padding:2px 3px}table.vtab td.n,table.vdata td.n{white-space:nowrap}
+ol.worked{font-size:9.5pt}ol.worked li{margin:2px 0}h3{font-size:10.5pt;margin:12px 0 4px}
 *{box-sizing:border-box}
 html{background:#e9ecf1}
 body{font:10.5pt/1.5 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:#1b2230;margin:0}
@@ -692,7 +698,7 @@ code{font:8.5pt Consolas,monospace;word-break:break-word}
 @media print{html{background:#fff}.page{box-shadow:none;margin:0;padding:0;width:auto;min-height:0}.edit-note{display:none}[contenteditable]{outline:none}}`;
 function rpOpts() {
   const g = id => { const e = $('#' + id); return e ? e.checked : true; };
-  return { maps: g('rpSecMaps'), stats: g('rpSecStats'), formula: g('rpSecFormula'), valid: g('rpSecValid'), method: g('rpSecMethod'), concl: g('rpSecConcl'), refs: g('rpSecRef'), data: g('rpSecData'), rows: parseInt(($('#rpRows') || { value: 50 }).value, 10) || 50 };
+  return { maps: g('rpSecMaps'), stats: g('rpSecStats'), formula: g('rpSecFormula'), valid: g('rpSecValid'), recheck: g('rpSecRecheck'), method: g('rpSecMethod'), concl: g('rpSecConcl'), refs: g('rpSecRef'), data: g('rpSecData'), rows: parseInt(($('#rpRows') || { value: 50 }).value, 10) || 50, valK: valK() };
 }
 function rpMeta() {
   const v = id => (($('#' + id) || {}).value || '').trim();
@@ -701,7 +707,9 @@ function rpMeta() {
 async function reportBuild(opt, meta, lang) {
   RP.lang = lang || RP.lang || 'id';
   RP.fig = RP.tab = RP.eq = RP.sec = RP.sub = 0;
-  opt = Object.assign({ maps: true, stats: true, formula: true, valid: true, method: true, concl: true, refs: true, data: true, rows: 50 }, opt || {});
+  opt = Object.assign({ maps: true, stats: true, formula: true, valid: true, recheck: true, method: true, concl: true, refs: true, data: true, rows: 50, valK: 30 }, opt || {});
+  // validasi independen dihitung lebih dulu (tersimpan per hasil analisis; mengganti bahasa tidak menghitung ulang)
+  RP.val = opt.recheck ? await valRunAll(opt.valK) : null;
   meta = meta || {};
   const date = new Date().toLocaleDateString(rpLoc(), { day: 'numeric', month: 'long', year: 'numeric' });
   const title = meta.title || RL('Laporan Analisis Space Syntax', 'Space Syntax Analysis Report');
@@ -714,10 +722,12 @@ async function reportBuild(opt, meta, lang) {
   { const s = await rpSecIsoPath(opt); if (s) parts.push(s); }
   { const s = typeof rpSecJgraph === 'function' ? await rpSecJgraph(opt) : ''; if (s) parts.push(s); }
   const m = rpSecModel(opt); if (m) parts.push(m);
+  { const v = rpSecValSummary(opt); if (v) parts.push(v); }
   if (opt.method) parts.push(rpSecMethods(opt));
   if (opt.concl) parts.push(rpSecConclusion());
   if (opt.refs) parts.push(rpSecRefs());
   if (opt.data) parts.push(rpSecAppendix(opt));
+  else if (opt.recheck && RP.val) parts.push(`<h1 class="app">${RL('Lampiran', 'Appendices')}</h1>` + rpSecValAppendix(opt));
   // daftar isi
   const toc = [];
   const all = parts.join('');
@@ -819,6 +829,7 @@ async function rpSecIsoPath(o) {
     h += rpH2(RL('Kesimpulan', 'Conclusions'));
     h += '<ul class="concl">' + rpIsoConclusions(sm).map(c => `<li>${c}</li>`).join('') + '</ul>';
   }
+  h += rpValSection('isoPath', o);
   return h;
 }
 
@@ -903,7 +914,8 @@ function reportInit() {
   $('#rpPrint').onclick = reportPrint;
   $('#rpHtml').onclick = reportDownload;
   $('#rpLang').addEventListener('change', () => { $('#rpLang').dataset.set = '1'; reportRefresh(); });
-  $$('#reportModal .rpsecs input, #rpRows').forEach(e => e.addEventListener('change', reportRefresh));
+  $$('#reportModal .rpsecs input, #rpRows, #rpValK').forEach(e => e.addEventListener('change', reportRefresh));
+  $('#rpValCsv').onclick = valDownloadCSV;
   $('#reportModal').addEventListener('keydown', e => { if (e.key === 'Escape') reportClose(); });
   $('#btnReport').onclick = reportOpen;
   setInterval(() => { if (!S.busy) conclRefresh(); }, 1500);

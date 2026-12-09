@@ -427,11 +427,13 @@ async def sc_osm(b, t):
     t.check(await page.evaluate("S.layers.some(l => l.name === 'OSM_BANGUNAN' && l.role === 'wall')"), 'OSM tanpa bangunan')
     t.check(await page.evaluate('!!S.geoRef && S.basemap.on'), 'OSM tanpa georef/peta latar')
     toasts = ' | '.join(await page.evaluate("[...document.querySelectorAll('.toast')].map(x => x.innerText)"))
-    t.check(not await page.evaluate("$('#vgaIso').checked") and 'Properti isovist' in toasts, 'OSM berbangunan: centang "Properti isovist" tidak dihilangkan / tanpa pesan')
-    # mencentang lagi pada peta OSM → pengingat (centang tetap dihormati)
-    await page.click('#vgaIso', force=True) if await page.is_visible('#vgaIso') else await page.evaluate("$('#vgaIso').click()")
+    # keputusan di tangan mahasiswa: centang TIDAK diubah, hanya diberi tahu bahwa perhitungannya bisa lama
+    t.check(await page.evaluate("$('#vgaIso').checked") and 'Properti isovist' in toasts and 'perkiraan waktu' in toasts, 'OSM berbangunan: centang "Properti isovist" diubah / tanpa informasi waktu')
+    # dilepas lalu dicentang lagi pada peta OSM → informasi (bukan larangan), centang tetap
+    await page.evaluate("$('#vgaIso').checked = false")
+    await page.evaluate("$('#vgaIso').click()")
     await page.wait_for_timeout(200)
-    t.check(await page.evaluate("$('#vgaIso').checked") and 'kawasan kota' in await toast_last(page), 'centang lagi properti isovist pada peta OSM tanpa pengingat')
+    t.check(await page.evaluate("$('#vgaIso').checked") and 'jalur evakuasi' in await toast_last(page), 'centang properti isovist pada peta OSM: centang berubah / tanpa informasi')
     await page.evaluate("$('#vgaIso').checked = false")
     g = await page.evaluate("[S.geoRef.origin, (() => { const b = planBBox(); return [b.x0, b.x1, b.y0, b.y1]; })()]")
     t.check(abs(g[0][1] + 7.7926) < 1e-9 and abs(g[0][0] - 110.3658) < 1e-9, f'titik asal koordinat ≠ titik pusat {g[0]}')
@@ -694,6 +696,9 @@ async def sc_report(b, t):
     t.check(st['imgs'] >= 2 and st['svgs'] >= 2 and st['tables'] >= 4 and st['eqs'] >= 4, f'isi laporan kurang: {st}')
     t.check(st['page'] and st['edit'], f'laporan bukan A4 / tidak bisa diedit: {st}')
     t.check(not st['kw'], f'bagian laporan tidak ada: {st["kw"]}')
+    vr = await page.evaluate("""(() => { const V = VAL.last, o = {}; for (const k of ['axial', 'seg', 'model']) { const R = V && V[k]; o[k] = R ? { impl: R.comps.filter(c => c.group !== 'exact').every(c => c.allWithin), checks: (R.checks || []).every(c => c.ok), n: R.comps.length, ex: R.comps.filter(c => c.group === 'exact').length } : null; } return o; })()""")
+    t.check(all(vr[k] and vr[k]['impl'] and vr[k]['checks'] for k in ['axial', 'seg', 'model']) and vr['axial']['ex'] >= 1, f'verifikasi ulang axial/segmen/model: {vr}')
+    t.note('verifikasi ulang: ' + json.dumps(vr))
     # laporan bahasa Inggris
     await page.select_option('#rpLang', 'en')
     for _ in range(300):
@@ -1196,9 +1201,9 @@ async def sc_isospeed(b, t):
     """Properti isovist: tooltip/(i) untuk OSM, perkiraan diukur, peringatan + "tanpa properti isovist", validasi sampel."""
     page = await new_page(b)
     tip = await page.evaluate("(TIPS_SIMPLE['#vgaIso'] || []).join(' ') + ' ' + TIPS['#vgaIso']")
-    t.check('OSM' in tip and 'hilangkan centang' in tip, f'tooltip Properti isovist tanpa saran OSM: {tip}')
+    t.check('OSM' in tip and 'evakuasi' in tip and 'Anda yang memutuskan' in tip and 'hilangkan centang' not in tip.lower(), f'tooltip Properti isovist tidak netral: {tip}')
     info = await page.evaluate("INFO.vgaIso[1]")
-    t.check('Kawasan kota dari OSM' in info and 'Validasi otomatis' in info and 'Perkiraan waktu' in info, '(i) Properti isovist tanpa penjelasan OSM/perkiraan/validasi')
+    t.check('Anda yang memutuskan' in info and 'jalur evakuasi' in info and 'Max Radial' in info and 'Validasi otomatis' in info and 'Perkiraan waktu' in info and 'otomatis.' not in info.split('Validasi otomatis')[0], '(i) Properti isovist tanpa penjelasan keputusan/evakuasi/perkiraan/validasi')
     await page.evaluate("void loadSample('gallery'), 0"); await page.wait_for_timeout(600)
     if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
     await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
@@ -1234,7 +1239,7 @@ async def sc_isospeed(b, t):
     await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
     btns = await page.evaluate("[...document.querySelectorAll('#askBtns .btn')].map(x => x.textContent)")
     body = await page.inner_text('#askBody')
-    t.check(any('Tanpa properti isovist' in x for x in btns) and 'Properti isovist' in body and 'OSM' in body, f'dialog lama tanpa pilihan "tanpa properti isovist": {btns}')
+    t.check(any('Tanpa properti isovist' in x for x in btns) and 'Properti isovist' in body and 'jalur evakuasi' in body, f'dialog lama tanpa pilihan "tanpa properti isovist": {btns}')
     t.check('di antaranya properti isovist' in body, 'tabel perkiraan tanpa baris isovist')
     # Batal → tidak berjalan
     await page.click("#askBtns .btn:has-text('Batal')"); await page.wait_for_timeout(300)
@@ -1247,6 +1252,77 @@ async def sc_isospeed(b, t):
     await page.evaluate("isoSeconds = window._isoSec")
     t.fail += page.errs; await page.close()
 
+async def sc_recheck(b, t):
+    """Verifikasi ulang perhitungan di laporan: validator independen untuk VGA, isovist titik & jalur, J-graph;
+    tabel statistik, contoh hitung manual, Lampiran D, CSV; dan uji bahwa kesalahan yang disengaja TERTANGKAP."""
+    page = await new_page(b)
+    await page.evaluate("void loadSample('gallery'), 0"); await page.wait_for_timeout(700)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(500)
+    await page.evaluate("$('#vgaGlobal').checked = true; $('#vgaLocal').checked = true; $('#vgaIso').checked = true")
+    await page.click('#btnRunVGA'); await page.wait_for_timeout(800)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page)
+    await page.evaluate("isovistAt(12.3, 9.1)")
+    await page.evaluate("IA.building = true; IA.pts = [[10,12],[20,12],[20,4]]; iaFinish(true)"); await page.wait_for_timeout(400)
+    await page.click('#nxJg'); await page.wait_for_timeout(300)
+    await page.evaluate("jgStartPick('root'); jgPickAt(15, -4)"); await page.wait_for_timeout(300)
+    async def build_report():
+        await page.evaluate("RP.html = ''; $('#reportModal').hidden ? reportOpen() : reportRefresh()")
+        for _ in range(400):
+            await page.wait_for_timeout(200)
+            if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+        await page.wait_for_timeout(500)
+        return await page.evaluate("""(() => { const d = document.querySelector('#rpFrame').contentDocument, tx = d.body.innerText;
+          return { h1: [...d.querySelectorAll('h1')].map(h => h.textContent), sec: [...d.querySelectorAll('h2')].filter(h => /Verifikasi ulang|re-computation/.test(h.textContent)).length,
+            vbad: [...d.querySelectorAll('.vbad')].length, vok: [...d.querySelectorAll('.vok')].length, worked: d.querySelectorAll('ol.worked').length, vdata: d.querySelectorAll('table.vdata').length,
+            appD: /Data validasi per elemen|Per-element validation data/.test(tx), stats: /MAPE/.test(tx) && /RMSE/.test(tx), tx }; })()""")
+    st = await build_report()
+    t.check(any('Validasi independen' in h for h in st['h1']), f'bab validasi independen tidak ada: {st["h1"]}')
+    t.check(st['sec'] >= 3 and st['worked'] >= 2 and st['vdata'] >= 10 and st['appD'] and st['stats'], f'bagian verifikasi kurang: sec {st["sec"]}, contoh {st["worked"]}, tabel data {st["vdata"]}')
+    t.check(st['vbad'] == 0 and st['vok'] >= 30, f'validasi menemukan beda / lulus terlalu sedikit: vbad {st["vbad"]}, vok {st["vok"]}')
+    t.check('Isovist titik' in st['tx'] and 'Contoh perhitungan manual' in st['tx'] and 'Integration [HH] = D' in st['tx'], 'isovist titik / contoh hitung manual tidak tampil')
+    v = await page.evaluate("""(() => { const V = VAL.last, o = {}; for (const k of ['vga', 'isoPoint', 'isoPath', 'jg']) { const R = V[k]; if (!R) { o[k] = null; continue; }
+        o[k] = { n: R.ids.length, comps: R.comps.length, bad: R.comps.filter(c => c.group !== 'exact' && !c.allWithin).map(c => c.label), checks: (R.checks || []).every(c => c.ok) }; }
+      return o; })()""")
+    t.note(json.dumps(v))
+    t.check(all(v[k] and not v[k]['bad'] and v[k]['checks'] for k in ['vga', 'isoPoint', 'isoPath', 'jg']) and v['vga']['comps'] >= 20 and v['isoPath']['n'] == 30,
+            f'hasil validasi: {v}')
+    # CSV
+    csv = await page.evaluate('valCSV()')
+    lines = csv.strip().split('\n')
+    t.check(lines[0].startswith('analisis,ukuran,jenis,elemen,x,y,nilai_aplikasi,nilai_validator') and len(lines) > 500 and all(l.endswith(',1') for l in lines[1:]), f'CSV validasi: {len(lines)} baris, contoh {lines[1][:80] if len(lines) > 1 else ""}')
+    await page.click('#rpValCsv'); await page.wait_for_timeout(300)
+    d = await page.evaluate("window.__dl.filter(x => /validasi_sintaksruang_\\d{8}\\.csv$/.test(x[0])).pop() || null")
+    t.check(d and d[1] == len(csv) and d[2].startswith('analisis,ukuran'), f'tombol Data validasi (CSV): {d[:2] if d else None}')
+    # bahasa Inggris: teks validasi ikut berganti (cache per bahasa)
+    await page.select_option('#rpLang', 'en')
+    for _ in range(300):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate("(RP.html || '').includes('<html lang=' + String.fromCharCode(34) + 'en')"): break
+    await page.wait_for_timeout(400)
+    en = await page.evaluate("document.querySelector('#rpFrame').contentDocument.body.innerText")
+    t.check('Independent re-computation' in en and 'Worked example' in en and 'garis pandang' not in en and 'Pemeriksaan' not in en, 'laporan EN: teks validasi masih bahasa Indonesia')
+    await page.select_option('#rpLang', 'id'); await page.wait_for_timeout(300)
+    await idle(page)
+    # uji bahwa kesalahan TERTANGKAP (1): satu nilai Visual Entropy pada sel sampel sengaja diubah 1 %
+    bad = await page.evaluate("""(() => { const V = S.vga, col = 'Visual Entropy', ids = VAL.last.vga.ids, f = ids[Math.floor(ids.length / 2)];
+      const arr = V.attrs.get(col); window._valOrig = [col, f, arr[f]]; arr[f] *= 1.01; VAL.cache.clear(); return f; })()""")
+    st2 = await build_report()
+    flagged = await page.evaluate("VAL.last.vga.comps.filter(c => !c.allWithin).map(c => [c.label, c.maxId, +c.maxPct.toFixed(3), c.n - c.within])")
+    t.check(st2['vbad'] >= 1 and flagged == [['Visual Entropy', bad, 1.0, 1]], f'kesalahan 1 % pada satu sel tidak tertangkap tepat: {flagged}, vbad {st2["vbad"]}')
+    await page.evaluate("(() => { const [c, f, v] = window._valOrig; S.vga.attrs.get(c)[f] = v; })()")
+    # (2): bias sistematis +1 % pada SEMUA sel ukuran utama → semua sel sampel berbeda, ME > 0, kemiringan b ≈ 1,01
+    await page.evaluate("(() => { const a = S.vga.attrs.get('Visual Integration [HH]'); window._valAll = Float64Array.from(a); for (let i = 0; i < a.length; i++) a[i] *= 1.01; VAL.cache.clear(); })()")
+    await build_report()
+    c = await page.evaluate("(() => { const c = VAL.last.vga.comps.find(x => x.label === 'Visual Integration [HH]'); return [c.n, c.within, c.me > 0, +c.slope.toFixed(4), +c.mape.toFixed(3)]; })()")
+    t.check(c[1] == 0 and c[2] and abs(c[3] - 1.01) < 1e-3 and abs(c[4] - 1.0) < 1e-3, f'bias +1 % tidak tertangkap: {c}')
+    await page.evaluate("(() => { S.vga.attrs.set('Visual Integration [HH]', window._valAll); VAL.cache.clear(); })()")
+    t.note(f'kesalahan disengaja tertangkap: 1 sel (Visual Entropy, sel {bad}) dan bias +1 % (b = {c[3]}, MAPE {c[4]} %)')
+    await page.click('#rpClose'); await page.wait_for_timeout(200)
+    t.fail += page.errs; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -1256,7 +1332,8 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Layer analisis + gabung potongan as jalan', sc_anlayers),
              ('J-graph kedalaman ruang + saran setelah VGA', sc_jgraph),
              ('Ubah jalur isovist (seret, sisip, hapus, perbaiki)', sc_isoedit),
-             ('Properti isovist cepat: perkiraan, peringatan, validasi, OSM', sc_isospeed)]
+             ('Properti isovist cepat: perkiraan, peringatan, validasi, OSM', sc_isospeed),
+             ('Verifikasi ulang perhitungan di laporan (validator independen)', sc_recheck)]
 
 async def main():
     async with async_playwright() as p:

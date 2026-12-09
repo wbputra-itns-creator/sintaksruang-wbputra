@@ -101,6 +101,10 @@ Pada denah galeri, semua sel turun sedikit: rata-rata 2,3 mm, maks. 12,8 mm. Pad
 
 > Perbandingan angka ulang dengan `depthmapXcli` untuk aturan oklusivitas baru belum dijalankan pada rilis ini. Kesesuaian definisinya diperiksa dari kode sumber depthmapX. Tabel 2.2 di atas berasal dari versi 1.3.
 
+**Titik pandang segaris dengan dinding (1.10.0).** Ini ditemukan oleh validator independen (lihat [`VALIDASI.md`](VALIDASI.md), bagian 7). Dari sel yang pusatnya tepat segaris dengan sebuah dinding, dinding itu terlihat "dari samping".
+- **Aturan depthmapX** (`intersection_point` untuk garis sejajar → ujung dinding): sinar berhenti di ujung dinding yang terdekat, sehingga poligon punya "duri" tipis. Aplikasi sudah mengikuti aturan ini; galeri tidak berubah.
+- **Tambahan 1.10.0:** dinding yang garisnya melewati titik pandang tidak dihitung sebagai bidang dinding terlihat, jadi tepi di sepanjangnya termasuk oklusivitas, seperti blok selebar nol di depthmapX. Sebelumnya hasilnya bergantung pada dinding mana yang tercatat di sudut. Pada denah uji acak, 1 dari 620 titik segaris berubah (0,65 m).
+
 **Bug yang ditemukan dan diperbaiki (1.9.0).** Pada indeks grid sinar isovist (`buildSegGrid`), batas sel hanya dibatasi di satu sisi. Akibatnya, dinding yang tepat berada di tepi kanan/atas kotak grid tidak terdaftar di sel mana pun, dan sinar ke arah itu menembus dinding tepi. Bug ini ditemukan oleh uji oklusivitas *brute force* (selisih 85–247 m pada denah uji). Uji regresinya ada di `dev/test/algo.test.js`.
 
 ### 2.3 Axial

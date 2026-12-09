@@ -1,5 +1,69 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.10.0 — Desember 2026
+
+<!-- notes-en
+- Every report now includes an independent re-computation of every analysis: a separately written validator recomputes each measure and the report shows the comparison tables, accuracy statistics (ME, MAE, RMSE, MAPE, regression b, a, R²), worked examples and per-element data
+- Validation data can be downloaded as CSV for checking in Excel or other software
+- Isovist occlusivity: walls seen exactly edge-on are no longer counted as visible wall faces (as in depthmapX); found by the new validator
+-->
+
+### Baru
+
+- **Verifikasi ulang perhitungan di setiap laporan: hasil aplikasi tidak untuk dipercaya begitu saja.**
+  - Setiap ukuran dihitung ulang oleh **validator independen** (`dev/src/validate.js`): kode terpisah yang tidak memanggil fungsi analisis aplikasi, dengan algoritma sengaja sederhana.
+    - VGA: uji garis pandang langsung dan BFS biasa;
+    - isovist: poligon *brute force*;
+    - axial: semua pasangan garis, dan *choice* dengan menghitung jalur;
+    - segmen: sudut dihitung ulang dan Dijkstra biasa;
+    - J-graph: BFS antarruang;
+    - regresi: persamaan normal + Gauss–Jordan (aplikasi memakai QR).
+  - Di setiap bab analisis:
+    - metode validator dan aturan sampel;
+    - pemeriksaan struktur;
+    - tabel statistik per ukuran: % identik, **ME**, **MAE**, **RMSE**, selisih maks., **MAPE**, regresi **b**, **a**, **R²**;
+    - grafik aplikasi terhadap validator;
+    - **contoh perhitungan manual** (histogram kedalaman → k, TD, MD, RA, D<sub>k</sub>, RRA, integrasi, entropi) yang bisa dihitung ulang dengan kalkulator.
+  - Ukuran yang di depthmapX memakai pendekatan (*choice* satu jalur acak, *bin* sudut/metrik, kunjungan sekali per segmen) dibandingkan juga dengan **definisi eksak**. Selisihnya ditandai dan dijelaskan sebagai besarnya pendekatan, bukan kesalahan.
+  - Bab baru ***Validasi independen***: ringkasan semua analisis, rumus statistik, verifikasi isovist titik, dan cara memeriksa ulang (kalkulator, Excel, depthmapX, kode).
+  - **Lampiran D**: data per elemen (nilai aplikasi, nilai validator, selisih; 9 angka bermakna) dan simpul poligon isovist titik.
+- **Unduhan data validasi (CSV)** dan opsi *Sampel validasi* (bawaan 30) di jendela laporan.
+- Dokumen baru [`docs/VALIDASI.md`](docs/VALIDASI.md).
+
+### Diperbaiki
+
+- **Oklusivitas isovist dari titik yang segaris dengan dinding.** Dinding yang garisnya melewati titik pandang (terlihat tepat dari samping) tidak lagi dihitung sebagai bidang dinding terlihat. Tepi di sepanjangnya termasuk oklusivitas, seperti blok selebar nol di depthmapX.
+  - Sebelumnya hasilnya bergantung pada dinding mana yang tercatat di sudut dua dinding.
+  - Ditemukan oleh validator baru.
+  - Denah galeri tidak berubah; pada denah uji acak, 1 dari 620 titik segaris berubah (0,65 m).
+
+### Diuji
+
+- `dev/test/validate.test.js` (baru, ikut `npm test`): setiap validator dijalankan terhadap mesin aplikasi pada data acak.
+  - VGA: ±4,5 juta pasangan garis pandang, 0 beda; 13 ukuran identik pada radius n, dan 4 ukuran pada radius 3.
+  - Isovist: 160 titik acak + 630 titik segaris dinding, selisih ≤ 3·10⁻¹⁴.
+  - Axial: graf identik; semua ukuran identik; *choice* eksak = Brandes; kekekalan jumlah *choice* depthmapX.
+  - Segmen: tulip (bin 1024 dan 8; radius metrik, sudut, langkah) identik; sudut penuh identik; topologis identik dengan BFS 0–1.
+  - J-graph dan OLS identik.
+- Skenario browser baru *Verifikasi ulang perhitungan*:
+  - isi laporan, contoh hitung manual, Lampiran D, CSV, dan laporan EN;
+  - **uji mutasi**: satu nilai yang sengaja diubah 1 % ditemukan tepat di sel yang benar; bias +1 % pada semua sel muncul sebagai b = 1,01.
+- Skenario laporan UPM memeriksa verifikasi axial, segmen, dan regresi.
+
+## 1.9.1 — Desember 2026
+
+<!-- notes-en
+- When OSM data is inserted, "Isovist properties" is no longer unchecked automatically: the student decides (e.g. evacuation-route studies need it); the tooltip and (i) explain the time cost and when isovists matter
+-->
+
+### Baru
+
+- **Centang *Properti isovist* tidak lagi dihilangkan otomatis saat OSM disisipkan — mahasiswa yang memutuskan.**
+  - Alasannya: pada studi tertentu, misalnya jalur evakuasi, isovist kawasan justru inti analisis (seberapa jauh orang melihat jalan keluar, di mana pandangan terhalang). Waktu hitung yang lama adalah konsekuensi pilihan itu.
+  - Bila centang sedang aktif saat OSM disisipkan, atau dicentang pada peta OSM, muncul pesan informasi (bukan larangan) bahwa perhitungannya bisa lama dan perkiraan waktunya akan ditampilkan.
+  - Tooltip, (i), dan dialog perkiraan waktu kini netral. (i) menjelaskan arti setiap ukuran untuk jalur evakuasi: Max Radial, Area, Min Radial, Occlusivity, Drift.
+  - Dialog "Perhitungan akan lama" tetap menawarkan pilihan *tanpa properti isovist*, tetapi tombol utamanya tetap *Tetap jalankan*.
+
 ## 1.9.0 — Desember 2026
 
 <!-- notes-en

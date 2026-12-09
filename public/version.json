@@ -1,16 +1,15 @@
 {
-  "version": "1.9.0",
-  "build": "c427f0a08f54",
+  "version": "1.10.0",
+  "build": "1f3ccd68a207",
   "date": "Desember 2026",
   "notes": [
-    "Properti isovist VGA jauh lebih cepat untuk peta besar, hasilnya sama.",
-    "Validasi otomatis setiap kali VGA dijalankan.",
-    "Perkiraan waktu VGA kini diukur, bukan ditebak.",
-    "Kawasan kota dari OSM: centang Properti isovist dihilangkan otomatis."
+    "Verifikasi ulang perhitungan di setiap laporan: hasil aplikasi tidak untuk dipercaya begitu saja.",
+    "Unduhan data validasi (CSV) dan opsi Sampel validasi (bawaan 30) di jendela laporan.",
+    "Dokumen baru docs/VALIDASI.md."
   ],
   "notes_en": [
-    "Isovist properties in VGA are much faster on large maps (about 6–15× on city-like maps), with identical results; 12 sample cells are re-checked automatically after every run",
-    "The VGA time estimate is now measured on your computer and includes the number of walls; long runs show a warning with the option to run without isovist properties or with larger cells",
-    "For urban areas from OSM, \"Isovist properties\" is unchecked automatically, and the tooltip and (i) explain why"
+    "Every report now includes an independent re-computation of every analysis: a separately written validator recomputes each measure and the report shows the comparison tables, accuracy statistics (ME, MAE, RMSE, MAPE, regression b, a, R²), worked examples and per-element data",
+    "Validation data can be downloaded as CSV for checking in Excel or other software",
+    "Isovist occlusivity: walls seen exactly edge-on are no longer counted as visible wall faces (as in depthmapX); found by the new validator"
   ]
 }

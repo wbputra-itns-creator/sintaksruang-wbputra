@@ -430,11 +430,14 @@
           <label class="chk"><input type="checkbox" id="rpSecStats" checked> Statistik deskriptif</label>
           <label class="chk"><input type="checkbox" id="rpSecFormula" checked> Rumus &amp; algoritma</label>
           <label class="chk"><input type="checkbox" id="rpSecValid" checked> Validasi</label>
+          <label class="chk"><input type="checkbox" id="rpSecRecheck" checked> Verifikasi ulang perhitungan (validator independen, contoh hitung manual, lampiran data)</label>
           <label class="chk"><input type="checkbox" id="rpSecMethod" checked> Pembahasan metode (artikel ilmiah)</label>
           <label class="chk"><input type="checkbox" id="rpSecConcl" checked> Kesimpulan</label>
           <label class="chk"><input type="checkbox" id="rpSecRef" checked> Daftar pustaka</label>
           <label class="chk"><input type="checkbox" id="rpSecData" checked> Data hasil &amp; lampiran</label>
         </div>
+        <div class="row"><label for="rpValK">Sampel validasi</label><input type="number" id="rpValK" min="5" max="500" step="1" value="30" style="width:64px"><button type="button" class="ib" data-info="rpValK" aria-label="Penjelasan">i</button></div>
+        <div class="btnrow"><button class="btn sm" id="rpValCsv" type="button">⬇ Data validasi (CSV)</button></div>
         <div class="row"><label for="rpRows">Baris data</label><select id="rpRows"><option>20</option><option selected>50</option><option>100</option><option>500</option></select></div>
         <p class="tip small" id="rpTip">Teks di pratinjau bisa diedit langsung (klik lalu ketik) sebelum dicetak. Saat mencetak pilih kertas <b>A4</b>; pilih printer "Simpan sebagai PDF" untuk file PDF.</p>
         <div class="btnrow"><button class="btn sm" id="rpRefresh" type="button">↻ Perbarui pratinjau</button></div>

@@ -54,7 +54,7 @@ Setelah disisipkan:
 |---|---|---|
 | Jalan (garis tengah jalan) | **Segmen** (tulip/sudut, radius metrik mis. `n,400,800,1200`) | Seperti analisis *road centre line* di depthmapX dan Space Syntax Toolkit (QGIS). |
 | Jalan | **Axial** | Kurang tepat: garis axial bukan garis tengah jalan. Lebih baik gambar garis axial sendiri (alat *Gambar garis axial*) di atas peta latar. |
-| Bangunan | **VGA** ruang terbuka kota (grid mis. 2–5 m), isovist, agen | Isi ruang di antara bangunan. Area di luar kotak tidak tertutup, jadi isian bisa "bocor" ke tepi; gambar dinding batas bila perlu. **Hilangkan centang *Properti isovist*** (dilakukan otomatis saat bangunan OSM disisipkan): pada kawasan kota tahap itu bisa memakan puluhan menit. Untuk isovist di kota, pakai alat **Isovist** di titik-titik tertentu. |
+| Bangunan | **VGA** ruang terbuka kota (grid mis. 2–5 m), isovist, agen | Isi ruang di antara bangunan. Area di luar kotak tidak tertutup, jadi isian bisa "bocor" ke tepi; gambar dinding batas bila perlu. *Properti isovist* pada kawasan kota bisa memakan puluhan menit; centang bila bidang pandang adalah inti studi (mis. jalur evakuasi), atau pakai alat **Isovist** di titik-titik tertentu. Keputusan ada pada pengguna. |
 
 ## Satu jalan lurus terpecah menjadi beberapa segmen
 

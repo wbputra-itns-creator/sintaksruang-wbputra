@@ -84,7 +84,10 @@ Ukuran yang dihasilkan:
   - Occlusivity: panjang tepi yang bukan dinding, yaitu "ruang tersembunyi";
   - Drift: arah tarikan pandangan;
   - Max/Min Radial.
-  - **Kawasan kota dari OSM:** hilangkan centang *Properti isovist*. Waktu hitungnya bergantung pada banyaknya dinding (ribuan pada peta kota), sedangkan integrasi dan ukuran lokal tetap dihitung tanpa centang ini. Untuk isovist di kota, pakai alat **Isovist** di titik-titik yang menarik. Sebelum VGA berjalan, aplikasi menampilkan perkiraan waktu yang diukur di komputer Anda.
+  - **Kawasan kota dari OSM: mahasiswa yang memutuskan** apakah *Properti isovist* dicentang.
+    - Waktu hitungnya bergantung pada banyaknya dinding (ribuan pada peta kota), jadi bisa lama. Sebelum VGA berjalan, aplikasi menampilkan perkiraan waktu yang diukur di komputer Anda.
+    - Centang bila bidang pandang adalah inti studi, misalnya **jalur evakuasi**: seberapa jauh orang melihat dari posisinya (Max Radial), seberapa luas ruang yang terlihat (Area), jarak ke pembatas terdekat (Min Radial), dan tepi tersembunyi tempat jalan keluar bisa tak terlihat (Occlusivity).
+    - Hilangkan centang bila yang dibutuhkan hanya integrasi dan connectivity (keduanya tetap dihitung), atau pakai alat **Isovist** di titik-titik tertentu.
 
 ### Axial dan segmen
 

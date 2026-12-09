@@ -417,10 +417,15 @@ function isoMeasures(G, A, ox, oy, xs, ys, ds, ks) {
 }
 /* ukuran ala depthmapX dari poligon isovist (titik urut sudut: xs, ys, sudut ds) */
 function isoPolyMeasures(xs, ys, ds, m, ox, oy, ks, segs) {
-  // tepi di sepanjang dinding: titik tengahnya berada di dinding yang dikenai salah satu ujung tepi
+  // tepi di sepanjang dinding: titik tengahnya berada di dinding yang dikenai salah satu ujung tepi.
+  // Dinding yang garisnya melewati titik pandang (terlihat tepat "dari samping", lebar sudut nol) BUKAN bidang
+  // dinding yang terlihat: tepi di sepanjangnya tetap dihitung tersembunyi — sama seperti depthmapX (blok selebar
+  // nol membelah celah). Sebelum 1.10.0 hasilnya bergantung pada dinding mana yang tercatat di sudut (ditemukan
+  // oleh validator independen pada sel yang segaris dengan dinding).
   const onWall = (q, mx, my, tol) => {
     const k = ks[q]; if (k < 0) return false;
     const ax = segs[4 * k], ay = segs[4 * k + 1], ex = segs[4 * k + 2] - ax, ey = segs[4 * k + 3] - ay, L2 = ex * ex + ey * ey;
+    const L = Math.sqrt(L2); if (Math.abs((ax - ox) * ey - (ay - oy) * ex) <= 1e-9 * L * (Math.hypot(ax - ox, ay - oy) + L)) return false;
     let t = L2 > 0 ? ((mx - ax) * ex + (my - ay) * ey) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
     return Math.hypot(ax + ex * t - mx, ay + ey * t - my) <= tol;
   };
