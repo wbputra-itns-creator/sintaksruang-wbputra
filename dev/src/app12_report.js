@@ -77,8 +77,9 @@ async function rpMapImage(key, attr, W) {
   const pad = 40, padB = 190;
   const k = Math.min((W - 2 * pad) / bw, (H - pad - padB) / bh);
   const view = { cx: (bb.x0 + bb.x1) / 2, cy: (bb.y0 + bb.y1) / 2 - padB / 2 / k + pad / 2 / k, k };
-  const save = { active: S.active, attr: S.disp[key].attr, cmp: S.compare.on, dark: S.bgDark, sel: new Set(S.sel), psel: new Set(S.planSel), iso: S.iso };
+  const save = { active: S.active, attr: S.disp[key].attr, cmp: S.compare.on, dark: S.bgDark, sel: new Set(S.sel), psel: new Set(S.planSel), iso: S.iso, sup: IA ? IA.suppress : false };
   try {
+    if (IA) IA.suppress = true;   // jalur animasi isovist tidak ikut di peta laporan VGA/axial/segmen
     S.active = key; S.disp[key].attr = attr; S.compare.on = false; S.bgDark = false; S.sel.clear(); S.planSel.clear(); S.iso = null;
     if (S.geoRef && S.basemap.on) await preloadBasemap(W, H, view);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -107,7 +108,7 @@ async function rpMapImage(key, attr, W) {
     }
     return { url: c.toDataURL('image/png'), w: W, h: H };
   } finally {
-    S.active = save.active; S.disp[key].attr = save.attr; S.compare.on = save.cmp; S.bgDark = save.dark; S.iso = save.iso;
+    S.active = save.active; S.disp[key].attr = save.attr; S.compare.on = save.cmp; S.bgDark = save.dark; S.iso = save.iso; if (IA) IA.suppress = save.sup;
     S.sel.clear(); save.sel.forEach(v => S.sel.add(v)); S.planSel.clear(); save.psel.forEach(v => S.planSel.add(v));
   }
 }
@@ -196,7 +197,12 @@ function rpObserved(M) {
     .sort((a, b) => (/_hourly$/.test(b) ? 1 : 0) - (/_hourly$/.test(a) ? 1 : 0))
     .filter(n => { const v = M.attrs.get(n); let c = 0, mn = Infinity, mx = -Infinity; for (let i = 0; i < v.length; i++) if (isFinite(v[i])) { c++; if (v[i] < mn) mn = v[i]; if (v[i] > mx) mx = v[i]; } return c >= 8 && mx > mn; });
 }
-function rpLastRun(type) { const r = (S.runs || []).filter(x => x.type === type); return r.length ? r[r.length - 1] : null; }
+function rpLastRun(type) {
+  // layer analisis yang sudah dihapus tidak dilaporkan lagi
+  const need = { vga: S.vga, axial: S.axial, seg: S.seg, agents: S.vga };
+  if (type in need && !need[type]) return null;
+  const r = (S.runs || []).filter(x => x.type === type); return r.length ? r[r.length - 1] : null;
+}
 function rpRadii(list, type) { return (list || []).map(r => (r > 0 ? (type === 'metric' ? rpN(r, 0) + ' m' : type === 'angular' ? rpN(r, 2) : 'R' + r) : 'n')).join(', '); }
 
 /* ---------- lokasi kualitatif ---------- */
@@ -373,17 +379,18 @@ function rpSettingsText(r) {
     `${rpInt(r.lines)} lines; radius ${rpRadii(r.radii, 'steps')}; tolerance ${rpN(r.tol, 3)}; choice ${r.choice ? (r.mode === 'official' ? 'depthmapX-style' : 'exact') : 'off'}; unlinks ${r.unlinks || 0}, links ${r.links || 0}`);
   if (t === 'seg') {
     const an = { tulip: RL(`tulip ${r.bins} bin`, `tulip ${r.bins} bins`), angular: RL('sudut penuh', 'full angular'), topological: RL('topologis', 'topological'), metric: RL('metrik', 'metric') }[r.at] || r.at;
-    return RL(`${an}; ${rpInt(r.N)} segmen dari ${r.src === 'axial' ? 'garis axial' + (r.stub ? `, stub < ${rpN(r.stub * 100, 0)}% dihapus` : '') : 'as jalan'}; radius ${({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[r.rtype] || ''} ${rpRadii(r.radii, r.rtype)}; choice ${r.choice ? (r.mode === 'official' ? 'seperti depthmapX' : 'eksak') : 'tidak'}${r.weighted ? `; bobot ${r.wName}` : ''}; unlink ${r.unlinks || 0}`,
-      `${an}; ${rpInt(r.N)} segments from ${r.src === 'axial' ? 'axial lines' + (r.stub ? `, stubs < ${rpN(r.stub * 100, 0)}% removed` : '') : 'road-centre lines'}; ${r.rtype} radius ${rpRadii(r.radii, r.rtype)}; choice ${r.choice ? (r.mode === 'official' ? 'depthmapX-style' : 'exact') : 'off'}${r.weighted ? `; weight ${r.wName}` : ''}; unlinks ${r.unlinks || 0}`);
+    return RL(`${an}; ${rpInt(r.N)} segmen dari ${r.src === 'axial' ? 'garis axial' + (r.stub ? `, stub < ${rpN(r.stub * 100, 0)}% dihapus` : '') : 'as jalan' + (r.merge != null ? `, potongan segaris digabung (simpangan maks. ${rpN(r.merge)}${r.pieces ? `; ${rpInt(r.pieces)} potongan → ${rpInt(r.N)} segmen` : ''})` : '')}; radius ${({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[r.rtype] || ''} ${rpRadii(r.radii, r.rtype)}; choice ${r.choice ? (r.mode === 'official' ? 'seperti depthmapX' : 'eksak') : 'tidak'}${r.weighted ? `; bobot ${r.wName}` : ''}; unlink ${r.unlinks || 0}`,
+      `${an}; ${rpInt(r.N)} segments from ${r.src === 'axial' ? 'axial lines' + (r.stub ? `, stubs < ${rpN(r.stub * 100, 0)}% removed` : '') : 'road-centre lines' + (r.merge != null ? `, collinear pieces merged (max. deviation ${rpN(r.merge)}${r.pieces ? `; ${rpInt(r.pieces)} pieces → ${rpInt(r.N)} segments` : ''})` : '')}; ${r.rtype} radius ${rpRadii(r.radii, r.rtype)}; choice ${r.choice ? (r.mode === 'official' ? 'depthmapX-style' : 'exact') : 'off'}${r.weighted ? `; weight ${r.wName}` : ''}; unlinks ${r.unlinks || 0}`);
   }
   if (t === 'agents') return RL(`${rpInt(r.steps)} langkah; laju ${rpN(r.rate, 3)}; umur ${rpInt(r.life)}; belok tiap ${r.turn} langkah; medan pandang ${r.fov} bin`, `${rpInt(r.steps)} steps; release rate ${rpN(r.rate, 3)}; lifetime ${rpInt(r.life)}; turn every ${r.turn} steps; field of view ${r.fov} bins`);
   if (t === 'vgaStep' || t === 'segStep') return RL(`${r.kind}; ${rpInt(r.origins)} titik asal → ${r.col}`, `${r.kind}; ${rpInt(r.origins)} origins → ${r.col}`);
   if (t === 'osm') return RL(`pusat ${rpN(r.center[1], 6)}, ${rpN(r.center[0], 6)}; kotak ${rpInt(r.width)} × ${rpInt(r.width)} m; data ${(r.cats || []).join(', ')}; server ${(r.servers || []).join(', ')}`, `centre ${rpN(r.center[1], 6)}, ${rpN(r.center[0], 6)}; box ${rpInt(r.width)} × ${rpInt(r.width)} m; data ${(r.cats || []).join(', ')}; servers ${(r.servers || []).join(', ')}`);
   if (t === 'import') return RL(`${r.file}: ${r.layers} layer, ${rpInt(r.lines)} garis`, `${r.file}: ${r.layers} layers, ${rpInt(r.lines)} lines`);
+  if (t === 'isoPath') return RL(`${rpInt(r.points)} titik, panjang ${rpN(r.length, 2)}; kecepatan ${rpN(r.speed, 2)}/dtk; ${rpInt(r.frames)} bingkai; keluaran ${r.output}${r.gifFrames ? ` (${rpInt(r.gifFrames)} bingkai GIF, ${r.width} × ${r.height} px)` : ''}`, `${rpInt(r.points)} points, length ${rpN(r.length, 2)}; speed ${rpN(r.speed, 2)}/s; ${rpInt(r.frames)} frames; output ${r.output}${r.gifFrames ? ` (${rpInt(r.gifFrames)} GIF frames, ${r.width} × ${r.height} px)` : ''}`);
   return '';
 }
 function rpRunName(t) {
-  return ({ vga: RL('VGA', 'VGA'), vgaStep: RL('Step depth (VGA)', 'Step depth (VGA)'), axial: RL('Analisis axial', 'Axial analysis'), seg: RL('Analisis segmen', 'Segment analysis'), segStep: RL('Step depth (segmen)', 'Step depth (segment)'), agents: RL('Simulasi agen', 'Agent simulation'), osm: RL('Data OpenStreetMap', 'OpenStreetMap data'), import: RL('Impor file', 'File import') })[t] || t;
+  return ({ isoPath: RL('Animasi isovist (jalur)', 'Isovist animation (path)'), vga: RL('VGA', 'VGA'), vgaStep: RL('Step depth (VGA)', 'Step depth (VGA)'), axial: RL('Analisis axial', 'Axial analysis'), seg: RL('Analisis segmen', 'Segment analysis'), segStep: RL('Step depth (segmen)', 'Step depth (segment)'), agents: RL('Simulasi agen', 'Agent simulation'), osm: RL('Data OpenStreetMap', 'OpenStreetMap data'), import: RL('Impor file', 'File import') })[t] || t;
 }
 function rpSecIntro(o) {
   let h = rpH1(RL('Pendahuluan dan data', 'Introduction and data'));
@@ -423,8 +430,8 @@ async function rpSecMap(key, o) {
       h += `<p>${RL('Peta axial (garis pandang terpanjang dan paling sedikit yang menutup semua ruang cembung; Hillier & Hanson, 1984) diubah menjadi graf: setiap garis = simpul, dua garis yang berpotongan (dengan toleransi sambungan) = sisi. Unlink memutus perpotongan yang bukan sambungan nyata (jalan layang/terowongan), link menambah sambungan. Kedalaman dihitung dengan <i>breadth-first search</i> dari setiap garis; Choice dihitung dengan penelusuran rute terpendek seperti depthmapX (pemilihan acak <i>pafrand</i> ditiru) atau secara eksak (Brandes, 2001).', 'The axial map (the fewest and longest lines of sight covering all convex spaces; Hillier & Hanson, 1984) is converted to a graph: each line = node, two intersecting lines (within the connection tolerance) = edge. Unlinks remove intersections that are not real connections (bridges/tunnels); links add connections. Depths are computed by breadth-first search from every line; Choice is computed by shortest-route tracing as in depthmapX (its <i>pafrand</i> random choice is reproduced) or exactly (Brandes, 2001).')}</p>`;
       h += RPF.conn(false) + RPF.depth() + RPF.integ() + RPF.entropy() + RPF.choice() + RPF.r2();
     } else {
-      h += `<p>${RL(`Garis ${run && run.src === 'centre' ? 'tengah jalan' : 'axial'} dipecah di setiap perpotongan menjadi segmen${run && run.stub ? `, dan ujung pendek (stub) < ${rpN(run.stub * 100, 0)}% panjang garis dihapus` : ''}. Graf segmen dibentuk dengan bobot sudut antarsegmen (Turner, 2007). Untuk setiap segmen dijalankan algoritma rute terpendek (Dijkstra dengan antrean ember/bin seperti analisis <i>tulip</i> depthmapX) dalam radius ${run ? ({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[run.rtype] + ' ' + rpRadii(run.radii, run.rtype) : '—'}; Choice dihitung dengan menelusuri kembali rute terpendek. Hasilnya dinormalisasi menjadi NACH dan NAIN (Hillier, Yang & Turner, 2012).`,
-        `${run && run.src === 'centre' ? 'Road-centre' : 'Axial'} lines were split at every intersection into segments${run && run.stub ? `, and stubs shorter than ${rpN(run.stub * 100, 0)}% of the line were removed` : ''}. A segment graph weighted by the angle between segments was built (Turner, 2007). For every segment a shortest-path algorithm (Dijkstra with a bucket/bin queue as in depthmapX tulip analysis) was run within a ${run ? run.rtype + ' radius of ' + rpRadii(run.radii, run.rtype) : '—'}; Choice was computed by tracing back the shortest routes. Results were normalised into NACH and NAIN (Hillier, Yang & Turner, 2012).`)}</p>`;
+      h += `<p>${RL(`Garis ${run && run.src === 'centre' ? 'tengah jalan' : 'axial'} dipecah di setiap perpotongan menjadi segmen${run && run.stub ? `, dan ujung pendek (stub) < ${rpN(run.stub * 100, 0)}% panjang garis dihapus` : ''}${run && run.src === 'centre' && run.merge != null ? `. Sebelumnya, potongan as jalan yang bersambung lurus di titik sambung semu (tepat dua ujung bertemu, tanpa persimpangan) digabung dan disederhanakan dengan algoritma Douglas–Peucker (Douglas & Peucker, 1973) dengan simpangan maksimum ${rpN(run.merge)}: setiap titik asli berjarak paling jauh ${rpN(run.merge)} dari segmen gabungan, sedangkan persimpangan dan ujung buntu tidak diubah${run.pieces ? ` (${rpInt(run.pieces)} potongan menjadi ${rpInt(run.N)} segmen)` : ''}` : ''}. Graf segmen dibentuk dengan bobot sudut antarsegmen (Turner, 2007). Untuk setiap segmen dijalankan algoritma rute terpendek (Dijkstra dengan antrean ember/bin seperti analisis <i>tulip</i> depthmapX) dalam radius ${run ? ({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[run.rtype] + ' ' + rpRadii(run.radii, run.rtype) : '—'}; Choice dihitung dengan menelusuri kembali rute terpendek. Hasilnya dinormalisasi menjadi NACH dan NAIN (Hillier, Yang & Turner, 2012).`,
+        `${run && run.src === 'centre' ? 'Road-centre' : 'Axial'} lines were split at every intersection into segments${run && run.stub ? `, and stubs shorter than ${rpN(run.stub * 100, 0)}% of the line were removed` : ''}${run && run.src === 'centre' && run.merge != null ? `. Beforehand, road-centre pieces that continue straight through a pseudo-node (exactly two line ends meeting, no junction) were merged and simplified with the Douglas–Peucker algorithm (Douglas & Peucker, 1973) with a maximum deviation of ${rpN(run.merge)}: every original vertex lies within ${rpN(run.merge)} of the merged segments, while junctions and dead ends are unchanged${run.pieces ? ` (${rpInt(run.pieces)} pieces became ${rpInt(run.N)} segments)` : ''}` : ''}. A segment graph weighted by the angle between segments was built (Turner, 2007). For every segment a shortest-path algorithm (Dijkstra with a bucket/bin queue as in depthmapX tulip analysis) was run within a ${run ? run.rtype + ' radius of ' + rpRadii(run.radii, run.rtype) : '—'}; Choice was computed by tracing back the shortest routes. Results were normalised into NACH and NAIN (Hillier, Yang & Turner, 2012).`)}</p>`;
       h += RPF.angular() + RPF.depth() + RPF.choice() + RPF.nach();
     }
   }
@@ -474,6 +481,11 @@ async function rpSecMap(key, o) {
     }
     const eg = rpEdge(key, M, K.integG || K.nainG || K.main);
     if (eg) vr.push([RL('Efek tepi (kekokohan)', 'Edge effect (robustness)'), RL(`${rpE(K.integG || K.nainG || K.main)}: pita 10% tepi / inti`, `${rpE(K.integG || K.nainG || K.main)}: 10% edge band / core`), rpN(eg.ratio), `${rpInt(eg.ne)} / ${rpInt(eg.nc)}`, eg.ratio < 0.85 ? RL('nilai tepi tertekan — pakai area penyangga', 'edge values depressed — use a buffer area') : RL('efek tepi kecil', 'small edge effect')]);
+    const ic = key === 'vga' && S.vga && S.vga.isoCheck;
+    if (ic && K.area) vr.push([RL('Isovist cepat vs lengkap (internal)', 'Fast vs full isovist (internal)'),
+      ic.fast ? RL(`Metode cepat; ${ic.n} sel contoh dihitung ulang dengan sinar ke semua ujung dinding; selisih relatif maks.`, `Fast method; ${ic.n} sample cells recomputed with rays to every wall end; max relative difference`)
+        : RL(`Denah kecil: dihitung langsung dengan metode lengkap; ${ic.n} sel contoh dicek ulang`, `Small plan: computed directly with the full method; ${ic.n} sample cells re-checked`),
+      ic.maxRel.toExponential(1), rpInt(ic.n), ic.ok ? RL('sama (≤ 10⁻⁴)', 'identical (≤ 10⁻⁴)') : RL(`berbeda pada ${ic.worst} — periksa denah`, `differs in ${ic.worst} — check the plan`)]);
     if (vr.length) h += rpTable([RL('Uji', 'Test'), RL('Hubungan', 'Relationship'), 'R² / ' + RL('rasio', 'ratio'), 'n', RL('Tafsiran', 'Interpretation')], vr, RL('Ringkasan validasi (★ = ukuran yang paling menjelaskan data pengamatan). Kekuatan R²: ≥ 0,5 kuat; 0,25–0,5 sedang; 0,1–0,25 lemah (ambang praktis).', 'Validation summary (★ = measure that best explains the observed data). R² strength: ≥ 0.5 strong; 0.25–0.5 moderate; 0.1–0.25 weak (practical thresholds).'), { num: [2, 3], cls: 'small' });
     h += `<p>${RL('Kesesuaian numerik algoritma dengan perangkat lunak acuan telah diverifikasi: hasil ' + (key === 'vga' ? 'VGA (connectivity, integrasi, kedalaman, entropi, klaster, control) identik 100% dengan depthmapX 0.8.0 pada data uji, dan properti isovist identik pada 97–99,9% sel (selisih hanya pada sinar yang menyerempet ujung dinding).' : key === 'axial' ? 'axial (connectivity, integrasi, choice, entropi, RA/RRA) identik 100% dengan depthmapX 0.8.0 pada data uji.' : 'segmen (tulip 8–1024 bin, sudut penuh, topologis, metrik, berbobot, step depth) identik dengan depthmapXcli 0.8.0 pada data uji 66 dan 834 segmen.'),
       'Numerical agreement with the reference software has been verified: ' + (key === 'vga' ? 'VGA results (connectivity, integration, depth, entropy, clustering, control) are 100% identical to depthmapX 0.8.0 on test data, and isovist properties are identical for 97–99.9% of cells (differences only for rays grazing wall ends).' : key === 'axial' ? 'axial results (connectivity, integration, choice, entropy, RA/RRA) are 100% identical to depthmapX 0.8.0 on test data.' : 'segment results (tulip 8–1024 bins, full angular, topological, metric, weighted, step depth) are identical to depthmapXcli 0.8.0 on test data of 66 and 834 segments.'))}</p>`;
@@ -539,7 +551,7 @@ function rpSecMethods(o) {
     : RL('Denah digital (DXF/GeoJSON) dipakai sebagai dasar; setiap layer diberi peran sebagai penghalang (dinding), garis axial/as jalan, atau diabaikan.', 'A digital plan (DXF/GeoJSON) was used as the base; each layer was assigned the role of barrier (wall), axial/road-centre line, or ignored.');
   if (vga) p += ' ' + RL(`Untuk analisis visibilitas, ruang terbuka direpresentasikan dengan grid ${rpN(vga.grid, 3)} ${vga.units || ''} (${rpInt(vga.cells)} sel), resolusi yang mendekati skala tubuh manusia sebagaimana disarankan Turner dkk. (2001).`, `For visibility analysis, open space was represented by a ${rpN(vga.grid, 3)} ${vga.units || ''} grid (${rpInt(vga.cells)} cells), a resolution close to human scale as recommended by Turner et al. (2001).`);
   if (ax) p += ' ' + RL(`Jaringan direpresentasikan sebagai peta axial berisi ${rpInt(ax.lines)} garis (Hillier & Hanson, 1984)${ax.unlinks ? `, dengan ${ax.unlinks} unlink untuk persilangan tidak sebidang` : ''}.`, `The network was represented as an axial map of ${rpInt(ax.lines)} lines (Hillier & Hanson, 1984)${ax.unlinks ? `, with ${ax.unlinks} unlinks for grade-separated crossings` : ''}.`);
-  if (sg) p += ' ' + RL(`Peta segmen (${rpInt(sg.N)} segmen) dibentuk dari ${sg.src === 'axial' ? 'peta axial dengan penghapusan stub ' + rpN(sg.stub * 100, 0) + '%' : 'garis tengah jalan (Turner, 2007)'}.`, `A segment map (${rpInt(sg.N)} segments) was derived from ${sg.src === 'axial' ? 'the axial map with ' + rpN(sg.stub * 100, 0) + '% stub removal' : 'road-centre lines (Turner, 2007)'}.`);
+  if (sg) p += ' ' + RL(`Peta segmen (${rpInt(sg.N)} segmen) dibentuk dari ${sg.src === 'axial' ? 'peta axial dengan penghapusan stub ' + rpN(sg.stub * 100, 0) + '%' : 'garis tengah jalan (Turner, 2007)' + (sg.merge != null ? `; potongan segaris digabung dengan Douglas–Peucker, simpangan maks. ${rpN(sg.merge)}` : '')}.`, `A segment map (${rpInt(sg.N)} segments) was derived from ${sg.src === 'axial' ? 'the axial map with ' + rpN(sg.stub * 100, 0) + '% stub removal' : 'road-centre lines (Turner, 2007)' + (sg.merge != null ? `; collinear pieces were merged with Douglas–Peucker, max. deviation ${rpN(sg.merge)}` : '')}.`);
   h += `<p>${p}</p>`;
   h += rpH2(RL('Ukuran konfigurasi dan radius', 'Configurational measures and radii'));
   p = '';
@@ -573,6 +585,7 @@ function rpSecConclusion() {
   let h = rpH1(RL('Kesimpulan umum', 'General conclusions'));
   const items = [];
   for (const k of ['vga', 'axial', 'seg']) { const c = rpConclusions(k); if (c.length) items.push(`<li><b>${({ vga: 'VGA', axial: RL('Axial', 'Axial'), seg: RL('Segmen', 'Segment') })[k]}:</b> ${c[0]}${c[1] ? ' ' + c[1] : ''}</li>`); }
+  if (S.isoPath && IA.frames) { const c = rpIsoConclusions(iaSummary(1500)); if (c.length) items.push(`<li><b>${RL('Animasi isovist', 'Isovist animation')}:</b> ${c[0]} ${c[1] || ''}</li>`); }
   if (MD.last) { let d = null; try { d = Geo.Stat.diagnostics(MD.last.D.X, MD.last.D.y, MD.last.fit); } catch (e) { d = null; } const c = rpModelConclusion(MD.last, d); items.push(`<li><b>${RL('Model', 'Model')}:</b> ${c[0]} ${c[c.length - 1]}</li>`); }
   h += items.length ? `<ul class="concl">${items.join('')}</ul>` : `<p>${RL('Belum ada analisis yang dijalankan.', 'No analysis has been run yet.')}</p>`;
   h += `<p class="note">${RL('Kesimpulan ini dihasilkan otomatis dari statistik hasil analisis. Periksa dan lengkapi dengan pengamatan lapangan serta konteks tapak sebelum dipakai dalam laporan akhir.', 'These conclusions are generated automatically from the result statistics. Check and complement them with field observation and site context before using them in a final report.')}</p>`;
@@ -581,11 +594,14 @@ function rpSecConclusion() {
 function rpSecRefs() {
   const y = new Date().getFullYear();
   const refs = [
+    `Cullen, G. (1961). <i>Townscape</i>. London: Architectural Press.`,
     `Benedikt, M. L. (1979). To take hold of space: isovists and isovist fields. <i>Environment and Planning B</i>, 6(1), 47–65.`,
+    `Douglas, D. H., & Peucker, T. K. (1973). Algorithms for the reduction of the number of points required to represent a digitized line or its caricature. <i>Cartographica</i>, 10(2), 112–122.`,
     `Brandes, U. (2001). A faster algorithm for betweenness centrality. <i>Journal of Mathematical Sociology</i>, 25(2), 163–177.`,
     `depthmapX development team. depthmapX (${RL('Versi', 'Version')} 0.8.0) [${RL('Perangkat lunak komputer', 'Computer software')}]. https://github.com/SpaceGroupUCL/depthmapX`,
     `Freeman, L. C. (1977). A set of measures of centrality based on betweenness. <i>Sociometry</i>, 40(1), 35–41.`,
     `Hillier, B. (1996). <i>Space is the Machine</i>. Cambridge University Press.`,
+    `Tarjan, R. (1972). Depth-first search and linear graph algorithms. <i>SIAM Journal on Computing</i>, 1(2), 146–160.`,
     `Hillier, B., & Hanson, J. (1984). <i>The Social Logic of Space</i>. Cambridge University Press.`,
     `Hillier, B., Penn, A., Hanson, J., Grajewski, T., & Xu, J. (1993). Natural movement: or, configuration and attraction in urban pedestrian movement. <i>Environment and Planning B</i>, 20(1), 29–66.`,
     `Hillier, B., Yang, T., & Turner, A. (2012). Normalising least angle choice in Depthmap and how it opens up new perspectives on the global and local analysis of city space. <i>Journal of Space Syntax</i>, 3(2), 155–193.`,
@@ -652,6 +668,7 @@ p{margin:0 0 7pt;text-align:justify}
 figure{margin:8pt 0 12pt;text-align:center;page-break-inside:avoid;break-inside:avoid}
 figure img.map{max-width:100%;max-height:150mm;border:1px solid #d6dbe3}
 figure svg.sc{max-width:100%;height:auto}
+.jgsvg svg{max-width:100%;height:auto;display:block;margin:0 auto}
 figcaption{font-size:9pt;color:#3b4252;margin-top:4pt;text-align:left}
 table{border-collapse:collapse;width:100%;margin:6pt 0 12pt;font-size:9pt;page-break-inside:auto}
 table.narrow{width:60%}
@@ -694,6 +711,8 @@ async function reportBuild(opt, meta, lang) {
   const parts = [];
   parts.push(rpSecIntro(opt));
   for (const k of ['vga', 'axial', 'seg']) { const s = await rpSecMap(k, opt); if (s) parts.push(s); await nextPaint(); }
+  { const s = await rpSecIsoPath(opt); if (s) parts.push(s); }
+  { const s = typeof rpSecJgraph === 'function' ? await rpSecJgraph(opt) : ''; if (s) parts.push(s); }
   const m = rpSecModel(opt); if (m) parts.push(m);
   if (opt.method) parts.push(rpSecMethods(opt));
   if (opt.concl) parts.push(rpSecConclusion());
@@ -709,8 +728,102 @@ async function reportBuild(opt, meta, lang) {
   return `<!DOCTYPE html><html lang="${RP.lang}"><head><meta charset="utf-8"><title>${rpE(title)}</title><style>${RP_CSS}</style></head><body><div class="edit-note">${RL('Pratinjau A4 — teks dapat diedit langsung (klik lalu ketik) sebelum dicetak. Gunakan "Cetak / PDF" dan pilih ukuran kertas A4.', 'A4 preview — text can be edited directly (click and type) before printing. Use "Print / PDF" and choose A4 paper.')}</div><div class="page" contenteditable="true" spellcheck="false">${body}</div></body></html>`;
 }
 
+/* ---------- grafik garis (SVG) ---------- */
+function rpLine(x, series, o) {
+  o = o || {};
+  const W = o.w || 560, H = o.h || 240, L = 62, R = 14, T = 16, B = 46;
+  let x0 = Infinity, x1 = -Infinity, y0 = o.y0 !== undefined ? o.y0 : Infinity, y1 = -Infinity;
+  for (const v of x) { if (v < x0) x0 = v; if (v > x1) x1 = v; }
+  for (const [ys] of series) for (const v of ys) if (isFinite(v)) { if (v < y0) y0 = v; if (v > y1) y1 = v; }
+  if (!isFinite(x0) || !isFinite(y0) || x1 <= x0) return '';
+  if (y1 <= y0) y1 = y0 + 1;
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = v => H - B - (v - y0) / (y1 - y0) * (H - T - B);
+  let ax = `<rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="none" stroke="#9aa3b2"/>`;
+  for (const t of rpTicks(x0, x1, 6)) { if (t < x0 || t > x1) continue; ax += `<line x1="${X(t)}" x2="${X(t)}" y1="${H - B}" y2="${H - B + 5}" stroke="#9aa3b2"/><text x="${X(t)}" y="${H - B + 18}" text-anchor="middle">${rpN(t, 3)}</text>`; }
+  for (const t of rpTicks(y0, y1, 4)) { if (t < y0 || t > y1) continue; ax += `<line x1="${L - 5}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="#e3e7ee"/><text x="${L - 8}" y="${Y(t) + 4}" text-anchor="end">${rpN(t, 3)}</text>`; }
+  ax += `<text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" class="al">${rpE(o.xl || '')}</text>`;
+  ax += `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="al">${rpE(o.yl || '')}</text>`;
+  let lines = '';
+  for (const [ys, , col] of series) {
+    let d = ''; for (let i = 0; i < x.length; i++) if (isFinite(ys[i])) d += (d ? 'L' : 'M') + X(x[i]).toFixed(1) + ' ' + Y(ys[i]).toFixed(1);
+    lines += `<path d="${d}" fill="none" stroke="${col || '#0e7c86'}" stroke-width="1.8"/>`;
+  }
+  for (const [mx, col] of o.marks || []) lines += `<line x1="${X(mx)}" x2="${X(mx)}" y1="${T}" y2="${H - B}" stroke="${col}" stroke-dasharray="4 3"/>`;
+  return `<svg class="sc" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg"><style>text{font:11px sans-serif;fill:#3b4252}.al{font-size:12px;fill:#1b2230}</style>${ax}${lines}</svg>`;
+}
+/* ---------- animasi isovist sepanjang jalur ---------- */
+function rpIsoConclusions(sm) {
+  if (!sm) return [];
+  const R = sm.rows, u = S.units ? ' ' + S.units : '', u2 = S.units ? ' ' + S.units + '²' : '';
+  const A = R.map(r => r.area), mean = A.reduce((a, b) => a + b, 0) / A.length;
+  let iMax = 0, iMin = 0, iJump = 1, jump = 0;
+  A.forEach((a, i) => { if (a > A[iMax]) iMax = i; if (a < A[iMin]) iMin = i; if (i && Math.abs(a - A[i - 1]) > jump) { jump = Math.abs(a - A[i - 1]); iJump = i; } });
+  const C = R.map(r => r.compactness).filter(isFinite), cm = C.reduce((a, b) => a + b, 0) / Math.max(1, C.length);
+  const O = R.map(r => r.occlusivity), om = O.reduce((a, b) => a + b, 0) / O.length;
+  const out = [];
+  out.push(RL(`Sepanjang jalur ${rpN(sm.len, 1)}${u} (${sm.pts} titik), luas bidang pandang berkisar ${rpN(A[iMin], 1)}–${rpN(A[iMax], 1)}${u2} (rata-rata ${rpN(mean, 1)}${u2}).`,
+    `Along the ${rpN(sm.len, 1)}${u} path (${sm.pts} points), the visible area ranges from ${rpN(A[iMin], 1)} to ${rpN(A[iMax], 1)}${u2} (mean ${rpN(mean, 1)}${u2}).`));
+  out.push(RL(`Pandangan paling terbuka berada di jarak ${rpN(R[iMax].d, 1)}${u} dari titik awal (luas ${rpN(A[iMax], 1)}${u2}); paling tertutup di jarak ${rpN(R[iMin].d, 1)}${u} (luas ${rpN(A[iMin], 1)}${u2}).`,
+    `The view is most open at ${rpN(R[iMax].d, 1)}${u} from the start (area ${rpN(A[iMax], 1)}${u2}) and most enclosed at ${rpN(R[iMin].d, 1)}${u} (area ${rpN(A[iMin], 1)}${u2}).`));
+  if (A.length > 2 && jump > 0) out.push(RL(`Perubahan terbesar antar-bingkai terjadi di jarak ±${rpN(R[iJump].d, 1)}${u}: luas isovist ${A[iJump] > A[iJump - 1] ? 'bertambah' : 'berkurang'} ${rpN(jump, 1)}${u2} dalam satu langkah — biasanya saat melewati pintu, ambang, atau sudut, ketika pandangan tiba-tiba ${A[iJump] > A[iJump - 1] ? 'terbuka' : 'tertutup'}.`,
+    `The largest change between frames occurs at ±${rpN(R[iJump].d, 1)}${u}: the isovist area ${A[iJump] > A[iJump - 1] ? 'grows' : 'shrinks'} by ${rpN(jump, 1)}${u2} in one step — typically when passing a door, threshold or corner, where the view suddenly ${A[iJump] > A[iJump - 1] ? 'opens up' : 'closes'}.`));
+  out.push(RL(`Kekompakan rata-rata ${rpN(cm, 2)} (${cm >= 0.6 ? 'bidang pandang cenderung bundar dan terbuka' : cm >= 0.3 ? 'bentuk bidang pandang sedang' : 'bidang pandang memanjang/bercabang, khas koridor dan persimpangan'}); oklusivitas rata-rata ${rpN(om, 1)}${u} — makin tinggi, makin banyak tepi tersembunyi yang mengundang penjelajahan.`,
+    `Mean compactness is ${rpN(cm, 2)} (${cm >= 0.6 ? 'the field of view tends to be round and open' : cm >= 0.3 ? 'a medium field-of-view shape' : 'an elongated/branching field of view, typical of corridors and junctions'}); mean occlusivity is ${rpN(om, 1)}${u} — the higher, the more hidden edges that invite exploration.`));
+  if (sm.cross.length) out.push(RL(`Perhatian: ${sm.cross.length} ruas jalur menembus dinding; periksa kembali titik jalur agar mengikuti pintu.`, `Note: ${sm.cross.length} path leg(s) pass through walls; check the path points so that they follow the doors.`));
+  return out;
+}
+async function rpSecIsoPath(o) {
+  const sm = typeof iaSummary === 'function' ? iaSummary(1500) : null;
+  if (!sm) return '';
+  const R = sm.rows, u = S.units ? ' ' + S.units : '', u2 = S.units ? ' ' + S.units + '²' : '';
+  let h = rpH1(RL('Animasi isovist sepanjang jalur', 'Isovist animation along a path'));
+  if (o.formula) {
+    h += rpH2(RL('Metode, algoritma, dan rumus', 'Method, algorithms and formulas'));
+    h += `<p>${RL(`Jalur jelajah terdiri atas ${sm.pts} titik (titik awal, ${sm.pts - 2} titik jelajah, dan titik akhir) dengan panjang L = ${rpN(sm.len, 2)}${u}. Pengamat bergerak dengan kecepatan v = ${rpN(sm.speed, 2)}${u}/detik. Animasi memakai 10 bingkai per detik, sehingga jarak antar-bingkai Δ = v/10 = ${rpN(sm.dl, 3)}${u} dan jumlah bingkai ${rpInt(sm.n)}. Posisi bingkai ke-k diperoleh dengan interpolasi linear pada ruas jalur.`,
+      `The exploration path consists of ${sm.pts} points (a start point, ${sm.pts - 2} exploration points and an end point) with length L = ${rpN(sm.len, 2)}${u}. The observer moves at speed v = ${rpN(sm.speed, 2)}${u}/s. The animation uses 10 frames per second, so the spacing between frames is Δ = v/10 = ${rpN(sm.dl, 3)}${u}, giving ${rpInt(sm.n)} frames. The position of frame k is found by linear interpolation along the path legs.`)}</p>`;
+    h += rpEq('d<sub>k</sub> = min(k · Δ, L), &nbsp; Δ = v / 10', RL('jarak bingkai ke-k dari titik awal', 'distance of frame k from the start'));
+    h += `<p>${RL('Isovist setiap bingkai dihitung secara eksak (Benedikt, 1979; Turner dkk., 2001): sinar ditembakkan dari titik pengamat ke setiap ujung dinding dengan sudut a − ε, a, dan a + ε (ε = 10⁻⁶ rad), lalu titik tumbukan terdekat diurutkan menurut sudut menjadi poligon isovist. Fungsi yang dipakai sama dengan alat isovist titik dan properti isovist per sel VGA.',
+      'The isovist of every frame is computed exactly (Benedikt, 1979; Turner et al., 2001): rays are cast from the observer to every wall end at angles a − ε, a and a + ε (ε = 10⁻⁶ rad), and the nearest hit points, sorted by angle, form the isovist polygon. The same function is used by the point isovist tool and the per-cell VGA isovist properties.')}</p>`;
+    h += rpEq('A = ½ |Σ (x<sub>i</sub> y<sub>i+1</sub> − x<sub>i+1</sub> y<sub>i</sub>)|', RL('luas isovist (rumus shoelace)', 'isovist area (shoelace formula)'));
+    h += rpEq('C = 4πA / P²', RL('kekompakan; P = keliling, 1 = lingkaran', 'compactness; P = perimeter, 1 = circle'));
+    h += rpEq('drift = |g − p|, &nbsp; g = (1 / 6A) Σ (x<sub>i</sub> + x<sub>i+1</sub>, y<sub>i</sub> + y<sub>i+1</sub>)(x<sub>i</sub> y<sub>i+1</sub> − x<sub>i+1</sub> y<sub>i</sub>)', RL('jarak dari pengamat p ke titik berat g', 'distance from the observer p to the centroid g'));
+    h += `<p>${RL('Oklusivitas = total panjang tepi poligon yang tidak berimpit dengan dinding (tepi "radial" di balik sudut). Radial maks = jarak simpul terjauh; radial min = jarak terdekat ke tepi poligon.', 'Occlusivity = the total length of polygon edges that do not lie on walls (the "radial" edges behind corners). Max radial = distance to the farthest vertex; min radial = the shortest distance to the polygon edge.')}</p>`;
+  }
+  let iMax = 0; R.forEach((r, i) => { if (r.area > R[iMax].area) iMax = i; });
+  if (o.maps) {
+    h += rpH2(RL('Hasil', 'Results'));
+    const im = typeof iaStill === 'function' ? iaStill(1500, [[0, '#22a559'], [R[iMax].k, '#ff7a00'], [R[R.length - 1].k, '#e5484d']]) : null;
+    if (im) h += rpFig(`<img class="map" src="${im.url}" alt="isovist">`, RL(`Jalur jelajah dan isovist di titik awal (hijau), di tempat bidang pandang terluas (oranye, jarak ${rpN(R[iMax].d, 1)}${u}), dan di titik akhir (merah).`, `Exploration path with the isovists at the start (green), at the widest view (orange, distance ${rpN(R[iMax].d, 1)}${u}) and at the end point (red).`));
+    const xs = R.map(r => r.d);
+    h += rpFig(rpLine(xs, [[R.map(r => r.area), '', '#0e7c86']], { y0: 0, xl: RL('Jarak dari titik awal', 'Distance from the start') + u, yl: RL('Luas isovist', 'Isovist area') + u2, marks: [[R[iMax].d, '#ff7a00']] }), RL('Luas isovist sepanjang jalur.', 'Isovist area along the path.'));
+    h += rpFig(rpLine(xs, [[R.map(r => r.occlusivity), '', '#c2410c']], { y0: 0, xl: RL('Jarak dari titik awal', 'Distance from the start') + u, yl: RL('Oklusivitas', 'Occlusivity') + u }), RL('Oklusivitas (panjang tepi tersembunyi) sepanjang jalur.', 'Occlusivity (length of hidden edges) along the path.'));
+  }
+  if (o.stats) {
+    const meas = [['area', 'Isovist Area'], ['perimeter', 'Isovist Perimeter'], ['compactness', 'Isovist Compactness'], ['occlusivity', 'Isovist Occlusivity'], ['maxRadial', 'Isovist Max Radial'], ['minRadial', 'Isovist Min Radial'], ['drift', 'Isovist Drift Magnitude']];
+    const rows = meas.map(([k, n]) => { const v = R.map(r => r[k]).filter(isFinite); let mi = 0, ma = 0; v.forEach((x, i) => { if (x < v[mi]) mi = i; if (x > v[ma]) ma = i; }); const mean = v.reduce((a, b) => a + b, 0) / v.length; return [n, rpN(v[mi], 3), rpN(mean, 3), rpN(v[ma], 3), rpN(R[ma].d, 2)]; });
+    h += rpTable([RL('Ukuran', 'Measure'), 'Min', RL('Rata-rata', 'Mean'), RL('Maks', 'Max'), RL('Jarak saat maks', 'Distance at max') + u], rows, RL(`Statistik ukuran isovist pada ${rpInt(R.length)} bingkai${sm.step > 1 ? RL(` (setiap ${sm.step} bingkai)`, '') : ''}.`, `Isovist measure statistics over ${rpInt(R.length)} frames${sm.step > 1 ? ` (every ${sm.step}th frame)` : ''}.`));
+  }
+  if (o.data) {
+    const m = Math.max(1, Math.ceil(R.length / Math.min(o.rows || 25, 25)));
+    const rows = []; for (let i = 0; i < R.length; i += m) { const r = R[i]; rows.push([rpInt(r.k), rpN(r.d, 2), rpN(r.px, 3), rpN(r.py, 3), rpN(r.area, 3), rpN(r.perimeter, 3), rpN(r.compactness, 3), rpN(r.occlusivity, 3)]); }
+    h += rpTable([RL('Bingkai', 'Frame'), RL('Jarak', 'Distance'), 'x', 'y', 'Area', 'Perimeter', 'Compactness', 'Occlusivity'], rows, RL('Cuplikan data per bingkai (data lengkap: tombol "Data CSV" di panel 2).', 'Per-frame data excerpt (full data: the "CSV data" button in panel 2).'), { cls: 'small' });
+  }
+  if (o.valid) {
+    h += rpH2(RL('Validasi', 'Validation'));
+    h += `<ul><li>${RL('Konsistensi algoritma: uji otomatis membuktikan kedelapan ukuran isovist dari alat isovist titik identik dengan properti isovist per sel VGA (selisih < 10⁻¹²), dan radial min sama dengan jarak terdekat ke tepi poligon yang dihitung brute force.', 'Algorithm consistency: automated tests show that all eight isovist measures of the point tool are identical to the per-cell VGA isovist properties (difference < 10⁻¹²), and that the min radial equals the brute-force shortest distance to the polygon edge.')}</li>
+      <li>${RL('Dapat diperiksa ulang: ambil baris mana pun dari data CSV, pilih alat Isovist, klik di koordinat x, y tersebut → nilai luas, keliling, dan lainnya sama persis.', 'Re-checkable: take any row of the CSV data, choose the Isovist tool and click at those x, y coordinates → the area, perimeter and other values are exactly the same.')}</li>
+      <li>${RL('Kekokohan terhadap kecepatan: posisi bingkai ditentukan oleh jarak di sepanjang jalur, sehingga mengubah kecepatan hanya menambah/mengurangi kerapatan bingkai, tanpa mengubah bentuk kurva luas.', 'Robustness to speed: frame positions depend on the distance along the path, so changing the speed only changes how densely frames are sampled, not the shape of the area curve.')}</li>` +
+      (sm.cross.length ? `<li>${RL(`Ruas yang menembus dinding: ${sm.cross.map(i => (i + 1) + '–' + (i + 2)).join(', ')} (ditandai merah di peta).`, `Legs passing through walls: ${sm.cross.map(i => (i + 1) + '–' + (i + 2)).join(', ')} (marked red on the map).`)}</li>` : `<li>${RL('Tidak ada ruas jalur yang menembus dinding.', 'No path leg passes through a wall.')}</li>`) + '</ul>';
+  }
+  if (o.concl) {
+    h += rpH2(RL('Kesimpulan', 'Conclusions'));
+    h += '<ul class="concl">' + rpIsoConclusions(sm).map(c => `<li>${c}</li>`).join('') + '</ul>';
+  }
+  return h;
+}
+
 /* ---------- jendela laporan ---------- */
-function reportAvailable() { return ['vga', 'axial', 'seg'].some(k => { const M = rpMapOf(k); return M && M.attrNames && M.attrNames.length; }) || !!MD.last; }
+function reportAvailable() { return ['vga', 'axial', 'seg'].some(k => { const M = rpMapOf(k); return M && M.attrNames && M.attrNames.length; }) || !!MD.last || !!(S.isoPath && IA.frames); }
 async function reportOpen() {
   if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
   if (!reportAvailable()) { toast('Belum ada hasil analisis untuk dilaporkan. Jalankan VGA, analisis axial, atau analisis segmen dulu.', 'warn', 7000); return; }
@@ -769,13 +882,17 @@ let conclSig = '';
 function conclRefresh() {
   const box = $('#conclBody'); if (!box) return;
   const A = S.active, M = rpMapOf(A);
-  const sig = [A, M ? M.attrNames.length : 0, M && M.version, S.runs ? S.runs.length : 0, typeof LANG !== 'undefined' ? LANG : 'id'].join('|');
+  const isoReady = !!(S.isoPath && IA.frames && IA.cache.size >= IA.frames.length);
+  const jgReady = A === 'vga' && typeof jgValid === 'function' && jgVgaDone() && jgValid() && JG.root >= 0;
+  const sig = [A, M ? M.attrNames.length : 0, M && M.version, S.runs ? S.runs.length : 0, typeof LANG !== 'undefined' ? LANG : 'id', isoReady ? IA.frames.length + ':' + IA.len : 0, jgReady ? JG.R.k + ':' + JG.merges.length + ':' + JG.G.md[0] : 0].join('|');
   if (sig === conclSig) return;
   conclSig = sig;
   const lang0 = RP.lang; RP.lang = typeof LANG !== 'undefined' ? LANG : 'id';
   try {
     const cs = A === 'plan' ? [] : rpConclusions(A);
-    box.innerHTML = cs.length ? '<ul>' + cs.slice(0, 4).map(c => `<li>${c}</li>`).join('') + '</ul>'
+    if (isoReady && (A === 'plan' || A === 'vga')) cs.push(...rpIsoConclusions(iaSummary(1500)).slice(1, 3).map(c => '<b>' + RL('Jalur isovist', 'Isovist path') + ':</b> ' + c));
+    if (jgReady) { const jsm = jgSummary(); if (jsm) cs.push(...jsm.concl.slice(0, 2).map(c => '<b>J-graph:</b> ' + escapeHtml(tr(c)))); }
+    box.innerHTML = cs.length ? '<ul>' + cs.slice(0, (isoReady ? 6 : 4) + (jgReady ? 2 : 0)).map(c => `<li>${c}</li>`).join('') + '</ul>'
       : `<span class="muted">${RL('Jalankan analisis lalu buka tab hasilnya (VGA, Axial, Segmen) untuk melihat kesimpulan otomatis.', 'Run an analysis and open its result tab (VGA, Axial, Segment) to see automatic conclusions.')}</span>`;
   } catch (e) { box.innerHTML = ''; console.warn(e); }
   finally { RP.lang = lang0; }

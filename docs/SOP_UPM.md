@@ -29,7 +29,7 @@ Tanda ✔ muncul otomatis di kartu tahap begitu syaratnya terpenuhi. Tahap berik
 
 1. **Buka file** DXF peta axial (peran layer = *Axial / As jalan*), atau **Sisipkan peta OSM** (jalan OSM otomatis berperan *As jalan*).
 2. Bila ada jalan layang atau terowongan yang berpotongan di gambar tetapi tidak tersambung, pakai **✂ Pilih 2 garis** (unlink).
-3. Panel *4 · Analisis segmen*: sumber **Garis axial**, centang **Hapus stub < 40%** (sumber *As jalan* untuk peta OSM).
+3. Panel *4 · Analisis segmen*: sumber **Garis axial**, centang **Hapus stub < 40%**. Untuk peta OSM: sumber *As jalan* dan centang **Gabungkan potongan jalan segaris** (otomatis), supaya satu ruas jalan lurus tidak terpecah menjadi beberapa baris data.
 4. Jalankan analisis segmen sekali untuk membentuk peta segmen.
 
 Satu segmen = satu ruas jalan antar simpang = satu baris data dalam model.

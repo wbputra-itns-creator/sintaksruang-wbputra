@@ -118,16 +118,6 @@ function showScatter() {
   card.animate([{ boxShadow: '0 0 0 3px #0e7c86' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400 });
   if (!activeModel() || !activeModel().attrNames.length) toast('Scatter plot muncul setelah analisis dijalankan (VGA, Axial, atau Segmen).', 'warn');
 }
-function showAbout() {
-  const cores = navigator.hardwareConcurrency || '?';
-  ask('Tentang ' + APP_NAME, `<p><b>${APP_NAME}</b> versi ${APP_VERSION} <small class="muted">(build ${APP_BUILD})</small> — analisis space syntax di browser: VGA, isovist, peta axial, analisis segmen sudut, dan simulasi agen.</p>
-    <p>Mengikuti algoritma <b>depthmapX</b> (UCL Space Syntax) dan telah dicocokkan angka demi angka dengan depthmapXcli resmi untuk VGA, isovist, axial, dan segmen. Sebagian algoritma diterjemahkan dari kode sumber depthmapX (© UCL, Alasdair Turner, Tasos Varoudis, Petros Koutsolampros) sehingga aplikasi ini dirilis dengan lisensi <b>GPL-3.0</b>.</p>
-    <table><tr><td>Inti CPU terdeteksi</td><td>${cores}</td></tr><tr><td>Worker perhitungan</td><td>${Pool.inline ? 'mode satu-utas' : Pool.size}</td></tr>
-    <tr><td>Memori bersama (SharedArrayBuffer)</td><td>${CAN_SHARE ? 'aktif' : 'tidak aktif'}</td></tr><tr><td>Batas aman VGA</td><td>${fmtInt(maxCells())} sel</td></tr></table>
-    <p><small>Semua perhitungan berjalan di komputer Anda; file tidak diunggah ke mana pun.</small></p>`,
-    [{ label: 'Tutup', value: null, kind: 'primary' }]);
-}
-
 /* ---------- definisi menu ---------- */
 const hasPlan = () => S.layers.length > 0;
 const MENU_DEFS = [
@@ -146,7 +136,7 @@ const MENU_DEFS = [
       { label: 'Gambar peta (PNG, dengan legenda & skala)', act: () => hasPlan() ? exportPNG() : toast('Belum ada yang bisa diekspor.') },
       { label: 'Tabel atribut peta aktif (CSV)', act: () => hasPlan() ? exportCSV() : toast('Belum ada yang bisa diekspor.'), dim: !(activeModel() && activeModel().attrNames.length) },
       { label: 'Peta aktif (GeoJSON, untuk QGIS)', act: () => hasPlan() ? exportGeoJSON() : toast('Belum ada yang bisa diekspor.') },
-      { label: 'Garis denah & axial (DXF)', act: exportDXF }] },
+      { label: 'Garis denah, axial & peta segmen (DXF)', act: exportDXF }] },
     { label: 'Skala koordinat', dim: !hasPlan(), sub: [
       { label: 'mm → meter (× 0,001)', act: () => applyScale(0.001) },
       { label: 'cm → meter (× 0,01)', act: () => applyScale(0.01) },
@@ -267,6 +257,12 @@ const MENU_DEFS = [
         { label: 'Metric step depth dari pilihan', act: () => vgaStepDepth('metric'), dim: !(ready && S.sel.size && S.active === 'vga') },
         { label: 'Angular step depth dari pilihan', act: () => vgaStepDepth('angular'), dim: !(ready && S.sel.size && S.active === 'vga') }] },
       { label: 'Isovist dari titik', key: 'I', act: () => setTool('isovist') },
+      { label: 'Animasi isovist (jalur)', sub: () => [
+        { label: 'Buat jalur (titik awal → jelajah → akhir)', key: 'J', act: iaStart, dim: !segsByRole('wall').length },
+        { label: IA.playing ? 'Jeda animasi' : 'Putar animasi', act: iaPlay, dim: !IA.frames },
+        { label: 'Simpan GIF…', act: iaGif, dim: !IA.frames },
+        { label: 'Unduh data CSV setiap bingkai', act: iaCSV, dim: !IA.frames },
+        { label: 'Hapus jalur', act: iaClear, dim: !IA.frames && !IA.building }] },
       '-',
       { label: 'Axial', sub: () => [
         { label: 'Toleransi sambungan…', act: () => focusInput('stepAxial', 'axTol', 'Ketik toleransi sambungan (0 bila garis sudah saling memotong).') },
@@ -332,6 +328,8 @@ const MENU_DEFS = [
     { label: 'Kesimpulan analisis aktif', act: () => { const c = $('#conclCard'); if (!c) return; if ($('#app').classList.contains('hide-right')) togglePanel('right'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1400); } }
   ] },
   { label: 'Bantuan', items: () => [
+    { label: 'Mulai di sini: mau menganalisis apa?', act: goalWizard },
+    '-',
     { label: 'Panduan mulai cepat', key: 'F1', act: () => showHelp('mulai') },
     { label: 'Tutorial UCL (urban & bangunan)', act: () => showHelp('tutorial') },
     { label: 'Model kinerja urban (UPM) — SOP', act: () => showHelp('upm') },

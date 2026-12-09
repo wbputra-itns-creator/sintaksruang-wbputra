@@ -108,27 +108,95 @@ const VGA_K = { vis: 5e-9, glob: 4.2e-12, loc: 6e-12, iso: 1.2e-4 };
 function workersEff() { return Pool.inline ? 1 : Pool.size > 1 ? Pool.size * 0.85 : 1; }
 function maxCells() { return CAN_SHARE ? 70000 : 50000; }
 function vgaOpts() { return { global: $('#vgaGlobal').checked, local: $('#vgaLocal').checked, iso: $('#vgaIso').checked }; }
+/* biaya properti isovist per sel DIUKUR, bukan ditebak: banyaknya dinding sangat menentukan (peta OSM
+   bisa ribuan kali lebih berat daripada denah bangunan). Sampel ≤ 24 sel terisi (tersebar merata)
+   dihitung dengan metode cepat di utas utama; hasilnya disimpan sampai dinding/isian berubah. */
+var ISO_COST = { key: '', ms: 0, prepMs: 0, n: 0 };
+function isoWallsAndBox() {
+  const walls = segsByRole('wall'), b = planBBox(), pad = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-3 + 1e-6;
+  return { walls, bb: { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad } };
+}
+function isoCostSample() {
+  const V = S.vga; if (!V || !V.filled) return null;
+  const { walls, bb } = isoWallsAndBox();
+  let h = walls.length; for (let i = 0; i < walls.length; i += 97) h = (h * 31 + Math.round(walls[i] * 1000)) | 0;
+  const key = [V.version, V.grid.s, V.grid.w, V.grid.h, walls.length, h].join('|');
+  if (ISO_COST.key === key) return ISO_COST;
+  const cells = []; for (let c = 0; c < V.filled.length; c++) if (V.filled[c]) cells.push(c);
+  if (!cells.length) return null;
+  const G = V.grid, k = Math.min(24, cells.length), t0 = performance.now();
+  const C = isoPrep(walls, bb);
+  const t1 = performance.now();
+  const at = (i) => { const c = cells[Math.floor((i + 0.5) * cells.length / k)]; isoAutoMeasures(C, G.x0 + ((c % G.w) + 0.5) * G.s, G.y0 + (((c / G.w) | 0) + 0.5) * G.s); };
+  // pemanasan (kompilasi JIT) tidak ikut diukur: 8 panggilan pertama jauh lebih lambat daripada kerja sebenarnya
+  for (let i = 0; i < Math.min(8, k); i++) { at(i); if (performance.now() - t1 > 300) break; }
+  const t2 = performance.now(); let done = 0;
+  for (let i = 0; i < k; i++) { at(i); done++; if (performance.now() - t2 > 600) break; }   // batas ±0,6 s agar layar tidak tertahan
+  const t3 = performance.now();
+  ISO_COST = { key, ms: (t3 - t2) / done, prepMs: t1 - t0, n: done, walls: walls.length >> 2, splits: C.splits, fast: C.nWallEnd >= ISO_FAST_MIN_ENDS };
+  return ISO_COST;
+}
+/* biaya graf visibilitas juga DIUKUR: per sel asal, bayangan setiap dinding diraster baris demi baris, sehingga
+   biayanya ≈ sel × dinding × baris — denah bangunan murah, kawasan kota dengan ribuan dinding mahal. Beberapa sel
+   asal (≤ 16, tersebar) dihitung dengan algoritma yang sama (VisTask) di utas utama; indeks lokal, status VGA tidak diubah. */
+var VIS_COST = { key: '', ms: 0, n0: 0, n: 0 };
+function visCostSample() {
+  const V = S.vga; if (!V || !V.filled) return null;
+  const G = V.grid, walls0 = segsByRole('wall');
+  let h = walls0.length; for (let i = 0; i < walls0.length; i += 97) h = (h * 31 + Math.round(walls0[i] * 1000)) | 0;
+  const key = [V.version, G.s, G.w, G.h, walls0.length, h].join('|');
+  if (VIS_COST.key === key) return VIS_COST;
+  const cg = []; let i0 = G.w, j0 = G.h, i1 = -1, j1 = -1;
+  for (let c = 0; c < V.filled.length; c++) if (V.filled[c]) { cg.push(c); const i = c % G.w, j = (c / G.w) | 0; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; }
+  const n = cg.length; if (n < 2) return null;
+  const walls = Geo.mergeCollinear(walls0, G.s * 1e-6);
+  const c = VisTask.init({ n, w: G.w, s: G.s, x0: G.x0, y0: G.y0, i0, j0, i1, j1, cellGrid: Int32Array.from(cg), segs: walls });
+  const k = Math.min(16, n), src = (i) => Math.floor((i + 0.5) * n / k);
+  const t0 = performance.now();
+  for (let i = 0; i < Math.min(8, k); i++) { VisTask.run(c, src(k - 1 - i), src(k - 1 - i) + 1); if (performance.now() - t0 > 400) break; }   // pemanasan JIT (tidak diukur)
+  const t1 = performance.now(); let done = 0;
+  for (let i = 0; i < k; i++) { VisTask.run(c, src(i), src(i) + 1); done++; if (performance.now() - t1 > 600) break; }
+  VIS_COST = { key, ms: (performance.now() - t1) / done, n0: n, n: done, walls: walls.length >> 2 };
+  return VIS_COST;
+}
+function visSeconds(n) {
+  const c = visCostSample();
+  if (!c) return VGA_K.vis * n * n;
+  // jumlah sel lain (mis. saran ukuran sel lebih besar): baris ∝ √n, jadi biaya per sel asal ∝ √n → total ∝ n^1,5
+  return n * (c.ms / 1000) * Math.pow(n / c.n0, 0.5);
+}
+function isoSeconds(n) {
+  const c = isoCostSample();
+  // ×1,3: cadangan untuk variasi antarsel dan pemindahan data antar-worker
+  return c ? (c.prepMs / 1000) + 1.3 * n * c.ms / 1000 / workersEff() : VGA_K.iso * n / workersEff();
+}
 function estimateVGA(n, opt) {
-  let t = VGA_K.vis * n * n;
+  const tVis = visSeconds(n) / workersEff();
+  let t = 0;
   if (opt.global) t += VGA_K.glob * n * n * n;
   if (opt.local) t += VGA_K.loc * n * n * n;
-  if (opt.iso) t += VGA_K.iso * n;
-  t /= workersEff();
+  t = t / workersEff() + tVis;
+  const tIso = opt.iso ? isoSeconds(n) : 0;
+  t += tIso;
   const mat = n * Math.ceil(n / 32) * 4;
   const copies = CAN_SHARE ? 1 : 1 + Math.min(Pool.size, mat > 400e6 ? 1 : mat > 150e6 ? 2 : mat > 50e6 ? 3 : 99);
-  return { t, mat, mem: mat * copies };
+  return { t, tIso, tVis, mat, mem: mat * copies };
 }
 function niceUp(x) {
   const e = Math.pow(10, Math.floor(Math.log10(x)));
   for (const f of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (f * e >= x * 0.999) return +(f * e).toPrecision(3);
   return x;
 }
-function targetCells(opt) {
-  const k = (opt && (opt.global || opt.local)) ? ((opt.global ? VGA_K.glob : 0) + (opt.local ? VGA_K.loc : 0)) : 0;
-  const t = k > 0 ? Math.cbrt(20 * workersEff() / k) : 20000;
-  return Math.max(3000, Math.min(20000, Math.round(t)));
+function suggestCellSize(n, s, opt) {
+  opt = opt || vgaOpts();
+  // ukuran "bulat" terkecil yang lebih besar dari sekarang dengan perkiraan terukur (graf + ukuran + isovist) ≤ ± 40 detik
+  let last = s;
+  for (const f of [1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+    const s2 = niceUp(s * f); if (s2 <= last) continue; last = s2;
+    if (estimateVGA(Math.max(2, Math.round(n * (s / s2) * (s / s2))), opt).t <= 40) return s2;
+  }
+  return last;
 }
-function suggestCellSize(n, s, opt) { return niceUp(s * Math.sqrt(n / targetCells(opt || vgaOpts()))); }
 function warnCellCount() {
   const V = S.vga; if (!V) return;
   const n = countFilled(); if (n < 2) return;
@@ -137,8 +205,12 @@ function warnCellCount() {
   else if (est.t > 30) toast(`${fmtInt(n)} sel terisi. Perkiraan waktu VGA ± ${fmtDur(est.t)}. Agar lebih cepat, gunakan ukuran sel ${fmtDec(suggestCellSize(n, s))} ${unitLabel()}.`, 'warn', 9000);
 }
 function estTable(n, opt) {
-  const e = estimateVGA(n, opt);
-  return `<table><tr><td>Jumlah sel</td><td>${fmtInt(n)}</td></tr><tr><td>Perkiraan memori</td><td>± ${fmtBytes(e.mem)}</td></tr><tr><td>Perkiraan waktu</td><td>± ${fmtDur(e.t)}</td></tr></table>`;
+  const e = estimateVGA(n, opt), c = opt.iso ? isoCostSample() : null, cv = visCostSample();
+  return `<table><tr><td>Jumlah sel</td><td>${fmtInt(n)}</td></tr><tr><td>Perkiraan memori</td><td>± ${fmtBytes(e.mem)}</td></tr><tr><td>Perkiraan waktu</td><td>± ${fmtDur(e.t)}</td></tr>`
+    + `<tr><td>… di antaranya graf visibilitas</td><td>± ${fmtDur(e.tVis)}</td></tr>`
+    + (opt.iso ? `<tr><td>… di antaranya properti isovist</td><td>± ${fmtDur(e.tIso)}</td></tr>` : '')
+    + (cv ? `<tr><td>Dasar perkiraan graf</td><td>${tr(`diukur pada ${cv.n} sel asal contoh: ${fmtDec(+cv.ms.toPrecision(2))} md/sel, ${fmtInt(cv.walls)} garis dinding`)}</td></tr>` : '')
+    + (c ? `<tr><td>Dasar perkiraan isovist</td><td>${tr(`diukur pada ${c.n} sel contoh: ${fmtDec(+c.ms.toPrecision(2))} md/sel, ${fmtInt(c.walls)} garis dinding`)}</td></tr>` : '') + `</table>`;
 }
 /* cek beban sebelum membangun graf; kembalikan true bila boleh lanjut. retry() dipanggil bila grid diganti. */
 async function checkVgaBudget(opt, what, retry) {
@@ -156,19 +228,25 @@ async function checkVgaBudget(opt, what, retry) {
     return false;
   }
   if (est.t > 30) {
+    const noIso = opt.iso && (est.tIso > 0.25 * est.t || est.tIso > 20) ? estimateVGA(n, Object.assign({}, opt, { iso: false })) : null;
+    const btns = [{ label: 'Batal', value: null }, { label: `Pakai sel ${fmtDec(s2)} ${u}`, value: 'use' }];
+    if (noIso) btns.push({ label: tr(`Tanpa properti isovist (± ${fmtDur(noIso.t)})`), value: 'noiso' });
+    btns.push({ label: `Tetap jalankan (± ${fmtDur(est.t)})`, value: 'run', kind: 'primary' });
     const v = await ask('Perhitungan akan lama',
       `${what} dengan ukuran sel <b>${fmtDec(s)} ${u}</b> diperkirakan cukup berat:${estTable(n, opt)}
-       Perkiraan ini kasar dan tergantung kecepatan komputer. Selama berjalan, pop-up kemajuan tampil dan Anda bisa membatalkan kapan saja.<br><br>
-       Alternatif lebih cepat: sel <b>${fmtDec(s2)} ${u}</b> → ± ${fmtInt(n2)} sel, ± ${fmtDur(e2.t)}.`,
-      [{ label: 'Batal', value: null }, { label: `Pakai sel ${fmtDec(s2)} ${u}`, value: 'use' }, { label: `Tetap jalankan (± ${fmtDur(est.t)})`, value: 'run', kind: 'primary' }]);
+       Perkiraan ini tergantung kecepatan komputer. Selama berjalan, pop-up kemajuan tampil dan Anda bisa membatalkan kapan saja.<br><br>
+       Alternatif lebih cepat: sel <b>${fmtDec(s2)} ${u}</b> → ± ${fmtInt(n2)} sel, ± ${fmtDur(e2.t)}.`
+       + (noIso ? '<br>' + tr(`Atau hilangkan centang <b>Properti isovist</b>: ukuran global dan lokal tetap dihitung (± ${fmtDur(noIso.t)}). Properti isovist paling berguna untuk denah bangunan; untuk kawasan kota dari OSM, pakai alat Isovist di titik-titik tertentu.`) : ''),
+      btns);
     if (v === 'use') { if (changeGrid(s2)) await retry(); return false; }
+    if (v === 'noiso') { $('#vgaIso').checked = false; status('Properti isovist tidak dihitung kali ini (centang dihilangkan).'); return true; }
     if (v !== 'run') { toast(`${what} dibatalkan.`, 'warn'); return false; }
   }
   return true;
 }
 function vgaResetResults() {
   const V = S.vga; if (!V) return;
-  V.version++; V.cellGrid = null; V.cellIdx = null; V.matrix = null; V.n = 0;
+  V.version++; V.cellGrid = null; V.cellIdx = null; V.matrix = null; V.n = 0; V.isoCheck = null;
   V.attrs = new Map(); V.attrNames = []; V.statCache = null; V.orderCache = null; V.imgKey = null;
   S.disp.vga.attr = null;
   if (S.active === 'vga') S.sel.clear();
@@ -247,17 +325,20 @@ async function runVGA() {
   if (!segsByRole('wall').length) toast('Tidak ada layer berperan "Dinding" — semua sel akan saling terlihat.', 'warn');
   if (!S.vga || countFilled() < 2) { toast('Isi ruang dulu: alat "Isi ruang" sudah aktif — klik di dalam ruang pada denah, lalu klik "Jalankan VGA" lagi.', 'warn', 7000); setTool('fill'); return; }
   const V = S.vga;
-  const opt = vgaOpts();
+  let opt = vgaOpts();
   const rad = parseRadii($('#vgaRadius').value, false)[0];
   if (!opt.global && !opt.local && !opt.iso) { toast('Centang minimal satu kelompok ukuran (Global, Lokal, atau Isovist).', 'warn'); return; }
-  const needGraph = opt.global || opt.local || !V.matrix || V.matrixVersion !== V.version;
-  if (needGraph && !(await checkVgaBudget(opt, 'VGA', runVGA))) return;
+  if (!(await checkVgaBudget(opt, 'VGA', runVGA))) return;
+  opt = vgaOpts();   // pengguna bisa memilih "tanpa properti isovist" di dialog
   const n = countFilled();
+  const estAll = estimateVGA(n, opt), tStart = performance.now();
+  let tIsoReal = 0, tVisReal = 0, isoCheck = null;
   const phases = 2 + (opt.iso ? 1 : 0);
   let ph = 0;
   const lab = (t) => `Tahap ${++ph}/${phases}: ${t}`;
   const done = await withBusy('Menjalankan VGA', async () => {
-    await ensureMatrix(lab('membangun graf visibilitas'));
+    { const tv = performance.now(), had = V.matrix && V.matrixVersion === V.version;
+      await ensureMatrix(lab('membangun graf visibilitas')); tVisReal = had ? 0 : (performance.now() - tv) / 1000; }
     const N = V.n, W = V.W;
     {
       const keys = ['conn', 'fm', 'sm', 'nc', 'md', 'integ', 'integP', 'integT', 'ent', 'rent', 'control', 'ctrlab', 'clust'];
@@ -294,10 +375,15 @@ async function runVGA() {
       const R = {}; keys.forEach(k => R[k] = new Float64Array(N));
       const L = lab('properti isovist');
       setProgress(0, L);
+      const tI = performance.now();
       await Pool.run('iso', { segs: segsByRole('wall'), bbox: planBBox(), px: V.px, py: V.py }, N, {
         onResult: (a, b, res) => keys.forEach(k => R[k].set(res[k], a)),
         onProgress: p => setProgress(p, L)
       });
+      tIsoReal = (performance.now() - tI) / 1000;
+      // validasi: beberapa sel dihitung ulang dengan metode lama (semua ujung dinding) dan dibandingkan
+      setProgress(0.99, tr('Validasi: menghitung ulang sel contoh dengan metode lengkap'));
+      isoCheck = isoValidate(R, N);
       setAttr(V, 'Isovist Area', R.area); setAttr(V, 'Isovist Compactness', R.compact);
       setAttr(V, 'Isovist Drift Angle', R.driftAng); setAttr(V, 'Isovist Drift Magnitude', R.drift);
       setAttr(V, 'Isovist Min Radial', R.minr); setAttr(V, 'Isovist Max Radial', R.maxr);
@@ -307,7 +393,41 @@ async function runVGA() {
     S.active = 'vga';
     setScatterDefaults('vga');
   }, { note: `${fmtInt(n)} sel · ukuran sel ${fmtDec(V.grid.s)} ${unitLabel()} · perkiraan ± ${fmtDur(estimateVGA(n, opt).t)}` });
-  if (done) { logRun('vga', { cells: n, grid: V.grid.s, gw: V.grid.w, gh: V.grid.h, units: S.units || '', radius: rad, global: !!opt.global, local: !!opt.local, iso: !!opt.iso }); toast(`VGA selesai: ${fmtInt(n)} sel. Pilih atribut lain di panel kanan "Tampilan".`, 'ok', 6000); }
+  if (done) {
+    const tReal = (performance.now() - tStart) / 1000;
+    V.isoCheck = isoCheck;
+    logRun('vga', { cells: n, grid: V.grid.s, gw: V.grid.w, gh: V.grid.h, units: S.units || '', radius: rad, global: !!opt.global, local: !!opt.local, iso: !!opt.iso,
+      secs: +tReal.toFixed(2), estSecs: +estAll.t.toFixed(2), graphSecs: +tVisReal.toFixed(2), graphEstSecs: +estAll.tVis.toFixed(2), isoSecs: opt.iso ? +tIsoReal.toFixed(2) : null, isoEstSecs: opt.iso ? +estAll.tIso.toFixed(2) : null, isoCheck });
+    if (typeof jgAfterVGA === 'function') jgAfterVGA();
+    toast(tr(`VGA selesai: ${fmtInt(n)} sel dalam ${fmtDur(tReal)} (perkiraan ± ${fmtDur(estAll.t)}).`) + ' ' + tr('Pilih atribut lain di panel kanan "Tampilan". Saran berikutnya ada di panel 2: isovist titik, animasi isovist, dan J-graph.'), 'ok', 9000);
+    if (isoCheck) setTimeout(() => toast(isoCheck.ok
+      ? (isoCheck.fast ? tr(`Validasi isovist (metode cepat): ${isoCheck.n} sel contoh dihitung ulang dengan metode lengkap — selisih relatif maks. ${isoCheck.maxRel.toExponential(1)} (batas 10⁻⁴).`)
+        : tr(`Validasi isovist: denah kecil dihitung langsung dengan metode lengkap; ${isoCheck.n} sel contoh dicek ulang — selisih ${isoCheck.maxRel.toExponential(1)}.`))
+      : tr(`Validasi isovist: selisih ${isoCheck.maxRel.toExponential(1)} pada ${isoCheck.worst} melebihi batas 10⁻⁴. Hasil tetap disimpan; mohon laporkan denah ini.`), isoCheck.ok ? 'ok' : 'warn', 9000), 900);
+    refreshAll();
+  }
+}
+/* validasi properti isovist: ≤ 12 sel tersebar dihitung ulang dengan metode lama (sinar ke SEMUA ujung dinding)
+   pada dinding yang sama, lalu kedelapan ukuran dibandingkan. Batas: selisih relatif 10⁻⁴ (seperti uji
+   kesesuaian depthmapX); oklusivitas dibandingkan relatif terhadap keliling. */
+function isoValidate(R, N) {
+  const V = S.vga, { walls, bb } = isoWallsAndBox();
+  const C = isoPrep(walls, bb), k = Math.min(12, N);
+  const names = { area: 'Isovist Area', perim: 'Isovist Perimeter', maxr: 'Isovist Max Radial', minr: 'Isovist Min Radial', occ: 'Isovist Occlusivity', drift: 'Isovist Drift Magnitude' };
+  let maxRel = 0, worst = '';
+  const cells = [];
+  for (let i = 0; i < k; i++) {
+    const f = Math.floor((i + 0.5) * N / k);
+    const r = isoRefMeasures(C, V.px[f], V.py[f]);
+    const ref = { area: r.area, perim: r.per, maxr: r.maxr, minr: r.minr, occ: r.occ, drift: r.driftMag };
+    for (const key in ref) {
+      const scale = key === 'occ' || key === 'drift' ? Math.max(1, r.per) : Math.max(1e-9, Math.abs(ref[key]));
+      const d = Math.abs(ref[key] - R[key][f]) / scale;
+      if (d > maxRel) { maxRel = d; worst = names[key]; }
+    }
+    cells.push(f);
+  }
+  return { n: k, maxRel, worst, ok: maxRel <= 1e-4, cells, fast: C.nWallEnd >= ISO_FAST_MIN_ENDS, ends: C.nWallEnd };
 }
 function selectionList() {
   const arr = Array.from(S.sel);
@@ -414,7 +534,7 @@ function isovistAt(wx, wy) {
   if (!S.layers.length) { toast('Buka denah terlebih dahulu.'); return; }
   if (!walls.length) { toast('Tidak ada layer berperan "Dinding" — isovist butuh dinding sebagai penghalang.', 'warn'); return; }
   const r = Geo.isovist(wx, wy, walls, planBBox());
-  S.iso = Object.assign(r, { px: wx, py: wy });
+  S.iso = Object.assign(r, { px: wx, py: wy }); S.isoHide = false;
   refreshSelection();
   status(`Isovist: luas ${fmt(r.area)}${S.units ? ' ' + S.units + '²' : ''}, keliling ${fmt(r.perimeter)}. Detail di panel kanan "Terpilih".`);
 }
@@ -562,6 +682,10 @@ async function runSeg() {
   let stub = 0;
   if (src === 'axial' && $('#segStubOn').checked) { const v = readNum('segStub', { label: 'Hapus stub', min: 0, max: 100, example: '40' }); if (v === null) return; stub = v / 100; }
   const split = src === 'axial' ? true : $('#segSplit').checked;
+  // as jalan: gabungkan potongan segaris (titik sambung semu + Douglas–Peucker, lihat Geo.mergeChains)
+  let merge = null;
+  if (src === 'centre' && $('#segMergeOn').checked) { const v = readNum('segMerge', { label: 'Simpangan maks. penggabungan', min: 0, example: '1' }); if (v === null) return; merge = v; }
+  const probe = src === 'centre' && merge === null ? (() => { const v = parseFloat(String($('#segMerge').value).replace(',', '.')); return v >= 0 ? v : 1; })() : null;
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
   let bins = 1024;
@@ -575,14 +699,14 @@ async function runSeg() {
     prog(null, `Memotong ${fmtInt(lines.length / 4)} garis menjadi segmen…`);
     await nextPaint();
     const LK = resolveLinks(lines);
-    const sig = geomSig(lines, [src, stub, split, tol, linkSignature()]);
+    const sig = geomSig(lines, [src, stub, split, tol, linkSignature()].concat(merge !== null ? ['merge', merge] : []));
     let M;
     if (S.seg && S.seg.sig === sig) {
       M = S.seg; M.stale = false; if (M.statCache) M.statCache.clear(); if (M.orderCache) M.orderCache.clear();
     } else {
-      const SM = Geo.buildSegmentMap(lines, { tol, stubPct: stub, split, unlinks: LK.unlinks });
+      const SM = Geo.buildSegmentMap(lines, { tol, stubPct: stub, split, unlinks: LK.unlinks, merge, probe });
       if (!SM.N) throw new Error('Peta segmen kosong.');
-      M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol, sig });
+      M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol, sig, merge });
       const N0 = SM.N, angConn = new Float64Array(N0), conn = new Float64Array(N0);
       for (let i = 0; i < N0; i++) for (const st of [2 * i, 2 * i + 1]) for (let e = SM.outStart[st]; e < SM.outStart[st + 1]; e++) { conn[i]++; angConn[i] += SM.outX[e]; }
       setAttr(M, 'Angular Connectivity', angConn);
@@ -686,12 +810,15 @@ async function runSeg() {
     }
     S.seg = M; S.sel.clear(); S.active = 'seg';
     S.disp.seg.attr = first;
-    logRun('seg', { N, lines: lines.length / 4, src, stub, split, tol, at, bins, rtype, radii: radii.slice(), choice, mode, weighted, wName, unlinks: LK.unlinks.size });
+    logRun('seg', { N, lines: lines.length / 4, src, stub, split, tol, merge, pieces: M.mergeInfo ? M.mergeInfo.pieces : null, at, bins, rtype, radii: radii.slice(), choice, mode, weighted, wName, unlinks: LK.unlinks.size });
     setScatterDefaults('seg');
     refreshSegWeightOptions();
     resultMsg = tr(`Analisis segmen (${SEG_TYPES[at]}) selesai: ${fmtInt(N)} segmen. Atribut ditampilkan: ${first}.`) + (LK.unlinks.size ? ' ' + tr(`${LK.unlinks.size} unlink diterapkan.`) : '') + (LK.links.length ? ' ' + tr('Catatan: link manual hanya berlaku untuk peta axial, tidak untuk peta segmen.') : '');
   }, { note: [tr(`${fmtInt(lines.length / 4)} garis`), tr(SEG_TYPES[at]) + (at === 'tulip' ? ' ' + bins + ' bin' : ''), 'radius ' + tr(({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[rtype]) + ' ' + radii.map(r => r > 0 ? r : 'n').join(', '), at === 'tulip' && choice ? 'choice ' + tr(mode === 'official' ? 'seperti depthmapX' : 'eksak') : ''].filter(Boolean).join(' · ') });
   if (resultMsg) toast(resultMsg, 'ok', 6000);
+  const M2 = S.seg;
+  if (resultMsg && M2 && M2.mergeInfo) status(tr(`Penggabungan: ${fmtInt(M2.mergeInfo.pieces)} potongan as jalan → ${fmtInt(M2.mergeInfo.segs)} segmen (${fmtInt(M2.mergeInfo.joined)} sambungan semu digabung, simpangan maks. ${fmt(M2.mergeInfo.eps)}).`));
+  else if (resultMsg && M2 && M2.src === 'centre' && M2.probe > 0) setTimeout(() => toast(tr(`Ada ${fmtInt(M2.probe)} sambungan semu: satu jalan terpecah menjadi beberapa segmen walaupun tidak ada persimpangan. Centang "Gabungkan potongan jalan segaris" di panel 4, lalu jalankan ulang agar satu jalan lurus menjadi satu segmen.`), 'warn', 12000), 6200);
 }
 /* step depth segmen: port langsung dari depthmapX (lihat worker.js, segStepDepthOfficial) */
 function segStepDepth(kind, colName) {

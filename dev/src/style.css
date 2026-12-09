@@ -97,6 +97,18 @@ legend{color:var(--muted);font-size:12px;padding:0 4px}
 .layer select{height:24px;font-size:11.5px;border:1px solid var(--line2);border-radius:5px;background:#fff}
 .layer.off .nm{opacity:.45}
 .layer .del{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 2px}
+/* layer analisis (panel kanan) */
+.anlist{border:1px solid var(--line);border-radius:var(--radius)}
+.anlist > p{margin:0;padding:7px 9px}
+.anrow{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--line);font-size:12px}
+.anrow:last-of-type{border-bottom:0}
+.anrow .chk{margin:0;display:flex;gap:7px;align-items:center;min-width:0;cursor:pointer}
+.anrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.anrow .nm small{display:block;font-size:10.5px;font-weight:400;color:var(--muted)}
+.anrow.off .nm{opacity:.5}
+.anrow .del{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:0 3px}
+.anrow .del:hover{color:#c0392b}
+.anlist .annote{border-top:1px solid var(--line);margin:0;padding:5px 9px;font-size:11px}
 
 /* ---------- stage overlays ---------- */
 .maptabs{position:absolute;top:10px;left:10px;z-index:5;display:flex;background:rgba(255,255,255,.95);border-radius:8px;padding:3px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
@@ -408,3 +420,97 @@ summary > i.doneico{background:#22a559!important;color:#fff!important}
 .updbox .btnrow{margin-top:6px}
 .updpill{border:0;background:#ff7a00;color:#fff;border-radius:999px;padding:1px 10px;font-size:11.5px;cursor:pointer;margin-left:8px}
 @keyframes updIn{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+/* ---------- 1.5: pemula — "untuk apa?", kartu tujuan, pilihan analisis ---------- */
+.why{background:#f3f8f9;border-left:3px solid var(--accent);border-radius:0 6px 6px 0;padding:7px 9px;margin:0 0 10px;font-size:12px;line-height:1.5;color:#33404f}
+.why b{color:var(--accent2)}
+.goalcard{margin:10px 10px 4px;border:2px solid var(--accent);border-radius:10px;background:#fff;padding:8px 10px 6px;box-shadow:0 2px 10px rgba(14,124,134,.12)}
+.goalhead{display:flex;align-items:center;gap:8px}
+.goalhead .gt{flex:1;min-width:0;line-height:1.25}
+.goalhead .gt small{display:block;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+.goalhead .gt b{font-size:12.5px}
+.goalico svg{width:46px;height:28px;display:block;border-radius:4px}
+.goalhead .iconbtn{font-size:13px;padding:2px 5px}
+.goalsteps{list-style:none;margin:8px 0 2px;padding:0;font-size:12px}
+.goalsteps li{display:flex;gap:8px;padding:4px 0;align-items:flex-start;color:var(--muted)}
+.goalsteps li .gs{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:#eef1f6;color:var(--muted)}
+.goalsteps li.done{color:#2f6b45}.goalsteps li.done .gs{background:#22a559;color:#fff}
+.goalsteps li.cur{color:var(--ink)}.goalsteps li.cur .gs{background:#ff7a00;color:#fff;animation:pulse 1.6s infinite}
+.goalsteps li.cur b{color:#c2410c}
+.goalsteps li div{min-width:0;flex:1}
+.goalsteps li small{display:block;margin:2px 0 5px;line-height:1.45;color:#3b4656}
+.goalsteps li.opt b{font-weight:500}
+.goaldone{margin:6px 0 2px;color:#2f6b45;font-size:12px;font-weight:600}
+.goalgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:10px;width:min(980px,100%);margin:6px 0 16px}
+.goalopt{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:5px;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line2);border-radius:12px;padding:10px 11px 11px;box-shadow:0 2px 10px rgba(0,0,0,.12);transition:transform .12s,box-shadow .12s,border-color .12s}
+.goalopt:hover,.goalopt:focus-visible{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.2);border-color:var(--accent)}
+.goalopt .goalart svg{width:100%;height:auto;display:block;border-radius:6px}
+.goalopt b{font-size:13px;line-height:1.3}
+.goalopt .gq{font-size:12px;color:#4b5565;line-height:1.4}
+.goalopt .gneed{font-size:11px;color:var(--accent2);line-height:1.35;margin-top:auto}
+.gfit{font-size:11px;font-weight:600;border-radius:10px;padding:2px 7px;align-self:flex-start}
+.gfit.ok{background:#e6f6ec;color:#1f7a45}.gfit.no{background:#fdecec;color:#b42318}
+.modal.ask.wide .askbox{width:min(1020px,96vw);max-height:92vh;overflow:auto}
+.modal.ask.wide .goalgrid{width:100%}
+.goalneed{display:flex;gap:14px;align-items:center}
+.goalneed .goalart svg{width:150px;height:auto;border-radius:8px;display:block}
+.goalneed p{margin:0 0 4px}
+.goalacts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.empty .goalgrid .goalopt{color:var(--ink)}
+.empty .emptynote{font-size:12px;margin:14px 0 0;color:#8f9bb0}
+.empty{overflow-y:auto;justify-content:flex-start;padding-top:64px}
+/* tooltip dua tingkat: kalimat sederhana, tips, istilah teknis */
+.tipbox b{display:block;font-weight:600;margin-bottom:2px}
+.tipbox .tipx{color:#d9e1ec}
+.tipbox .tiptech{margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,.18);color:#aab6c7;font-size:11px}
+/* animasi isovist */
+.iabox{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line2)}
+.iabox .iahead{margin-top:0;color:var(--ink);font-weight:600;font-size:12.5px}
+.iabox .iahead small{font-weight:400;color:var(--muted)}
+.iasteps{margin:6px 0 4px;padding-left:18px;font-size:12px}
+.iasteps li{margin:6px 0}
+.iasteps li::marker{color:var(--accent);font-weight:700}
+.iasteps small{display:block;color:var(--muted);margin-top:3px;line-height:1.4}
+.iasteps select{height:27px;font-size:12px;max-width:150px}
+#iaScrub{width:100%;margin:6px 0 0;accent-color:#ff7a00}
+#iaChart{width:100%;height:84px;display:block;margin-top:6px;background:#fbfcfd;border:1px solid var(--line);border-radius:6px}
+#iaChart[hidden]{display:none}
+#iaMake.on{background:#fff3e6;border-color:#ff7a00;color:#c2410c}
+.kv.small{font-size:11.5px}
+/* tabel perangkat di dialog Tentang */
+.hwtab{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}
+.hwtab td,.hwtab th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+.hwtab td:last-child{font-weight:600;text-align:right}
+.hwtab th{background:#f5f7fa;font-weight:600}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,122,0,.55)}50%{box-shadow:0 0 0 5px rgba(255,122,0,0)}}
+.infopop .hwtab td:last-child{font-weight:400;text-align:left}
+.infopop .hwtab{font-size:12px}
+
+/* saran setelah VGA + J-graph */
+.nextbox{border:1px solid #f3c27a;background:#fff8ec;border-radius:var(--radius);padding:7px 9px;margin:8px 0}
+.nextbox .sub{margin:0 0 4px}
+.nxrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;font-size:12px;padding:3px 0;border-top:1px dashed #f0dcb8}
+.nxrow:first-of-type{border-top:0}
+#jgBox .row{flex-wrap:wrap;gap:6px}
+#jgBox .row label{min-width:0}
+#jgBtns .on,#jgBox .btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#jgRootSel{max-width:150px}
+.jgbox{height:min(820px,94vh)}
+.jgbody{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:12px 14px;overflow:auto;flex:1;min-height:0}
+.jgleft,.jgright{min-width:0;display:flex;flex-direction:column;gap:8px}
+.jgfig{border:1px solid var(--line);border-radius:var(--radius);overflow:auto;background:#fff;max-height:52vh}
+.jgfig svg{display:block;max-width:100%;height:auto}
+.jgsum{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;font-size:12px}
+.jgsum div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted var(--line);padding:2px 0}
+.jgtab{overflow:auto;border:1px solid var(--line);border-radius:var(--radius);max-height:48vh}
+.jgtab table{border-collapse:collapse;font-size:11.5px;width:100%}
+.jgtab th,.jgtab td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.jgtab th{position:sticky;top:0;background:#f4f6f9;text-align:right}
+.jgtab td:first-child,.jgtab th:first-child{text-align:left;font-weight:600}
+.jgconcl ul{margin:4px 0 0;padding-left:18px;font-size:12.5px}
+.jgconcl li{margin:3px 0}
+@media (max-width:900px){.jgbody{grid-template-columns:1fr}}
+
+/* ubah jalur isovist */
+.iaedit{margin-top:5px}
+.iaedit small{display:block;margin-top:2px}
+.btn.warnbtn{background:#fff3e0;border-color:#f0a43a;color:#8a4b00}

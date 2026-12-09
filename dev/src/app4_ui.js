@@ -12,6 +12,8 @@ function refreshAll() {
   $('#hint').style.visibility = S.layers.length ? '' : 'hidden';
   $('#stage').classList.toggle('light', !S.bgDark);
   refreshTabs(); refreshLayers(); refreshInfo(); refreshDisplay(); refreshSelection();
+  if (typeof anRefresh === 'function') anRefresh();
+  if (typeof jgUI === 'function') jgUI();
   requestDraw();
   if (typeof conclRefresh === 'function' && !S.busy) setTimeout(conclRefresh, 0);
 }
@@ -74,6 +76,7 @@ function refreshInfo() {
     $('#axialInfo').innerHTML = '';
   }
   $('#gridUnit').textContent = S.units || 'satuan';
+  $('#segMergeUnit').textContent = S.units === 'meter' ? 'm' : S.units || 'satuan';
   const V = S.vga;
   if (V) {
     const n = countFilled();
@@ -205,7 +208,7 @@ function refreshSelection() {
         let val;
         if (ids.length === 1) val = v[ids[0]];
         else { let s = 0, c = 0; for (const i of ids) if (isFinite(v[i])) { s += v[i]; c++; } val = c ? s / c : NaN; }
-        html += `<tr class="${nm === cur ? 'cur' : ''}"><td>${escapeHtml(nm)} <button type="button" class="ib sm" data-info="a:${escapeHtml(nm)}" aria-label="Penjelasan">i</button></td><td>${fmt(val)}</td></tr>`;
+        html += `<tr class="${nm === cur ? 'cur' : ''}"><td>${escapeHtml(nm)} <button type="button" class="ib sm" data-info="a:${escapeHtml(nm)}" aria-label="${escapeHtml(tr('Penjelasan'))}">i</button></td><td>${fmt(val)}</td></tr>`;
       }
       html += '</table>';
     } else if (S.sel.size) html += `<b>${S.sel.size}</b> elemen terpilih.`;
@@ -375,14 +378,16 @@ async function exportGeoJSON() {
 function exportDXF() {
   if (!S.layers.length) { toast('Belum ada garis.'); return; }
   const list = S.layers.map(L => ({ name: L.name.replace(/[<>\/\\":;?*|=`]/g, '_'), segs: L.segs, color: L.role === 'axial' ? 1 : L.role === 'ignore' ? 8 : 7 }));
+  // garis peta segmen apa adanya (termasuk hasil penggabungan potongan), agar bisa diperiksa ulang di depthmapX
+  if (S.seg) list.push({ name: 'PETA_SEGMEN', segs: S.seg.segs, color: 3 });
   download(baseName().replace(/_\w+$/, '') + '_garis.dxf', Geo.writeDXF(list), 'application/dxf');
-  toast(`DXF diunduh (${S.layers.length} layer).`, 'ok');
+  toast(S.seg ? tr(`DXF diunduh (${S.layers.length} layer + layer PETA_SEGMEN berisi ${fmtInt(S.seg.N)} segmen).`) : `DXF diunduh (${S.layers.length} layer).`, 'ok');
 }
 
 /* =====================================================================
  * PROYEK
  * ===================================================================== */
-function packAttrs(M) { const o = {}; for (const n of M.attrNames) o[n] = Array.from(M.attrs.get(n), v => isFinite(v) ? +v.toPrecision(9) : null); return { names: M.attrNames, values: o }; }
+function packAttrs(M) { const o = {}; const names = M === S.vga && typeof JG_ATTRS !== 'undefined' ? M.attrNames.filter(n => !JG_ATTRS.includes(n)) : M.attrNames; for (const n of names) o[n] = Array.from(M.attrs.get(n), v => isFinite(v) ? +v.toPrecision(9) : null); return { names, values: o }; }
 function unpackAttrs(M, a) { M.attrs = new Map(); M.attrNames = []; if (!a) return; for (const n of a.names) setAttr(M, n, Float64Array.from(a.values[n], v => v === null ? NaN : v)); }
 async function saveProject() {
   if (!S.layers.length) { toast('Belum ada yang bisa disimpan. Buka denah atau contoh terlebih dahulu.'); return; }
@@ -391,14 +396,17 @@ async function saveProject() {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
     layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, segs: L.segs.map(v => +v.toPrecision(12)) })),
     geoRef: S.geoRef, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
+  if (S.isoPath) P.isoPath = { pts: S.isoPath.pts.map(p => [+p[0].toPrecision(12), +p[1].toPrecision(12)]), speed: S.isoPath.speed };
   if (S.vga) {
     const V = S.vga, cells = [];
     for (let c = 0; c < V.filled.length; c++) if (V.filled[c]) cells.push(c);
     P.vga = { s: V.grid.s, seeds: V.seeds, cells, attrs: V.cellGrid ? packAttrs(V) : null };
+    // J-graph disimpan sebagai pengaturan (dihitung ulang saat dibuka): lebar pintu, titik ruang 1, gabungan manual
+    if (typeof jgValid === 'function' && jgValid()) P.jgraph = { doorW: JG.doorW, root: JG.rootPt, merges: JG.merges };
   }
   if (S.links.length) P.links = S.links;
   if (S.axial) P.axial = { lines: Array.from(S.axial.lines), tol: S.axial.tol, attrs: packAttrs(S.axial), intel: S.axial.intel, sig: S.axial.sig, stale: !!S.axial.stale };
-  if (S.seg) P.seg = { segs: Array.from(S.seg.segs), parent: Array.from(S.seg.parent), tol: S.seg.tol, src: S.seg.src, stub: S.seg.stub, split: S.seg.split, attrs: packAttrs(S.seg), sig: S.seg.sig, stale: !!S.seg.stale };
+  if (S.seg) P.seg = { segs: Array.from(S.seg.segs), parent: Array.from(S.seg.parent), tol: S.seg.tol, src: S.seg.src, stub: S.seg.stub, split: S.seg.split, merge: S.seg.merge != null ? S.seg.merge : null, mergeInfo: S.seg.mergeInfo || null, attrs: packAttrs(S.seg), sig: S.seg.sig, stale: !!S.seg.stale };
   const txt = JSON.stringify(P);
   download(fname, txt, 'application/json');
   });
@@ -413,6 +421,10 @@ async function loadProject(P) {
   if (P.basemap) { S.basemap.on = !!P.basemap.on && !!S.geoRef; const op = +P.basemap.opacity; S.basemap.opacity = op >= 0.05 && op <= 1 ? op : 0.6; $('#basemapOp').value = S.basemap.opacity; }
   syncBasemapUI();
   S.runs = Array.isArray(P.runs) ? P.runs.filter(r => r && typeof r.type === 'string').slice(-200) : [];
+  if (P.isoPath && Array.isArray(P.isoPath.pts) && P.isoPath.pts.length >= 2 && P.isoPath.pts.every(p => Array.isArray(p) && p.length === 2 && p.every(v => isFinite(+v)))) {
+    S.isoPath = { pts: P.isoPath.pts.map(p => [+p[0], +p[1]]), speed: +P.isoPath.speed > 0 ? +P.isoPath.speed : 1.4 };
+    const sp = $('#iaSpeed'); if (sp && [...sp.options].some(o => +o.value === S.isoPath.speed)) sp.value = String(S.isoPath.speed);
+  }
   if (Array.isArray(P.models)) S.models = P.models.filter(m => m && m.y && Array.isArray(m.xs) && Array.isArray(m.beta) && m.beta.length === m.xs.length + 1 && TRANSFORMS[m.y.tr] && m.xs.every(x => TRANSFORMS[x.tr]));
   if (P.compare && typeof P.compare.attr2 === 'string') { S.compare.on = !!P.compare.on; S.compare.attr2 = P.compare.attr2; }
   S.fileName = P.fileName || ''; S.units = P.units || ''; S.bgDark = P.bgDark !== false;
@@ -436,11 +448,18 @@ async function loadProject(P) {
     const segs = Float64Array.from(P.seg.segs), bb = Geo.bboxOf([segs]);
     const jt = Math.max(P.seg.tol || 0, 1e-7 * (bb ? Math.hypot(bb.x1 - bb.x0, bb.y1 - bb.y0) : 1));
     const lnSeg = segsByRole('axial'), unl = P.seg.src === 'axial' || P.seg.src === 'centre' ? resolveLinks(lnSeg).unlinks : null;
-    S.seg = Object.assign(Geo.segmentGraph(segs, Int32Array.from(P.seg.parent), jt, unl && unl.size ? unl : null), { stale: !!P.seg.stale, src: P.seg.src, tol: P.seg.tol, stub: P.seg.stub || 0, split: P.seg.split !== false, sig: P.seg.sig || null });
+    S.seg = Object.assign(Geo.segmentGraph(segs, Int32Array.from(P.seg.parent), jt, unl && unl.size ? unl : null), { stale: !!P.seg.stale, src: P.seg.src, tol: P.seg.tol, stub: P.seg.stub || 0, split: P.seg.split !== false, merge: P.seg.merge != null ? P.seg.merge : null, mergeInfo: P.seg.mergeInfo || null, sig: P.seg.sig || null });
     unpackAttrs(S.seg, P.seg.attrs);
   }
   for (const m of ['vga', 'axial', 'seg']) setScatterDefaults(m);
   S.active = P.active && (P.active === 'plan' || (P.active === 'vga' && S.vga) || (P.active === 'axial' && S.axial) || (P.active === 'seg' && S.seg)) ? P.active : 'plan';
+  if (S.isoPath && typeof iaPrepare === 'function') iaPrepare();
+  if (P.jgraph && typeof jgRun === 'function' && S.vga) {
+    const pt = (p) => Array.isArray(p) && p.length === 2 && p.every(v => isFinite(+v)) ? [+p[0], +p[1]] : null;
+    JG.doorW = +P.jgraph.doorW > 0 ? +P.jgraph.doorW : 1.2; setNum('jgDoor', JG.doorW);
+    JG.rootPt = pt(P.jgraph.root); JG.merges = Array.isArray(P.jgraph.merges) ? P.jgraph.merges.map(m => Array.isArray(m) ? [pt(m[0]), pt(m[1])] : null).filter(m => m && m[0] && m[1]) : [];
+    const keepAttr = S.disp.vga.attr; jgRun(true); if (keepAttr && S.vga.attrs.has(keepAttr)) S.disp.vga.attr = keepAttr;
+  }
   if (P.view) S.view = P.view; else zoomFit();
   if (S.vga) setNum('gridSize', S.vga.grid.s);
   });
@@ -509,6 +528,7 @@ async function loadSample(kind) {
 const HELP = {
   mulai: `<h3>Alur kerja singkat</h3>
   <ol>
+    <li><b>Mulai di sini</b>: di layar sambutan (atau <em>Bantuan → Mulai di sini</em>) pilih analisis yang ingin dilakukan — VGA, isovist, axial, segmen, atau UPM. Aplikasi menjelaskan gambar yang dibutuhkan, lalu kartu <em>Tujuan Anda</em> di panel kiri menandai setiap langkah (✔ = selesai, ▶ = sekarang).</li>
     <li><b>Siapkan denah</b> di CAD: simpan sebagai <b>DXF</b> (ASCII). Pisahkan layer dinding, garis axial, dan perabot. Lihat tab <em>Menyiapkan DXF</em>.</li>
     <li><b>Buka file</b> (atau seret ke panel kiri). Periksa ukuran & satuan; bila denah dalam milimeter, gunakan <em>Skala koordinat → mm → meter</em>.</li>
     <li>Tidak punya DXF? Klik <b>🗺 Sisipkan peta dari OpenStreetMap</b> (atau <em>File → Sisipkan peta dari OpenStreetMap</em>): cari tempat (atau klik peta) sebagai titik pusat, atur lebar area (kotak 50–2.000 m), lalu jalan, bangunan, dan sungai diunduh sebagai layer dalam meter, lengkap dengan peta latar. Butuh koneksi internet.</li>
@@ -669,6 +689,7 @@ const HELP = {
   <table>
     <tr><td><kbd>V</kbd></td><td>Pilih</td><td><kbd>H</kbd> / tahan <kbd>Spasi</kbd></td><td>Geser peta</td></tr>
     <tr><td><kbd>F</kbd></td><td>Isi ruang (VGA)</td><td><kbd>I</kbd></td><td>Isovist</td></tr>
+    <tr><td><kbd>J</kbd></td><td>Jalur animasi isovist</td><td><kbd>Backspace</kbd></td><td>Hapus titik jalur terakhir</td></tr>
     <tr><td><kbd>W</kbd></td><td>Gambar dinding</td><td><kbd>A</kbd></td><td>Gambar garis axial</td></tr>
     <tr><td><kbd>Z</kbd></td><td>Paskan ke layar</td><td><kbd>+</kbd> / <kbd>−</kbd></td><td>Zoom</td></tr>
     <tr><td><kbd>Shift</kbd>+klik</td><td>Tambah ke pilihan</td><td><kbd>Shift</kbd>+seret</td><td>Pilih area</td></tr>
@@ -760,10 +781,11 @@ function init() {
   $('#agentStop').onclick = () => stopAgents();
   $('#btnCancel').onclick = () => { if (S.busy) Pool.cancel(); if (S.agents) stopAgents(); };
   $('#ldCancel').onclick = () => { $('#ldCancel').disabled = true; $('#ldCancel').textContent = 'Membatalkan…'; Pool.cancel(); };
-  const syncSeg = () => { const ax = $('#segSrc').value === 'axial'; $('#stubRow').hidden = !ax; $('#splitRow').hidden = ax; };
+  const syncSeg = () => { const ax = $('#segSrc').value === 'axial'; $('#stubRow').hidden = !ax; $('#splitRow').hidden = ax; $('#mergeRow').hidden = ax; $('#segMerge').disabled = !$('#segMergeOn').checked; };
   $('#segStubOn').addEventListener('change', () => { $('#segStub').disabled = !$('#segStubOn').checked; status($('#segStubOn').checked ? 'Stub axial yang lebih pendek dari ' + $('#segStub').value + '% akan dihapus.' : 'Stub axial tidak dihapus (bawaan depthmapX).'); });
   $('#segRadType').addEventListener('change', () => { const t = $('#segRadType').value; $('#segRadii').value = t === 'metric' ? 'n,400,800,1200' : t === 'steps' ? 'n,3,5' : 'n,1,2'; status('Jenis radius segmen: ' + ({ metric: 'metrik', steps: 'langkah (topologis)', angular: 'sudut' })[t] + '.'); });
   $('#segSrc').addEventListener('change', syncSeg); $('#segSrc').addEventListener('sync', syncSeg); syncSeg();
+  $('#segMergeOn').addEventListener('change', () => { syncSeg(); status($('#segMergeOn').checked ? 'Potongan as jalan yang bersambung lurus (tanpa persimpangan) akan digabung menjadi satu segmen.' : 'Potongan as jalan tidak digabung (sama dengan depthmapX tanpa perapian).'); });
   window.addEventListener('resize', () => { resize(); drawLegend(); drawScatter(); });
   new ResizeObserver(() => resize()).observe($('#stage'));
   syncCoresLabel();

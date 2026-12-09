@@ -24,6 +24,10 @@ const TIPS = {
   '#btnLinkTool': 'Unlink (tutorial langkah 5): klik 2 garis yang berpotongan tetapi tidak tersambung, mis. jalan layang. Lingkaran merah = unlink.',
   '#segSrc': 'Garis axial → dipotong di perpotongan (tutorial UCL). As jalan → garis tengah jalan dari GIS/OSM, sambungan di ujung garis.',
   '#segStubOn': 'Tutorial UCL: centang "Remove axial stubs less than 40% of line length".',
+  '#segMergeOn': 'Perapian as jalan (Douglas–Peucker) sebelum Convert → Segment Map; padanan QGIS: Merge lines + Simplify.',
+  '#jgDetect': 'Ruang = komponen sel inti (jarak bebas > ½ lebar pintu) + BFS ke inti terdekat (Geo.detectRooms). depthmapX: ruang digambar manual sebagai convex map.',
+  '#jgOpen': 'Justified graph (Hillier & Hanson 1984): MD, RA, RRA (D-value), Integration [HH], Control, tipe a/b/c/d (Hillier 1996).',
+  '#segMerge': 'Toleransi Douglas–Peucker dalam satuan gambar (OSM: meter).',
   '#segType': 'Tutorial UCL: Tulip Analysis (cepat). Sudut penuh = Full Angular (lambat).',
   '#segBins': 'Tulip bins 1024 ≈ analisis sudut penuh (bawaan depthmapX).',
   '#segRadType': 'Tutorial UCL: Radius Type = Metric.',
@@ -41,7 +45,7 @@ const TIPS = {
   '#btnQuery': 'Select by Query, mis. value("pedmov") > 0.',
   '#lineW': 'Tebal garis. Tutorial UCL memakai ukuran 3.',
   '#vgaRadius': 'Radius dalam langkah visual: n = seluruh sistem (global); 3 = hanya sel dalam 3 langkah visual (lokal).',
-  '#vgaIso': 'Properti isovist per sel: luas, keliling, kekompakan, oklusivitas, drift, radial.',
+  '#vgaIso': 'Properti isovist per sel: luas, keliling, kekompakan, oklusivitas, drift, radial. Untuk kawasan kota dari OSM, hilangkan centang ini — perhitungannya bisa sangat lama (ribuan dinding); ukuran global dan lokal tetap dihitung.',
   '#btnClearFill': 'Hapus semua sel yang sudah diisi.',
   '#btnVisStep': 'Visual Step Depth dari sel terpilih (Ctrl+D depthmapX).',
   '#btnMetStep': 'Metric Step Depth: jarak terpendek (m) melalui graf visibilitas dari sel terpilih.',
@@ -75,34 +79,157 @@ const TIPS = {
   '#btnBg': 'Latar peta gelap/terang.',
   '#btnHelp': 'Panduan, kamus ukuran, tutorial UCL, dan SOP UPM (F1).'
 };
+/* tooltip berbahasa sederhana untuk pemula: [apa gunanya, tips/contoh]. Teks TIPS di atas
+   (istilah teknis/padanan depthmapX) tetap tampil di baris kecil di bawahnya. */
+const TIPS_SIMPLE = {
+  '#btnOpen': ['Membuka gambar denah atau jalan Anda.', 'Pakai file DXF dari AutoCAD (Save As → DXF), atau file proyek yang pernah disimpan.'],
+  '#dropZone': ['Tarik file DXF ke kotak ini, atau klik "Buka file".', null],
+  '#btnOsm': ['Mengambil peta jalan dan bangunan dari internet (OpenStreetMap).', 'Cocok bila tidak punya gambar CAD: pilih lokasi, atur luas area, klik Sisipkan.'],
+  '#osmLat': ['Posisi titik tengah: arah utara–selatan.', 'Angka negatif = di selatan khatulistiwa (hampir seluruh Indonesia).'],
+  '#osmLon': ['Posisi titik tengah: arah barat–timur.', 'Untuk Indonesia sekitar 95 sampai 141.'],
+  '#osmW': ['Seberapa luas peta yang diambil (panjang sisi kotak, meter).', '300–500 m untuk satu kawasan kecil, 1.000–2.000 m untuk analisis kota.'],
+  '#osmWChips': ['Pilihan cepat luas area.', null],
+  '#osmFitBtn': ['Menampilkan seluruh kotak oranye di layar.', null],
+  '#btnSave': ['Menyimpan semua pekerjaan Anda ke satu file.', 'Buka lagi file .srproj.json lewat "Buka file" untuk melanjutkan.'],
+  '#btnExportPng': ['Menyimpan gambar peta yang tampil, untuk laporan atau presentasi.', null],
+  '#gridSize': ['Seberapa rapat titik-titik pengamatan di dalam ruang.', 'Angka kecil = lebih teliti tetapi lebih lama. Mulai dari 0,5 m untuk rumah/gedung, 2–5 m untuk ruang kota.'],
+  '#btnGrid': ['Membuat jaring titik dengan ukuran di sebelah kiri.', 'Setelah itu klik "Isi ruang", lalu klik di dalam ruangan.'],
+  '#vgaGlobal': ['Mengukur seberapa mudah setiap titik terlihat dari SELURUH bangunan.', 'Hasil utamanya Visual Integration: merah = paling mudah terlihat dan dijangkau.'],
+  '#vgaLocal': ['Mengukur keadaan di sekitar setiap titik (pandangan dekat).', 'Misalnya: apakah titik itu di sudut tertutup atau di persimpangan.'],
+  '#btnRunVGA': ['Mulai menghitung. Hasilnya peta berwarna.', 'Merah = paling mudah terlihat, biru = paling tersembunyi.'],
+  '#axTol': ['Jarak toleransi agar garis yang hampir bersentuhan dianggap tersambung.', 'Biarkan 0 bila garis di CAD sudah saling memotong.'],
+  '#axRadii': ['Seberapa jauh setiap garis "melihat" jaringan.', 'n = seluruh jaringan; 3 = hanya sampai 3 belokan dari garis itu (lingkungan sekitar).'],
+  '#btnLinkTool': ['Menandai dua garis yang berpotongan di gambar tetapi tidak tersambung di kenyataan.', 'Contoh: jalan layang di atas jalan lain, atau terowongan.'],
+  '#segSrc': ['Dari mana garis jalan diambil.', 'Garis axial (digambar sendiri) atau garis tengah jalan (dari OpenStreetMap/GIS).'],
+  '#segStubOn': ['Membuang ujung garis pendek yang "kebablasan" melewati persimpangan.', 'Ujung seperti ini membuat belokan palsu. Tutorial UCL memakai 40%.'],
+  '#segMergeOn': ['Satu jalan lurus yang terpotong-potong dijadikan satu segmen.', 'Penting untuk peta OSM: tanpa ini satu jalan bisa tampil dengan beberapa warna.'],
+  '#segMerge': ['Seberapa jauh garis boleh bergeser saat potongan digabung.', '1 m cocok untuk OSM. 0 = hanya potongan yang benar-benar lurus.'],
+  '#anCard h3': ['Semua hasil analisis ada di sini. Centang untuk menampilkan, hilangkan centang untuk menyembunyikan.', 'Tombol × menghapus hasil itu saja; gambar denah/OSM tetap ada.'],
+  '#segType': ['Cara mengukur jarak antar-jalan.', 'Tulip = menurut besar belokan, cepat (paling umum).'],
+  '#segBins': ['Ketelitian pembulatan sudut belokan.', '1024 = hampir sama dengan sudut sebenarnya (bawaan).'],
+  '#segRadType': ['Satuan "seberapa jauh" yang dipakai.', 'Metrik = meter berjalan kaki (paling mudah dipahami).'],
+  '#segRadii': ['Jarak-jarak yang dihitung, dipisah koma.', '400 m ≈ 5 menit jalan kaki, 800 m ≈ 10 menit; n = seluruh kota.'],
+  '#segChoice': ['Menghitung jalan mana yang paling sering DILEWATI orang dalam perjalanan.', 'Hasilnya NACH: merah = jalur utama.'],
+  '#btnRunSeg': ['Mulai menghitung analisis segmen.', 'Hasilnya peta jalan berwarna: merah = paling penting.'],
+  '#btnSegStep': ['Jarak (dalam belokan) dari jalan yang dipilih ke semua jalan lain.', 'Pilih segmen dulu dengan mengklik di peta.'],
+  '#btnSegMet': ['Jarak berjalan kaki (meter) dari jalan yang dipilih ke semua jalan lain.', 'Misalnya jarak dari stasiun atau halte ke setiap jalan.'],
+  '#attrSel': ['Hasil mana yang diwarnai di peta.', 'Klik (i) di sebelahnya untuk arti hasil ini.'],
+  '#modeSel': ['Cara membagi nilai menjadi kelompok warna.', 'Natural breaks = kelompok mengikuti "celah" alami data.'],
+  '#classN': ['Berapa banyak kelompok warna.', null],
+  '#schemeSel': ['Pilihan palet warna peta.', 'Biru = nilai rendah, merah = nilai tinggi.'],
+  '#btnColAdd': ['Membuat kolom data baru (bisa dari rumus).', null],
+  '#btnColEdit': ['Mengisi kolom dengan rumus dari kolom lain.', null],
+  '#btnQuery': ['Memilih elemen yang memenuhi syarat, mis. nilai lebih dari 5.', null],
+  '#lineW': ['Tebal garis di peta.', null],
+  '#vgaRadius': ['Seberapa jauh (dalam "langkah pandangan") setiap titik melihat.', 'n = seluruh bangunan; 3 = hanya ruang di sekitarnya.'],
+  '#vgaIso': ['Juga mengukur bentuk bidang pandang dari setiap titik.', 'Untuk denah bangunan: biarkan tercentang. Untuk kawasan kota dari OSM: hilangkan centang — bisa sangat lama.'],
+  '#btnClearFill': ['Menghapus semua titik yang sudah diisi.', null],
+  '#btnVisStep': ['Berapa kali harus "berpindah pandangan" dari titik yang dipilih ke setiap titik lain.', 'Pilih titik dulu dengan mengklik di peta VGA.'],
+  '#btnMetStep': ['Jarak berjalan (meter) dari titik yang dipilih ke setiap titik lain.', 'Pilih titik dulu dengan mengklik di peta VGA.'],
+  '#btnAngStep': ['Total belokan dari titik yang dipilih ke setiap titik lain.', 'Pilih titik dulu dengan mengklik di peta VGA.'],
+  '#axChoice': ['Menghitung garis mana yang paling sering dilewati.', null],
+  '#axChoiceMode': ['Cara menghitung bila ada beberapa rute yang sama pendek.', '"Seperti depthmapX" = angkanya sama dengan program depthmapX.'],
+  '#segChoiceMode': ['Cara menghitung bila ada beberapa rute yang sama pendek.', '"Seperti depthmapX" = angkanya sama dengan program depthmapX.'],
+  '#axLocal': ['Mengukur keadaan di sekitar setiap garis.', null],
+  '#axFull': ['Menambah kolom hitungan antara, untuk memeriksa rumus.', null],
+  '#btnRunAxial': ['Mulai menghitung peta axial.', 'Hasilnya garis berwarna: merah = paling terhubung.'],
+  '#btnAxStep': ['Jumlah belokan dari garis yang dipilih ke semua garis.', 'Pilih garis dulu dengan mengklik di peta Axial.'],
+  '#btnLinkClear': ['Menghapus semua tanda link/unlink.', null],
+  '#segWeighted': ['Memberi bobot panjang jalan pada hitungan.', 'Jalan panjang dianggap lebih "berat".'],
+  '#btnSegTopo': ['Jumlah pergantian garis dari jalan yang dipilih.', 'Pilih segmen dulu dengan mengklik di peta.'],
+  '#agRate': ['Berapa banyak orang virtual dilepas setiap langkah.', null],
+  '#agSteps': ['Berapa lama simulasi berjalan.', null],
+  '#agLife': ['Berapa lama setiap orang virtual berjalan sebelum hilang.', null],
+  '#agFov': ['Seberapa lebar pandangan orang virtual.', '15 ≈ 170°, mirip pandangan manusia.'],
+  '#agTurn': ['Seberapa sering orang virtual memilih arah baru.', null],
+  '#agSpeed': ['Kecepatan animasi di layar; hasil hitungan tidak berubah.', null],
+  '#btnAgents': ['Mulai simulasi orang virtual yang berjalan di dalam ruang.', 'Hasilnya: berapa banyak yang melewati setiap titik (Gate Counts).'],
+  '#rangeAuto': ['Rentang warna mengikuti nilai terkecil sampai terbesar.', null],
+  '#invertChk': ['Membalik urutan warna.', null],
+  '#scX': ['Kolom untuk sumbu X grafik di bawah.', null], '#scY': ['Kolom untuk sumbu Y grafik di bawah.', null],
+  '#btnColRen': ['Mengganti nama kolom.', null],
+  '#btnColDel': ['Menghapus kolom yang sedang tampil.', null],
+  '#basemapChk': ['Menampilkan peta OpenStreetMap di bawah gambar.', null],
+  '#basemapOp': ['Terang–redupnya peta latar.', null],
+  '#scaleSel': ['Mengubah satuan gambar menjadi meter.', 'Pilih bila denah digambar dalam mm atau cm.'],
+  '#btnFit': ['Menampilkan seluruh gambar di layar.', null],
+  '#btnBg': ['Latar gelap atau terang.', null],
+  '#btnHelp': ['Panduan lengkap, kamus istilah, dan tutorial.', 'Tekan F1 kapan saja.'],
+  '#btnClearIso': ['Menghapus isovist dari peta.', null],
+  '#btnReport': ['Membuat laporan A4 berisi semua hasil, rumus, dan kesimpulan.', 'Bisa dicetak atau disimpan sebagai PDF.'],
+  '[data-tool="select"]': ['Pilih: klik elemen di peta untuk melihat nilainya.', 'Shift+klik menambah pilihan, Shift+seret memilih area.'],
+  '[data-tool="pan"]': ['Geser peta.', 'Bisa juga menyeret sambil menahan spasi; roda mouse untuk zoom.'],
+  '#toolbar [data-tool="fill"]': ['Isi ruang: klik di dalam ruangan untuk menaruh titik-titik VGA.', 'Titik menyebar ke seluruh ruang yang tidak terhalang dinding.'],
+  '#stepVGA [data-tool="fill"]': ['Isi ruang: klik tombol ini, lalu klik di dalam ruangan pada peta.', 'Titik menyebar ke seluruh ruang yang tidak terhalang dinding.'],
+  '[data-tool="isovist"]': ['Isovist: klik satu titik untuk melihat semua yang terlihat dari sana.', 'Area oranye = bidang pandang dari titik itu.'],
+  '[data-tool="isopath"]': ['Animasi isovist: klik titik-titik jalur, lalu putar animasinya.', 'Melihat bagaimana bidang pandang berubah saat berjalan.'],
+  '#toolbar [data-tool="drawWall"]': ['Gambar dinding langsung di layar.', null],
+  '#toolbar [data-tool="drawAxial"]': ['Gambar garis axial langsung di layar.', null],
+  '#mapTabs [data-map="plan"]': ['Gambar asli (denah).', null],
+  '#mapTabs [data-map="vga"]': ['Hasil VGA: peta warna titik-titik.', null],
+  '#mapTabs [data-map="axial"]': ['Hasil analisis axial.', null],
+  '#mapTabs [data-map="seg"]': ['Hasil analisis segmen.', null],
+  '#iaMake': ['Mulai membuat jalur jelajah di peta.', 'Klik titik awal, lalu titik-titik jelajah; klik ganda atau Enter = titik akhir.'],
+  '#iaFix': ['Perbaiki jalur otomatis: ruas yang menembus dinding dibelokkan lewat pintu, titik di dalam dinding/kolom dipindah ke ruang.', 'Butuh isian grid VGA. Bisa dibatalkan dengan ↶ Urungkan.'],
+  '#iaUndoEdit': ['Batalkan perubahan jalur terakhir (geser, sisip, hapus, perbaiki).', null],
+  '#nxIso': ['Lihat semua yang terlihat dari satu titik.', 'Coba klik di pintu masuk, lalu di sel berwarna merah: bandingkan luasnya.'],
+  '#nxPath': ['Gambar rute orang berjalan, lalu putar animasi bidang pandangnya.', 'Klik titik awal, titik-titik jelajah, lalu klik ganda di titik akhir.'],
+  '#nxJg': ['Bagi denah menjadi ruang-ruang, lalu hitung kedalaman setiap ruang.', 'Setelah itu pilih ruang nomor 1 (mis. ruang masuk).'],
+  '#jgDoor': ['Bukaan yang lebih sempit dari angka ini dianggap pintu (batas antarruang).', 'Pintu biasa ± 0,9–1,2 m. Harus lebih kecil dari lebar koridor tersempit.'],
+  '#jgDetect': ['Aplikasi membagi isian grid menjadi ruang-ruang dan memberi nomor di peta.', 'Periksa hasilnya: bila dua ruang seharusnya satu, pakai "Gabungkan dua ruang".'],
+  '#jgMerge': ['Gabungkan dua ruang yang seharusnya satu ruang.', 'Klik tombol, lalu klik ruang pertama dan ruang kedua di peta.'],
+  '#jgUnmerge': ['Kembalikan pembagian ruang otomatis (tanpa gabungan manual).', null],
+  '#jgPickRoot': ['Tentukan ruang nomor 1: titik awal menghitung kedalaman.', 'Biasanya ruang masuk. Klik tombol, lalu klik ruangnya di peta.'],
+  '#jgRootSel': ['Atau pilih ruang nomor 1 dari daftar.', null],
+  '#jgOpen': ['Buka gambar J-graph, tabel ukuran setiap ruang, dan kesimpulannya.', 'Bisa diunduh sebagai PNG, SVG, dan CSV.'],
+  '#jgCsv': ['Unduh tabel ruang dan hubungan antarruang (CSV) untuk diperiksa di Excel.', null],
+  '#iaDone': ['Jadikan titik terakhir sebagai titik akhir jalur.', null],
+  '#iaPlay': ['Memutar animasi isovist sepanjang jalur.', 'Klik lagi untuk jeda.'],
+  '#iaRewind': ['Kembali ke titik awal jalur.', null],
+  '#iaSpeed': ['Kecepatan berjalan dalam animasi.', 'Makin cepat = makin sedikit bingkai.'],
+  '#iaScrub': ['Geser untuk melihat bingkai mana pun di sepanjang jalur.', null],
+  '#iaGif': ['Menyimpan animasi sebagai file GIF untuk presentasi.', null],
+  '#iaCsv': ['Mengunduh ukuran isovist setiap bingkai (CSV) untuk diperiksa.', null],
+  '#iaClear': ['Menghapus jalur animasi.', null]
+};
 const Tip = { el: null, t: null, cur: null };
 function tipShow(target) {
-  const txt = target.dataset.tip; if (!txt) return;
-  const el = Tip.el; el.textContent = txt; el.hidden = false; Tip.cur = target;
+  const s = target.dataset.tipS, x = target.dataset.tipX, t = target.dataset.tip;
+  if (!s && !t) return;
+  const el = Tip.el;
+  I18N.raw = true;
+  try {
+    el.innerHTML = (s ? `<b>${escapeHtml(tr(s))}</b>` : '') + (x ? `<div class="tipx">${escapeHtml(tr(x))}</div>` : '') +
+      (t ? `<div class="${s ? 'tiptech' : ''}">${s ? '⚙ ' : ''}${escapeHtml(tr(t))}</div>` : '');
+  } finally { I18N.raw = false; }
+  el.hidden = false; Tip.cur = target;
   const r = target.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 16);
   el.style.maxWidth = w + 'px';
   const h = el.offsetHeight, ew = el.offsetWidth;
-  let x = Math.min(Math.max(8, r.left + r.width / 2 - ew / 2), window.innerWidth - ew - 8);
-  let y = r.bottom + 8; if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 8);
-  el.style.left = x + 'px'; el.style.top = y + 'px';
+  let px = Math.min(Math.max(8, r.left + r.width / 2 - ew / 2), window.innerWidth - ew - 8);
+  let py = r.bottom + 8; if (py + h > window.innerHeight - 8) py = Math.max(8, r.top - h - 8);
+  el.style.left = px + 'px'; el.style.top = py + 'px';
 }
 function tipHide() { clearTimeout(Tip.t); if (Tip.el) Tip.el.hidden = true; Tip.cur = null; }
 function tipInit() {
   Tip.el = document.createElement('div'); Tip.el.className = 'tipbox'; Tip.el.hidden = true; Tip.el.setAttribute('role', 'tooltip'); document.body.appendChild(Tip.el);
-  for (const [sel, t] of Object.entries(TIPS)) { const e = document.querySelector(sel); if (e) { e.dataset.tip = t; e.removeAttribute('title'); } }
+  for (const [sel, t] of Object.entries(TIPS)) for (const e of document.querySelectorAll(sel)) { e.dataset.tip = t; e.removeAttribute('title'); }
+  for (const [sel, [s, x]] of Object.entries(TIPS_SIMPLE)) for (const e of document.querySelectorAll(sel)) { e.dataset.tipS = s; if (x) e.dataset.tipX = x; if (!e.dataset.tip) e.dataset.tip = ''; e.removeAttribute('title'); }
+  const pick = n => n.closest && n.closest('[data-tip],[data-tip-s]');
   document.addEventListener('mouseover', e => {
-    const t = e.target.closest && e.target.closest('[data-tip]');
+    const t = pick(e.target);
     if (t === Tip.cur) return;
     clearTimeout(Tip.t);
     if (!t) { tipHide(); return; }
     Tip.t = setTimeout(() => tipShow(t), 450);
   });
-  document.addEventListener('focusin', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) tipShow(t); });
+  /* fokus dari papan ketik (Tab) menampilkan tooltip; klik mouse tidak, agar tooltip tidak tertinggal setelah tombol diklik */
+  document.addEventListener('focusin', e => { const t = pick(e.target); let kb = true; try { kb = e.target.matches(':focus-visible'); } catch (er) { kb = true; } if (t && kb) tipShow(t); });
   document.addEventListener('focusout', tipHide);
   document.addEventListener('scroll', tipHide, true);
   document.addEventListener('pointerdown', tipHide);
   let lp = null;
-  document.addEventListener('touchstart', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) return; lp = setTimeout(() => tipShow(t), 550); }, { passive: true });
+  document.addEventListener('touchstart', e => { const t = pick(e.target); if (!t) return; lp = setTimeout(() => tipShow(t), 550); }, { passive: true });
   document.addEventListener('touchend', () => { clearTimeout(lp); setTimeout(tipHide, 2500); }, { passive: true });
 }
 

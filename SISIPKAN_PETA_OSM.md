@@ -45,6 +45,7 @@ Setelah disisipkan:
 - koordinat menjadi **meter** (proyeksi lokal dengan titik pusat sebagai titik asal (0, 0)), dan semua garis dipotong rapi di tepi kotak;
 - **peta latar OSM** langsung tampil. Tombol nyala/mati dan kecerahannya ada di panel kanan *Tampilan* (**Peta latar OSM**) dan di menu **Tampilan → Peta latar OSM**;
 - bila jalan ikut diunduh, sumber analisis segmen otomatis diatur ke **As jalan**, dengan sambungan hanya di simpul OSM. Jadi jalan layang yang hanya bersilangan di gambar tidak dianggap tersambung;
+- opsi **Gabungkan potongan jalan segaris** (panel 4) otomatis dicentang, dengan simpangan maks. 1 m (lihat bagian *Satu jalan lurus terpecah menjadi beberapa segmen*);
 - sisipan berikutnya (mode *Tambahkan*) memakai titik asal yang sama, sehingga posisinya pas.
 
 ## Analisis yang cocok
@@ -53,7 +54,33 @@ Setelah disisipkan:
 |---|---|---|
 | Jalan (garis tengah jalan) | **Segmen** (tulip/sudut, radius metrik mis. `n,400,800,1200`) | Seperti analisis *road centre line* di depthmapX dan Space Syntax Toolkit (QGIS). |
 | Jalan | **Axial** | Kurang tepat: garis axial bukan garis tengah jalan. Lebih baik gambar garis axial sendiri (alat *Gambar garis axial*) di atas peta latar. |
-| Bangunan | **VGA** ruang terbuka kota (grid mis. 2–5 m), isovist, agen | Isi ruang di antara bangunan. Area di luar kotak tidak tertutup, jadi isian bisa "bocor" ke tepi; gambar dinding batas bila perlu. |
+| Bangunan | **VGA** ruang terbuka kota (grid mis. 2–5 m), isovist, agen | Isi ruang di antara bangunan. Area di luar kotak tidak tertutup, jadi isian bisa "bocor" ke tepi; gambar dinding batas bila perlu. **Hilangkan centang *Properti isovist*** (dilakukan otomatis saat bangunan OSM disisipkan): pada kawasan kota tahap itu bisa memakan puluhan menit. Untuk isovist di kota, pakai alat **Isovist** di titik-titik tertentu. |
+
+## Satu jalan lurus terpecah menjadi beberapa segmen
+
+Di OpenStreetMap, satu jalan sering disimpan sebagai **beberapa potongan** (*way*): jalan dipotong di tempat jembatan kecil atau gorong-gorong, di tempat nama atau kelas jalan berubah, atau di titik bantu. Setiap potongan menjadi segmen sendiri walaupun tidak ada persimpangan. Akibatnya **satu jalan tampil dengan beberapa warna**. Contoh yang sering terjadi pada jalan buntu: potongan pendek di dekat persimpangan berwarna oranye (*choice* tinggi, karena semua perjalanan dari jalan buntu melewatinya), sedangkan potongan panjangnya biru (*choice* 0).
+
+Perhitungannya sendiri tidak salah: depthmapX memberi hasil yang sama untuk data yang sama. Masalahnya ada pada **data**, sehingga perlu dirapikan dulu. Di depthmapX, perapian dilakukan di QGIS (*Merge lines* + *Simplify*, atau *RCL cleaner* Space Syntax Toolkit). Di SintaksRuang, perapian ada di panel 4:
+
+1. Centang **Gabungkan potongan jalan segaris** (untuk peta OSM sudah otomatis). Simpangan maks. **1 m** cocok untuk OSM.
+2. Klik **▶ Jalankan analisis segmen**.
+
+Aplikasi mencari **titik sambung semu**, yaitu titik tempat tepat dua potongan bertemu tanpa garis lain. Potongan yang tersambung lewat titik semu dirangkai, lalu disederhanakan dengan algoritma Douglas–Peucker. Persimpangan dan ujung buntu tidak pernah diubah. Belokan nyata yang lebih besar dari simpangan maks. tetap menjadi batas segmen. Rinciannya ada di tombol (i) opsi tersebut dan di laporan A4.
+
+Bila analisis dijalankan tanpa centang dan ada potongan yang bisa digabung, aplikasi memberi tahu jumlahnya.
+
+**Memeriksa sendiri:** *File → Ekspor → Garis denah, axial & peta segmen (DXF)*. Layer `PETA_SEGMEN` berisi garis segmen persis seperti yang dianalisis, sehingga bisa dibuka di depthmapX untuk dibandingkan.
+
+## Memakai ulang peta OSM untuk analisis berikutnya
+
+Peta OSM yang sudah disisipkan tetap ada di panel 1 sebagai layer gambar. Untuk analisis berikutnya **tidak perlu mengunduh ulang**:
+
+1. Di panel kanan **Layer analisis**, hilangkan centang hasil sebelumnya (mis. *Peta segmen*). Yang tampil sekarang hanya gambar OSM. Hasil lama tetap tersimpan dan bisa dicentang lagi.
+   Bila hasil lama tidak diperlukan, klik **×** untuk menghapusnya. Gambar OSM tidak ikut terhapus.
+2. Pilih analisis berikutnya di panel kiri (2 VGA, 3 Axial, 4 Segmen), ubah pengaturannya bila perlu, lalu jalankan.
+3. Untuk sesi lain (besok, komputer lain): **Simpan proyek** (`.srproj.json`). File ini menyimpan gambar OSM beserta semua hasil analisis dan bisa dibuka tanpa internet. Bisa juga diekspor sebagai DXF.
+
+Menjalankan ulang analisis yang sama dengan pengaturan lain akan **mengganti** layer lama (satu layer per jenis). Simpan proyek atau ekspor CSV dulu bila hasil lama masih diperlukan.
 
 ## Hal yang perlu diperhatikan
 
@@ -61,6 +88,7 @@ Setelah disisipkan:
 - **Kelengkapan data** bergantung pada pemetaan sukarelawan OSM. Di beberapa wilayah Indonesia, bangunan atau gang kecil belum lengkap. Periksa dengan peta latar atau survei, lalu tambah atau hapus garis dengan alat gambar.
 - **Server sibuk atau lambat ditangani otomatis** (lihat bagian berikut). Pesan galat hanya muncul bila *semua* server gagal; pesan itu menyebut jawaban tiap server. Bila terjadi, coba lagi beberapa menit kemudian atau perkecil lebar area.
 - **Skala.** Jangan menerapkan *Skala koordinat* pada data OSM (sudah dalam meter). Bila diskalakan, posisi geografis dilepas dan peta latar dimatikan.
+- **Waktu VGA pada kawasan kota.** Biaya graf visibilitas dan properti isovist bergantung pada banyaknya garis dinding, bukan hanya jumlah sel. Sebelum VGA berjalan, aplikasi mengukur beberapa sel contoh di komputer Anda dan menampilkan perkiraannya (graf dan isovist terpisah). Bila lebih dari 30 detik, Anda bisa memilih ukuran sel lebih besar atau menjalankan tanpa properti isovist.
 
 ## Unduhan tahan gangguan (banyak server)
 

@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.9.0';
 const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
@@ -17,6 +17,7 @@ const S = {
   view: { cx: 0, cy: 0, k: 1 },
   active: 'plan', tool: 'select', bgDark: true,
   vga: null, axial: null, seg: null, iso: null,
+  isoPath: null,             // jalur animasi isovist { pts: [[x, y], …], speed }
   sel: new Set(),            // indeks elemen terpilih pada peta aktif
   links: [], linkPick: null, // link/unlink garis axial (kunci koordinat)
   geoRef: null,              // { origin: [lon0, lat0] } bila koordinat = meter lokal dari lintang/bujur
@@ -171,7 +172,8 @@ function ask(title, html, buttons) {
     $('#askBody').innerHTML = html;
     const bx = $('#askBtns'); bx.innerHTML = '';
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
-    const done = (v) => { m.hidden = true; document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const done = (v) => { m.hidden = true; m.classList.remove('wide'); $('#askBody').onclick = null; document.removeEventListener('keydown', onKey, true); resolve(v); };
+    $('#askBody').onclick = (e) => { const t = e.target.closest && e.target.closest('[data-ask-value]'); if (t) { e.preventDefault(); done(t.dataset.askValue); } };
     for (const b of buttons) {
       const el = document.createElement('button');
       el.className = 'btn ' + (b.kind || '');
@@ -343,6 +345,7 @@ function planBBox() {
 /* geometri berubah → batalkan hasil yang bergantung padanya */
 function geometryChanged(which, quiet) {
   const notes = [];
+  if (typeof iaWallsChanged === 'function') setTimeout(iaWallsChanged, 0);   // animasi isovist: dinding berubah → hitung ulang
   if (S.vga && (which === 'wall' || which === 'all')) {
     const V = S.vga;
     const had = V.attrNames.length > 0 || !!V.matrix;
@@ -426,6 +429,7 @@ async function importLayers(res, fname, mode) {
   const total = layers.reduce((s, l) => s + l.segs.length / 4, 0);
   logRun('import', { file: fname, mode: replace ? 'replace' : 'add', layers: layers.length, lines: total, osm: !!res.osm });
   toast(`${fname}: ${layers.length} layer, ${fmtInt(total)} garis dimuat. Periksa peran tiap layer di panel kiri.`, 'ok', 6000);
+  if (typeof goalAfterImport === 'function') setTimeout(goalAfterImport, 450);
   if (res.counts) {
     const skipped = ['HATCH', 'TEXT', 'MTEXT', 'DIMENSION', 'SOLID', '3DFACE', 'POINT'].filter(t => res.counts[t]).map(t => t + ' ×' + res.counts[t]);
     if (skipped.length) setTimeout(() => status('Diabaikan (bukan garis): ' + skipped.join(', ')), 50);
@@ -461,7 +465,7 @@ function applyScale(f) {
   if (S.links.length) S.links = S.links.map(l => Object.assign({}, l, { a: scaleKey(l.a, f), b: scaleKey(l.b, f), x: (l.x || 0) * f, y: (l.y || 0) * f }));
   if (S.geoRef) { S.geoRef = null; S.basemap.on = false; syncBasemapUI(); setTimeout(() => toast('Posisi geografis dilepas karena koordinat diskalakan; peta latar OSM dimatikan.', 'warn', 7000), 50); }
   S.units = f === 0.001 || f === 0.01 || f === 0.3048 || f === 0.0254 ? 'meter' : S.units;
-  S.iso = null; S.active = 'plan'; S.sel.clear();
+  S.iso = null; S.isoPath = null; if (typeof iaReset === 'function') iaReset(); S.active = 'plan'; S.sel.clear();
   $('#scaleSel').value = '1';
   zoomFit(); refreshAll();
   toast('Koordinat diskalakan × ' + f, 'ok');
@@ -469,7 +473,10 @@ function applyScale(f) {
   function scaleKey(key, f) { return key.split(';').map(p => p.split(',').map(v => (+v * f).toPrecision(10)).join(',')).sort().join(';'); }
 }
 function resetAll() {
-  S.layers = []; S.nextLayerId = 1; S.vga = null; S.axial = null; S.seg = null; S.iso = null;
+  S.layers = []; S.nextLayerId = 1; S.vga = null; S.axial = null; S.seg = null; S.iso = null; S.isoPath = null;
+  S.isoHide = false; S.isoPathHide = false;
+  if (typeof jgClear === 'function') jgClear(true);
+  if (typeof iaReset === 'function') iaReset();
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
   S.links = []; S.linkPick = null;
   S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = [];

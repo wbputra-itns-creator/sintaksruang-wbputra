@@ -47,6 +47,62 @@ Dokumen ini mencatat sejauh mana SintaksRuang (versi 1.3) sama dengan depthmapX 
 
 Selisih hanya muncul pada sel yang tepat segaris dengan ujung dinding (sinar pandang menyerempet sudut). Pada kasus itu kedua program mengambil keputusan berbeda tentang apakah sinar lolos.
 
+**Alat isovist titik dan animasi isovist (sejak 1.5.0)** memakai fungsi yang sama persis dengan properti isovist per sel di atas (sejak 1.9.0 `isoPrep` + `isoAutoMeasures` di `worker.js`, dipanggil lewat `Geo.isovist`). Uji `dev/test/algo.test.js` memastikan kedelapan ukuran (luas, keliling, kekompakan, radial maks, radial min, oklusivitas, besar dan arah drift) identik dengan selisih < 10⁻¹², dan radial min sama dengan jarak terdekat ke tepi poligon yang dihitung *brute force*. Sebelum 1.5.0, radial min pada alat isovist titik diukur ke simpul poligon (bukan ke tepi), sehingga bisa sedikit lebih besar daripada nilai depthmapX; ini sudah diperbaiki.
+
+### 2.2a Metode isovist cepat (1.9.0) dan validasinya
+
+**Masalah.** Metode lengkap (`isoRefMeasures` = `isoPoly` + `isoMeasures`) mengikuti depthmapX. Untuk setiap titik, 3 sinar ditembakkan ke **setiap** ujung dinding di seluruh peta (sudut a − ε, a, a + ε; ε = 10⁻⁶ rad). Untuk denah bangunan biayanya kecil. Untuk kawasan kota dari OSM dengan puluhan ribu dinding, satu sel butuh ±90 md, sehingga VGA 11.855 sel memakan ±27 menit.
+
+**Metode cepat** (`isoFast` di `worker.js`) menghasilkan poligon yang sama, tetapi melewati ujung dinding yang **pasti** tidak terlihat:
+
+1. **Persiapan sekali per peta** (`isoPrep`):
+   - dinding dipecah di setiap titik silang (`isoSplitWalls`), lalu ditambah 4 sisi kotak batas;
+   - setiap ujung dinding dicatat di sel grid tempatnya berada.
+2. **Penelusuran sel grid** dari sel titik pandang ke luar (*breadth-first*). Sebuah sel dilewati (tidak dibuka) bila ia **pasti tertutup**. Syaratnya:
+   - seluruh rentang sudutnya (dari dua sudut pembatas persegi, `isoRectSpan`, diperlebar 3ε) terbagi atas baji-baji;
+   - setiap baji dibatasi dua sinar yang sudah ditembakkan dan mengenai **dinding yang sama**;
+   - semua titik kena itu lebih dekat daripada titik terdekat sel.
+
+   Dinding lurus di antara dua titik kena menghalangi semua yang lebih jauh dari keduanya, jadi isi sel itu tak terlihat. Hanya sel yang terbuka yang meneruskan penelusuran ke tetangganya.
+3. **Di sel yang terbuka**, ujung dinding diuji satu per satu (`hidden`). Ujung dilewati bila ketiga sinarnya (a ± ε) jatuh di dalam baji yang ditutup satu dinding yang sama, dan ujung itu berada di balik dinding tersebut. Ujung lain ditembak seperti metode lengkap.
+4. Ukuran (luas, keliling, oklusivitas, radial, drift) dihitung dari poligon dengan fungsi yang sama (`isoPolyMeasures`).
+
+**Mengapa lengkap (tidak ada ujung terlihat yang terlewat).** Daerah terlihat berbentuk bintang: ruas dari titik pandang ke titik terlihat mana pun hanya melewati sel yang memuat titik terlihat. Sel seperti itu tidak pernah memenuhi syarat "pasti tertutup", jadi setiap sel terlihat pasti tercapai oleh penelusuran.
+
+**Validasi.**
+
+| Uji | Hasil |
+|---|---|
+| Metode cepat vs lengkap, 3 jenis denah acak (bangunan tidak bertumpuk, bangunan bertumpuk ala OSM, aula 200 m berkolom kecil), 120 titik masing-masing, 8 ukuran | selisih relatif maks. ≤ 10⁻¹² |
+| Oklusivitas vs panjang tepi tersembunyi sejati (*brute force*: tepi poligon yang tidak terletak pada dinding mana pun) | selisih ≤ 2·10⁻¹² m |
+| Analitik: ruang 10 × 10 m dengan kolom 2 × 2 m, titik (2, 5) | luas 70 m², oklusivitas 2·√45 m (selisih ≤ 10⁻⁵, sifat ε) |
+| Analitik: dinding bersilang X, titik (5, 1) | luas 30,333 m²; titik silang (5, 5) menjadi sudut poligon |
+| Rentang sudut persegi (2 sudut pembatas vs 4 sudut) | 50.000 persegi acak, 0 beda |
+| Uji mutasi: aturan "dinding yang sama", "di balik dinding", "lebih dekat daripada sel", dan pemilihan sudut pembatas dirusak satu per satu | setiap mutasi membuat uji gagal |
+| Di aplikasi, setiap VGA: 12 sel contoh dihitung ulang dengan metode lengkap | pesan + riwayat proses + tabel *Validasi* di laporan; batas 10⁻⁴ |
+
+**Kecepatan** (Node.js, 1 utas, per sel):
+
+| Peta | Dinding | Metode lengkap | Metode cepat |
+|---|---|---|---|
+| Kota sintetis 1,8 km, jalan lurus panjang | 54.400 | 88 md | 10 md (9×) |
+| Kota sintetis 1 km | 16.456 | 24–26 md | 3,6–4,4 md (6–7×) |
+| 1.200 bangunan diputar & bertumpuk | 4.800 | 10,7–11,6 md | 0,8 md (13–15×) |
+| Aula 300 m, 3.000 kolom | 12.004 | 27 md | 8,2–8,6 md (3×) |
+| Denah galeri | 44 | — | memakai metode lengkap (lebih cepat untuk denah kecil) |
+
+Denah dengan < 2.000 ujung dinding otomatis memakai metode lengkap (`isoAutoMeasures`), karena untuk denah sekecil itu metode lengkap lebih cepat. Hasil keduanya sama.
+
+**Oklusivitas (1.9.0).** depthmapX (`salalib/isovist.cpp`, `Isovist::makeit`) menjumlahkan hanya celah di antara potongan dinding yang terlihat: `dist(prev->endpoint, curr->startpoint)` bila kedua titik tidak berimpit. Tepi di sepanjang dinding masuk keliling, tetapi tidak masuk oklusivitas.
+
+Sebelum 1.9.0, aplikasi ini menghitung semua tepi dengan selisih sudut < 10⁻⁵. Akibatnya, tepi sangat pendek di sepanjang dinding (dari sinar ke ujung dinding yang tersembunyi) ikut terhitung. Kini tepi yang titik tengahnya terletak pada dinding yang dikenai salah satu ujungnya tidak dihitung.
+
+Pada denah galeri, semua sel turun sedikit: rata-rata 2,3 mm, maks. 12,8 mm. Pada peta kota dengan puluhan ribu ujung dinding, tambahan semu itu bisa mencapai meter.
+
+> Perbandingan angka ulang dengan `depthmapXcli` untuk aturan oklusivitas baru belum dijalankan pada rilis ini. Kesesuaian definisinya diperiksa dari kode sumber depthmapX. Tabel 2.2 di atas berasal dari versi 1.3.
+
+**Bug yang ditemukan dan diperbaiki (1.9.0).** Pada indeks grid sinar isovist (`buildSegGrid`), batas sel hanya dibatasi di satu sisi. Akibatnya, dinding yang tepat berada di tepi kanan/atas kotak grid tidak terdaftar di sel mana pun, dan sinar ke arah itu menembus dinding tepi. Bug ini ditemukan oleh uji oklusivitas *brute force* (selisih 85–247 m pada denah uji). Uji regresinya ada di `dev/test/algo.test.js`.
+
 ### 2.3 Axial
 
 Data uji: jaringan contoh 25 garis (radius n dan 3), serta jaringan acak 46 garis dengan 3 unlink.
@@ -84,6 +140,17 @@ SintaksRuang secara bawaan mengikuti kode terbaru. Opsi **Samakan dengan depthma
 | Metrik | 66 dan 834 segmen | semua kolom sama |
 | Angular Connectivity, Connectivity, Segment Length, Axial Line Ref | semua data | sama |
 | Angular Step Depth dan Metric Step Depth segmen dari segmen terpilih | 834 segmen, 3 unlink | 834/834 sama |
+
+**J-graph (sejak 1.7.0)** tidak ada di depthmapX (di sana ruang digambar manual sebagai *convex map*). Rumus integrasinya sama dengan VGA (`integrationHH`, D-value Hillier & Hanson); uji `dev/test/algo.test.js` mencocokkan MD, RA, RRA, integrasi, control, dan tipe ruang dengan hitungan tangan. Pengenalan ruangnya diuji pada denah buatan dengan jawaban yang diketahui. Lihat [J_GRAPH.md](J_GRAPH.md).
+
+**Opsi *Gabungkan potongan jalan segaris* (sejak 1.6.0, khusus sumber *As jalan*).** Tanpa centang, peta segmen dibentuk persis seperti depthmapX (semua angka di atas). Dengan centang, potongan as jalan yang bersambung lurus di titik sambung semu digabung lebih dulu (Douglas–Peucker, simpangan maks. yang dipilih). Ini setara dengan merapikan data di QGIS sebelum dibuka di depthmapX, bukan perubahan rumus. Uji `dev/test/algo.test.js` memastikan:
+
+- jalan yang digabung memberi Total Depth, Node Count, dan Choice yang sama dengan jalan yang digambar sebagai satu garis utuh;
+- setiap titik asli berjarak ≤ simpangan maks. dari segmen gabungan;
+- persimpangan dan ujung buntu tidak berubah, dan penggabungan kedua kali tidak mengubah apa pun;
+- garis yang ikut *unlink* tidak digabung.
+
+Untuk membandingkan sendiri di depthmapX, ekspor DXF: layer `PETA_SEGMEN` berisi garis segmen yang dianalisis.
 
 Hasil ini mencakup:
 

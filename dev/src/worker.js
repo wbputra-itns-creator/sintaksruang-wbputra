@@ -331,7 +331,9 @@ function buildSegGrid(segs, bbox, target) {
     const x1 = segs[4 * k], y1 = segs[4 * k + 1], x2 = segs[4 * k + 2], y2 = segs[4 * k + 3];
     let a = Math.floor((Math.min(x1, x2) - bbox.x0) / cs), b = Math.floor((Math.max(x1, x2) - bbox.x0) / cs);
     let c = Math.floor((Math.min(y1, y2) - bbox.y0) / cs), d = Math.floor((Math.max(y1, y2) - bbox.y0) / cs);
-    a = Math.max(0, a); c = Math.max(0, c); b = Math.min(gw - 1, b); d = Math.min(gh - 1, d);
+    // batasi KEDUA sisi ke dalam grid: dinding tepat di tepi kanan/atas (mis. kotak batas) dulu tidak terdaftar
+    // di sel mana pun (a = gw), sehingga sinar ke arah tepi itu dianggap tidak mengenai apa pun (diperbaiki 1.9.0)
+    a = Math.min(gw - 1, Math.max(0, a)); c = Math.min(gh - 1, Math.max(0, c)); b = Math.min(gw - 1, Math.max(0, b)); d = Math.min(gh - 1, Math.max(0, d));
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) cb(j * gw + i);
   };
   for (let k = 0; k < m; k++) cellsOf(k, g => counts[g + 1]++);
@@ -344,11 +346,12 @@ function buildSegGrid(segs, bbox, target) {
 function castRay(G, ox, oy, dx, dy, tMax) {
   const { segs, cs, gw, gh, start, items, mark } = G;
   const rid = ++G.rayId;
-  let best = tMax;
+  let best = tMax, bk = -1;
   let i = Math.floor((ox - G.x0) / cs), j = Math.floor((oy - G.y0) / cs);
   if (i < 0 || j < 0 || i >= gw || j >= gh) {
     // titik di luar grid: uji semua (jarang)
-    for (let k = 0; k < G.m; k++) { const t = raySeg(segs, k, ox, oy, dx, dy); if (t < best) best = t; }
+    for (let k = 0; k < G.m; k++) { const t = raySeg(segs, k, ox, oy, dx, dy); if (t < best) { best = t; bk = k; } }
+    G.hitK = bk;
     return best;
   }
   const stepI = dx > 0 ? 1 : -1, stepJ = dy > 0 ? 1 : -1;
@@ -362,13 +365,14 @@ function castRay(G, ox, oy, dx, dy, tMax) {
       if (mark[k] === rid) continue;
       mark[k] = rid;
       const t = raySeg(segs, k, ox, oy, dx, dy);
-      if (t < best) best = t;
+      if (t < best) { best = t; bk = k; }
     }
     const tExit = Math.min(tX, tY);
     if (best <= tExit) break;
     if (tX < tY) { i += stepI; tX += dtX; } else { j += stepJ; tY += dtY; }
     if (i < 0 || j < 0 || i >= gw || j >= gh) break;
   }
+  G.hitK = bk;   // dinding yang kena (dipakai isoFast)
   return best;
 }
 function raySeg(segs, k, ox, oy, dx, dy) {
@@ -400,15 +404,26 @@ function isoPoly(G, angs, ox, oy, segs, nEnd, eps) {
   const A = angs.subarray(0, k); A.sort();
   return A;
 }
-function isoMeasures(G, A, ox, oy, xs, ys, ds) {
+function isoMeasures(G, A, ox, oy, xs, ys, ds, ks) {
   let m = 0, last = -Infinity;
   for (let q = 0; q < A.length; q++) {
     const a = A[q]; if (a - last < 1e-10) continue; last = a;
     const dx = Math.cos(a), dy = Math.sin(a);
     const t = castRay(G, ox, oy, dx, dy, Infinity);
     if (t === Infinity) continue;
-    xs[m] = ox + dx * t; ys[m] = oy + dy * t; ds[m] = a; m++;
+    xs[m] = ox + dx * t; ys[m] = oy + dy * t; ds[m] = a; if (ks) ks[m] = G.hitK; m++;
   }
+  return isoPolyMeasures(xs, ys, ds, m, ox, oy, ks, ks ? G.segs : null);
+}
+/* ukuran ala depthmapX dari poligon isovist (titik urut sudut: xs, ys, sudut ds) */
+function isoPolyMeasures(xs, ys, ds, m, ox, oy, ks, segs) {
+  // tepi di sepanjang dinding: titik tengahnya berada di dinding yang dikenai salah satu ujung tepi
+  const onWall = (q, mx, my, tol) => {
+    const k = ks[q]; if (k < 0) return false;
+    const ax = segs[4 * k], ay = segs[4 * k + 1], ex = segs[4 * k + 2] - ax, ey = segs[4 * k + 3] - ay, L2 = ex * ex + ey * ey;
+    let t = L2 > 0 ? ((mx - ax) * ex + (my - ay) * ey) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return Math.hypot(ax + ex * t - mx, ay + ey * t - my) <= tol;
+  };
   let area = 0, per = 0, occ = 0, cx = 0, cy = 0, maxr = 0, minr = Infinity;
   for (let q = 0; q < m; q++) {
     const q2 = (q + 1) % m;
@@ -419,7 +434,11 @@ function isoMeasures(G, A, ox, oy, xs, ys, ds) {
     per += el;
     let da = ds[q2] - ds[q]; if (da < 0) da += 2 * Math.PI;
     const r1 = Math.hypot(x1, y1), r2 = Math.hypot(x2, y2);
-    if (da < 1e-5 && el > 1e-9 * (r1 + r2 + 1)) occ += el;
+    // oklusivitas = panjang tepi "radial" (hampir searah sinar) yang TIDAK berimpit dengan dinding
+    if (da < 1e-5 && el > 1e-9 * (r1 + r2 + 1)) {
+      const mx = (xs[q] + xs[q2]) / 2, my = (ys[q] + ys[q2]) / 2, tol = 1e-7 * (r1 + r2 + 1);
+      if (!(ks && segs && (onWall(q, mx, my, tol) || onWall(q2, mx, my, tol)))) occ += el;
+    }
     if (r1 > maxr) maxr = r1;
     // jarak titik ke ruas tepi poligon (min radial versi depthmapX)
     const ex = x2 - x1, ey = y2 - y1, L2 = ex * ex + ey * ey;
@@ -438,18 +457,236 @@ function isoMeasures(G, A, ox, oy, xs, ys, ds) {
   }
   return { area: aa, per, occ, maxr, minr, driftMag, driftAng, m };
 }
+/* ---------------------------------------------------------------------
+ * ISOVIST CEPAT & EKSAK (sejak 1.9.0)
+ * Metode lama (isoPoly + isoMeasures, tetap ada sebagai pembanding) menembakkan 3 sinar ke SETIAP ujung
+ * dinding di seluruh peta. Pada peta OSM dengan ribuan bangunan itu berarti puluhan ribu sinar per sel.
+ * Metode cepat menghasilkan poligon yang sama, tetapi sinar hanya ditembakkan ke ujung dinding yang
+ * MUNGKIN terlihat:
+ *   1. Dinding yang bersilangan dipecah di titik silangnya (isoSplitWalls), sehingga setiap sudut poligon
+ *      isovist adalah ujung dinding (sebelumnya sudut silang dipotong oleh sinar terdekat).
+ *   2. Mulai dari 4 sudut kotak batas, ujung dinding diperiksa per cincin sel grid dari titik pandang ke
+ *      luar. Sinar disimpan urut sudut; setiap pasangan sinar berurutan membentuk baji (sektor).
+ *   3. Bila kedua sinar sebuah baji mengenai dinding W yang SAMA, W menutup seluruh baji. Ujung dinding
+ *      di dalam baji yang berada DI BELAKANG W pasti tertutup, sehingga sinarnya dilewati (sinar itu hanya
+ *      akan menambah titik segaris di W, tidak mengubah poligon). Ujung lain (di baji terbuka atau di depan
+ *      W) tetap ditembak 3 sinar (sudut − ε, sudut, sudut + ε), sama seperti metode lama.
+ *   4. Pemeriksaan berhenti bila setiap baji tertutup oleh dinding yang lebih dekat daripada cincin
+ *      berikutnya, atau hanya selebar ±ε di sekitar satu ujung dinding.
+ * Ukuran dihitung dengan fungsi yang sama (isoPolyMeasures). Uji: dev/test/algo.test.js membandingkan
+ * dengan metode lama pada denah acak dan denah padat; VGA juga memeriksa sampel sel acak setiap kali jalan.
+ * --------------------------------------------------------------------- */
+/* pecah dinding di setiap titik silang di tengah ruas (bukan di ujung) */
+function isoSplitWalls(walls, bbox) {
+  const m = walls.length >> 2; if (m < 2) return { segs: walls, splits: 0 };
+  const G = buildSegGrid(walls, bbox, 1.5), cuts = Array.from({ length: m }, () => null);
+  const seen = new Set(); let n = 0;
+  for (let g = 0; g < G.gw * G.gh; g++) {
+    const a0 = G.start[g], a1 = G.start[g + 1]; if (a1 - a0 < 2) continue;
+    for (let p = a0; p < a1; p++) for (let q = p + 1; q < a1; q++) {
+      const i = Math.min(G.items[p], G.items[q]), j = Math.max(G.items[p], G.items[q]);
+      if (i === j) continue;
+      const key = i * m + j; if (seen.has(key)) continue; seen.add(key);
+      const ax = walls[4 * i], ay = walls[4 * i + 1], bx = walls[4 * i + 2], by = walls[4 * i + 3];
+      const cx = walls[4 * j], cy = walls[4 * j + 1], dx = walls[4 * j + 2], dy = walls[4 * j + 3];
+      const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy, den = rx * sy - ry * sx;
+      if (Math.abs(den) <= 1e-12 * (Math.abs(rx) + Math.abs(ry)) * (Math.abs(sx) + Math.abs(sy))) continue;
+      const t = ((cx - ax) * sy - (cy - ay) * sx) / den, u = ((cx - ax) * ry - (cy - ay) * rx) / den;
+      const e = 1e-9;
+      if (t > e && t < 1 - e && u > e && u < 1 - e) { (cuts[i] = cuts[i] || []).push(t); (cuts[j] = cuts[j] || []).push(u); n++; }
+    }
+  }
+  if (!n) return { segs: walls, splits: 0 };
+  const out = [];
+  for (let k = 0; k < m; k++) {
+    const ax = walls[4 * k], ay = walls[4 * k + 1], bx = walls[4 * k + 2], by = walls[4 * k + 3];
+    if (!cuts[k]) { out.push(ax, ay, bx, by); continue; }
+    const ts = [0].concat(cuts[k].sort((p, q) => p - q), [1]);
+    for (let z = 0; z + 1 < ts.length; z++) if (ts[z + 1] - ts[z] > 1e-12) out.push(ax + (bx - ax) * ts[z], ay + (by - ay) * ts[z], ax + (bx - ax) * ts[z + 1], ay + (by - ay) * ts[z + 1]);
+  }
+  return { segs: new Float64Array(out), splits: n };
+}
+/* rentang sudut persegi [cx0,cx1]×[cy0,cy1] (koordinat relatif terhadap titik pandang, titik pandang di luar
+   persegi → rentang < π): ISO_SPAN = [sudut awal, sudut akhir], akhir ≥ awal (akhir bisa > π).
+   Dua sudut pembatas dipilih menurut letak persegi (9 daerah), sehingga cukup 2 kali atan2. */
+const ISO_SPAN = new Float64Array(2);
+function isoRectSpan(cx0, cx1, cy0, cy1) {
+  let ix, iy, jx, jy;
+  if (cx0 > 0) {            // persegi di kanan titik pandang
+    if (cy0 > 0) { ix = cx1; iy = cy0; jx = cx0; jy = cy1; }        // kanan-atas
+    else if (cy1 < 0) { ix = cx0; iy = cy0; jx = cx1; jy = cy1; }   // kanan-bawah
+    else { ix = cx0; iy = cy0; jx = cx0; jy = cy1; }                // kanan
+  } else if (cx1 < 0) {     // persegi di kiri
+    if (cy0 > 0) { ix = cx1; iy = cy1; jx = cx0; jy = cy0; }        // kiri-atas
+    else if (cy1 < 0) { ix = cx0; iy = cy1; jx = cx1; jy = cy0; }   // kiri-bawah
+    else { ix = cx1; iy = cy1; jx = cx1; jy = cy0; }                // kiri (melewati ±π)
+  } else if (cy0 > 0) { ix = cx1; iy = cy0; jx = cx0; jy = cy0; }   // atas
+  else { ix = cx0; iy = cy1; jx = cx1; jy = cy1; }                  // bawah
+  const a = Math.atan2(iy, ix); let b = Math.atan2(jy, jx);
+  if (b < a) b += 2 * Math.PI;
+  ISO_SPAN[0] = a; ISO_SPAN[1] = b;
+  return ISO_SPAN;
+}
+/* persiapan sekali per peta: dinding dipecah di silangan + kotak batas, grid ruas, indeks ujung per sel grid */
+function isoPrep(walls, bb) {
+  const sp = isoSplitWalls(walls, bb);
+  const w = sp.segs, m = w.length >> 2;
+  const all = new Float64Array(w.length + 16);
+  all.set(w);
+  all.set([bb.x0, bb.y0, bb.x1, bb.y0, bb.x1, bb.y0, bb.x1, bb.y1, bb.x1, bb.y1, bb.x0, bb.y1, bb.x0, bb.y1, bb.x0, bb.y0], w.length);
+  const nEnd = 2 * (m + 4);
+  const G = buildSegGrid(all, bb, 2);
+  const cellOf = (x, y) => { const i = Math.min(G.gw - 1, Math.max(0, Math.floor((x - G.x0) / G.cs))), j = Math.min(G.gh - 1, Math.max(0, Math.floor((y - G.y0) / G.cs))); return j * G.gw + i; };
+  const eStart = new Int32Array(G.gw * G.gh + 1);
+  for (let e = 0; e < 2 * m; e++) eStart[cellOf(all[2 * e], all[2 * e + 1]) + 1]++;
+  for (let g = 0; g < G.gw * G.gh; g++) eStart[g + 1] += eStart[g];
+  const eItems = new Int32Array(2 * m), fp = eStart.slice(0, G.gw * G.gh);
+  for (let e = 0; e < 2 * m; e++) eItems[fp[cellOf(all[2 * e], all[2 * e + 1])]++] = e;
+  const cap = 3 * nEnd + 8;
+  return { G, all, nEnd, nWallEnd: 2 * m, eStart, eItems, splits: sp.splits, eps: 1e-6,
+    bA: new Float64Array(768), nd: new Float64Array(0), nx: null, ny: null, nt: null, nk: null,
+    K: 3, kw: Math.ceil(G.gw / 3), kh: Math.ceil(G.gh / 3), seen: new Int32Array(Math.ceil(G.gw / 3) * Math.ceil(G.gh / 3)), queue: new Int32Array(Math.ceil(G.gw / 3) * Math.ceil(G.gh / 3)), q: 0,
+    angs: new Float64Array(3 * nEnd), xs: new Float64Array(cap), ys: new Float64Array(cap), ds: new Float64Array(cap), ts: new Float64Array(cap), ks: new Int32Array(cap),
+    stats: { rays: 0, ends: 0, cells: 0, culled: 0, points: 0 } };
+}
+/* poligon isovist cepat: mengisi C.xs/ys/ds (urut sudut) dan mengembalikan jumlah titik */
+function isoFast(C, ox, oy) {
+  const { G, all, eps, xs, ys, ds, ts, ks } = C;
+  let m = 0;
+  const TWO = 2 * Math.PI;
+  // sinar baru dikumpulkan per sel telusur, lalu diurutkan dan digabung sekaligus (O(m + b log b)). Menyisipkan satu
+  // per satu menggeser O(m) data per sinar → O(m²) bila banyak ujung terlihat (mis. aula dengan ribuan kolom).
+  // Sudut yang berjarak < 10⁻¹⁰ rad dari sinar sebelumnya dilewati, seperti metode lama (isoMeasures).
+  let B = C.bA, nb = 0;
+  const addEnd = (e) => {
+    if (nb + 3 > B.length) { const nB = new Float64Array(2 * B.length); nB.set(B); B = C.bA = nB; }
+    const a = Math.atan2(all[2 * e + 1] - oy, all[2 * e] - ox);
+    B[nb++] = a - eps; B[nb++] = a; B[nb++] = a + eps;
+  };
+  const flush = () => {
+    if (!nb) return;
+    if (C.nd.length < nb) { const L = B.length; C.nd = new Float64Array(L); C.nx = new Float64Array(L); C.ny = new Float64Array(L); C.nt = new Float64Array(L); C.nk = new Int32Array(L); }
+    const nd = C.nd, nx = C.nx, ny = C.ny, nt = C.nt, nk = C.nk;
+    B.subarray(0, nb).sort();
+    let k = 0, last = -Infinity;
+    for (let q = 0; q < nb; q++) {
+      const a = B[q]; if (a - last < 1e-10) continue; last = a;
+      let lo = 0, hi = m;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (ds[mid] < a) lo = mid + 1; else hi = mid; }
+      if ((lo < m && ds[lo] - a < 1e-10) || (lo > 0 && a - ds[lo - 1] < 1e-10)) continue;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const t = castRay(G, ox, oy, dx, dy, Infinity);
+      C.stats.rays++;
+      if (t === Infinity) continue;
+      nd[k] = a; nx[k] = ox + dx * t; ny[k] = oy + dy * t; nt[k] = t; nk[k] = G.hitK; k++;
+    }
+    nb = 0;
+    // gabung dari belakang (di tempat)
+    let i = m - 1, j = k - 1, w = m + k - 1;
+    while (j >= 0) {
+      if (i >= 0 && ds[i] > nd[j]) { ds[w] = ds[i]; xs[w] = xs[i]; ys[w] = ys[i]; ts[w] = ts[i]; ks[w] = ks[i]; i--; }
+      else { ds[w] = nd[j]; xs[w] = nx[j]; ys[w] = ny[j]; ts[w] = nt[j]; ks[w] = nk[j]; j--; }
+      w--;
+    }
+    m += k;
+  };
+  // 4 sudut kotak batas selalu ditembak
+  for (let e = C.nWallEnd; e < C.nEnd; e++) addEnd(e);
+  flush();
+  // apakah ujung e (sudut a) pasti tertutup? → baji tempat a berada ditutup dinding yang sama di kedua sisinya,
+  // ketiga sinarnya (a ± ε) ada di dalam baji, dan ujung itu berada di belakang dinding tersebut
+  const hidden = (e) => {
+    if (m < 2) return false;
+    const px = all[2 * e], py = all[2 * e + 1];
+    const a = Math.atan2(py - oy, px - ox);
+    let lo = 0, hi = m;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (ds[mid] <= a) lo = mid + 1; else hi = mid; }
+    const q2 = lo % m, q1 = (lo - 1 + m) % m;
+    if (ks[q1] < 0 || ks[q1] !== ks[q2]) return false;
+    let a1 = ds[q1], a2 = ds[q2], aa = a;
+    if (lo === 0 || lo === m) { a2 += TWO; if (aa < a1) aa += TWO; }   // baji melewati ±π
+    if (!(aa - eps > a1 && aa + eps < a2)) return false;
+    const hx = xs[q1], hy = ys[q1], wx = xs[q2] - hx, wy = ys[q2] - hy;
+    const sP = wx * (py - hy) - wy * (px - hx), sO = wx * (oy - hy) - wy * (ox - hx);
+    const tol = 1e-9 * (Math.abs(wx) + Math.abs(wy)) * (Math.abs(px - hx) + Math.abs(py - hy) + Math.abs(ox - hx) + Math.abs(oy - hy) + 1);
+    return sO > tol ? sP < -tol : sO < -tol ? sP > tol : false;
+  };
+  // apakah persegi [x0,x1]×[y0,y1] (tidak memuat titik pandang) PASTI tak terlihat? → seluruh rentang sudutnya
+  // (diperlebar 3ε agar sinar a ± ε setiap ujung di dalamnya ikut tercakup) terbagi atas baji yang masing-masing
+  // ditutup satu dinding yang sama di kedua sisinya, dan semua titik kena dinding itu lebih dekat daripada
+  // titik terdekat persegi. Dinding lurus di antara dua titik kena menghalangi semua yang lebih jauh dari keduanya.
+  const blockHidden = (x0, y0, x1, y1) => {
+    if (m < 2 || (ox >= x0 && ox <= x1 && oy >= y0 && oy <= y1)) return false;
+    const dmin = Math.hypot(Math.max(x0 - ox, 0, ox - x1), Math.max(y0 - oy, 0, oy - y1));
+    const lim = dmin - 1e-9 * (dmin + 1);
+    isoRectSpan(x0 - ox, x1 - ox, y0 - oy, y1 - oy);
+    const lo = ISO_SPAN[0] - 3 * eps, end = ISO_SPAN[1] + 3 * eps;
+    let lo2 = lo; if (lo2 <= -Math.PI) lo2 += TWO; else if (lo2 > Math.PI) lo2 -= TWO;
+    let a = 0, b = m;
+    while (a < b) { const mid = (a + b) >> 1; if (ds[mid] <= lo2) a = mid + 1; else b = mid; }
+    let q = (a - 1 + m) % m;
+    let ang = lo + ((a === 0 ? ds[q] - TWO : ds[q]) - lo2);   // sudut sinar q (tak dibungkus), ≤ lo
+    for (let cnt = 0; cnt <= m; cnt++) {
+      const q2 = (q + 1) % m;
+      if (ks[q] < 0 || ks[q] !== ks[q2] || ts[q] >= lim || ts[q2] >= lim) return false;
+      let gap = ds[q2] - ds[q]; if (gap <= 0) gap += TWO;
+      ang += gap;
+      if (ang >= end) return true;
+      q = q2;
+    }
+    return false;
+  };
+  // penelusuran sel grid dari sel titik pandang ke luar (BFS). Sel dibuka hanya bila TIDAK pasti tertutup; hanya
+  // sel terbuka yang meneruskan ke tetangganya. Lengkap: daerah terlihat berbentuk bintang, sehingga ruas dari
+  // titik pandang ke titik terlihat mana pun hanya melewati sel yang memuat titik terlihat — sel seperti itu
+  // tidak pernah dianggap tertutup (uji blockHidden konservatif) — jadi setiap sel terlihat pasti tercapai.
+  //  Sel telusur = K × K sel grid (K = 3 tercepat pada uji kota sintetis & bangunan acak; hasil tidak bergantung K).
+  const K = C.K, gw = C.kw, gh = C.kh, cs = G.cs * K, seen = C.seen, queue = C.queue, qid = ++C.q;
+  const ci = Math.min(gw - 1, Math.max(0, Math.floor((ox - G.x0) / cs))), cj = Math.min(gh - 1, Math.max(0, Math.floor((oy - G.y0) / cs)));
+  let head = 0, tail = 0;
+  const push = (g) => { if (seen[g] !== qid) { seen[g] = qid; queue[tail++] = g; } };
+  push(cj * gw + ci);
+  while (head < tail) {
+    const g = queue[head++], i = g % gw, j = (g - i) / gw;
+    const x0 = G.x0 + i * cs, y0 = G.y0 + j * cs;
+    C.stats.cells++;
+    if (blockHidden(x0, y0, x0 + cs, y0 + cs)) { C.stats.culled++; continue; }
+    const jEnd = Math.min(G.gh, j * K + K), iEnd = Math.min(G.gw, i * K + K);
+    for (let jj = j * K; jj < jEnd; jj++) for (let ii = i * K; ii < iEnd; ii++) {
+      const gg = jj * G.gw + ii;
+      for (let p = C.eStart[gg]; p < C.eStart[gg + 1]; p++) { const e = C.eItems[p]; C.stats.ends++; if (!hidden(e)) addEnd(e); }
+    }
+    // gabung bila antrean cukup besar terhadap m (biaya gabung teramortisasi O(m)); data yang belum digabung hanya
+    // membuat uji "tertutup" kurang tajam (lebih sedikit yang dilewati), tidak pernah membuat hasil salah
+    if (nb >= 24 + (m >> 2)) flush();
+    if (i > 0) push(g - 1); if (i < gw - 1) push(g + 1); if (j > 0) push(g - gw); if (j < gh - 1) push(g + gw);
+  }
+  flush();
+  C.stats.points++;
+  return m;
+}
+/* isovist satu titik dengan metode cepat → ukuran (bentuk sama dengan isoMeasures) */
+function isoFastMeasures(C, ox, oy) {
+  const m = isoFast(C, ox, oy);
+  return isoPolyMeasures(C.xs, C.ys, C.ds, m, ox, oy, C.ks, C.all);
+}
+/* pilihan otomatis: denah kecil (< 2000 ujung dinding) → metode lengkap langsung (lebih cepat karena tanpa
+   overhead penelusuran); denah besar → metode cepat. Keduanya memberi hasil yang sama (diuji: selisih ≤ 10⁻¹²). */
+const ISO_FAST_MIN_ENDS = 2000;
+function isoAutoMeasures(C, ox, oy) {
+  return C.nWallEnd < ISO_FAST_MIN_ENDS ? isoRefMeasures(C, ox, oy) : isoFastMeasures(C, ox, oy);
+}
+/* metode lama (semua ujung dinding) pada dinding yang sama — pembanding untuk validasi */
+function isoRefMeasures(C, ox, oy) {
+  const A = isoPoly(C.G, C.angs, ox, oy, C.all, C.nEnd, C.eps);
+  return isoMeasures(C.G, A, ox, oy, C.xs, C.ys, C.ds, C.ks);
+}
 const IsoTask = {
   init(d) {
     const b = d.bbox, pad = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-3 + 1e-6;
     const bb = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-    const walls = d.segs, m = walls.length >> 2;
-    const all = new Float64Array(walls.length + 16);
-    all.set(walls);
-    all.set([bb.x0, bb.y0, bb.x1, bb.y0, bb.x1, bb.y0, bb.x1, bb.y1, bb.x1, bb.y1, bb.x0, bb.y1, bb.x0, bb.y1, bb.x0, bb.y0], walls.length);
-    const nEnd = 2 * (m + 4);
-    const c = { G: buildSegGrid(all, bb, 2), all, nEnd, px: d.px, py: d.py, eps: 1e-6 };
-    c.angs = new Float64Array(3 * nEnd);
-    c.xs = new Float64Array(3 * nEnd); c.ys = new Float64Array(3 * nEnd); c.ds = new Float64Array(3 * nEnd);
+    const c = isoPrep(d.segs, bb);
+    c.px = d.px; c.py = d.py; c.ref = !!d.ref;
     return c;
   },
   run(c, from, to, progress) {
@@ -458,8 +695,7 @@ const IsoTask = {
     let lastP = Date.now();
     for (let f = from; f < to; f++) {
       const ox = c.px[f], oy = c.py[f];
-      const A = isoPoly(c.G, c.angs, ox, oy, c.all, c.nEnd, c.eps);
-      const r = isoMeasures(c.G, A, ox, oy, c.xs, c.ys, c.ds);
+      const r = c.ref ? isoRefMeasures(c, ox, oy) : isoAutoMeasures(c, ox, oy);
       const i = f - from;
       R.area[i] = r.area; R.perim[i] = r.per; R.compact[i] = r.per > 0 ? 4 * Math.PI * r.area / (r.per * r.per) : NaN;
       R.maxr[i] = r.maxr; R.minr[i] = r.minr; R.occ[i] = r.occ; R.drift[i] = r.driftMag; R.driftAng[i] = r.driftAng;
@@ -1100,4 +1336,4 @@ if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && s
     }
   };
 }
-if (typeof module !== 'undefined') module.exports = { segStepDepthOfficial, Tasks, integrationHH, dValue, pValue, teklInteg, palmtree, PafRand, popcnt, buildSegGrid, castRay };
+if (typeof module !== 'undefined') module.exports = { segStepDepthOfficial, Tasks, integrationHH, dValue, pValue, teklInteg, palmtree, PafRand, popcnt, buildSegGrid, castRay, raySeg, isoRectSpan, isoPoly, isoMeasures, isoPolyMeasures, isoSplitWalls, isoPrep, isoFast, isoFastMeasures, isoAutoMeasures, isoRefMeasures };

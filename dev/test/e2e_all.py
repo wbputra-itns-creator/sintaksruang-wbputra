@@ -12,7 +12,7 @@ Menjalankan:
 Permintaan ke tile.openstreetmap.org, Overpass, dan Nominatim dijawab server tiruan di dalam uji ini,
 jadi uji tidak membutuhkan internet.
 """
-import asyncio, json, re, io, os, sys, time, traceback
+import asyncio, json, re, io, os, sys, time, traceback, math
 from urllib.parse import parse_qs, unquote_plus
 from playwright.async_api import async_playwright
 from PIL import Image
@@ -419,12 +419,20 @@ async def sc_osm(b, t):
     t.check(abs(pin[0] - (cx - 60)) < 2 and abs(pin[1] - (cy - 30)) < 2, f'penanda pusat tidak di titik klik {pin}')
     # kembali ke hasil pencarian
     await page.click('.osmres'); await page.wait_for_timeout(200)
+    await page.evaluate("$('#vgaIso').checked = true")   # pengguna sempat mencentang properti isovist
     await page.click('#osmGo')
     for _ in range(80):
         await page.wait_for_timeout(150)
         if not await page.evaluate('S.busy') and await page.evaluate('S.layers.length > 0'): break
     t.check(await page.evaluate("S.layers.some(l => l.name === 'OSM_BANGUNAN' && l.role === 'wall')"), 'OSM tanpa bangunan')
     t.check(await page.evaluate('!!S.geoRef && S.basemap.on'), 'OSM tanpa georef/peta latar')
+    toasts = ' | '.join(await page.evaluate("[...document.querySelectorAll('.toast')].map(x => x.innerText)"))
+    t.check(not await page.evaluate("$('#vgaIso').checked") and 'Properti isovist' in toasts, 'OSM berbangunan: centang "Properti isovist" tidak dihilangkan / tanpa pesan')
+    # mencentang lagi pada peta OSM → pengingat (centang tetap dihormati)
+    await page.click('#vgaIso', force=True) if await page.is_visible('#vgaIso') else await page.evaluate("$('#vgaIso').click()")
+    await page.wait_for_timeout(200)
+    t.check(await page.evaluate("$('#vgaIso').checked") and 'kawasan kota' in await toast_last(page), 'centang lagi properti isovist pada peta OSM tanpa pengingat')
+    await page.evaluate("$('#vgaIso').checked = false")
     g = await page.evaluate("[S.geoRef.origin, (() => { const b = planBBox(); return [b.x0, b.x1, b.y0, b.y1]; })()]")
     t.check(abs(g[0][1] + 7.7926) < 1e-9 and abs(g[0][0] - 110.3658) < 1e-9, f'titik asal koordinat ≠ titik pusat {g[0]}')
     t.check(g[1][0] >= -500.5 and g[1][1] <= 500.5 and g[1][1] - g[1][0] > 990, f'data tidak terpotong pada kotak 1000 m {g[1]}')
@@ -745,10 +753,510 @@ async def sc_update(b, t):
     t.check('v=' not in await page.evaluate('location.search'), 'parameter ?v= tidak dibersihkan setelah refresh')
     t.fail += [e for e in page.errs if 'Failed to load resource' not in e]; await page.close()
 
+GIF_HOOK = """window.__gif = null; window.__csv = null; window.__proj = null;
+  const _dl = window.download;
+  window.download = (n, t) => {
+    if (t instanceof Blob && /\\.gif$/.test(n)) { const fr = new FileReader(); fr.onload = () => { window.__gif = { name: n, b64: String(fr.result).split(',')[1] }; }; fr.readAsDataURL(t); }
+    else if (/\\.csv$/.test(n)) window.__csv = { name: n, text: String(t) };
+    else if (/\\.srproj\\.json$/.test(n)) window.__proj = String(t);
+    _dl(n, t);
+  }; 0"""
+async def canvas_click(page, wx, wy, dbl=False):
+    sx, sy = await page.evaluate(f"(() => {{ const r = document.querySelector('#map').getBoundingClientRect(); return [r.left + ({wx} - S.view.cx) * S.view.k + CW / 2, r.top + CH / 2 - ({wy} - S.view.cy) * S.view.k]; }})()")
+    if dbl: await page.mouse.dblclick(sx, sy)
+    else: await page.mouse.click(sx, sy)
+    await page.wait_for_timeout(120)
+
+async def sc_start(b, t):
+    page = await new_page(b)
+    t.check(await page.locator('#goalGrid .goalopt').count() == 5, 'layar sambutan tanpa 5 kartu analisis')
+    t.check(await page.evaluate("document.querySelector('#goalCard').hidden"), 'kartu tujuan tampil sebelum memilih')
+    # jalur A: pilih analisis → gambar yang dibutuhkan → contoh
+    await page.click('#goalGrid [data-goal="vga"]'); await page.wait_for_timeout(250)
+    body = await page.inner_text('#askBody')
+    t.check('DINDING' in body and 'DXF' in body, f'penjelasan gambar VGA kurang: {body[:120]}')
+    t.check(await page.locator('#askBody [data-ask-value]').count() >= 3, 'tombol tindakan kurang')
+    await page.click('#askBody [data-ask-value="sample:gallery"]'); await page.wait_for_timeout(900)
+    t.check(await page.evaluate('GOAL.kind') == 'vga' and not await page.evaluate("document.querySelector('#goalCard').hidden"), 'kartu tujuan VGA tidak muncul')
+    cur = await page.evaluate("document.querySelector('#goalCard li.cur b').textContent")
+    t.check('grid' in cur.lower(), f'langkah sekarang bukan grid: {cur}')
+    t.check(await page.evaluate("document.querySelector('#btnGrid').classList.contains('nextstep')"), 'sorotan oranye tidak mengikuti tujuan (btnGrid)')
+    await page.click('#goalCard [data-goal-act="show"]'); await page.wait_for_timeout(400)
+    t.check(await page.evaluate("document.querySelector('#stepVGA').open"), 'Tunjukkan tidak membuka panel 2')
+    await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(900)
+    t.check(await page.evaluate("document.querySelector('#btnRunVGA').classList.contains('nextstep')"), 'sorotan tidak pindah ke Jalankan VGA')
+    await page.check('#vgaGlobal'); await page.uncheck('#vgaLocal'); await page.click('#btnRunVGA'); await idle(page); await page.wait_for_timeout(900)
+    cur = await page.evaluate("document.querySelector('#goalCard li.cur b').textContent")
+    t.check('hasil' in cur.lower(), f'langkah setelah VGA bukan Baca hasil: {cur}')
+    done = await page.evaluate("document.querySelectorAll('#goalCard li.done').length")
+    t.check(done >= 5, f'tanda ✔ kurang: {done}')
+    await page.click('#goalCard [data-goal-act="show"]'); await page.wait_for_timeout(900)
+    t.check(await page.evaluate('!!GOAL.read.vga'), 'Baca hasil tidak tercatat')
+    # ganti tujuan → dialog pilihan → tutup
+    await page.click('#goalCard [data-goal-act="change"]'); await page.wait_for_timeout(250)
+    t.check(await page.locator('#askBody .goalopt').count() == 5, 'dialog ganti tujuan tanpa kartu')
+    await page.keyboard.press('Escape'); await page.wait_for_timeout(200)
+    # tooltip dua tingkat
+    await page.hover('#gridSize'); await page.wait_for_timeout(300); await page.mouse.move(5, 5); await page.wait_for_timeout(100)
+    await page.hover('#gridSize'); await page.wait_for_timeout(700)   # kedua kali: tanpa gulir (gulir menyembunyikan tooltip)
+    tip = await page.evaluate("document.querySelector('.tipbox').hidden ? '' : document.querySelector('.tipbox').innerText")
+    t.check('rapat' in tip and '⚙' in tip, f'tooltip sederhana/teknis tidak lengkap: {tip[:120]}')
+    await page.mouse.move(5, 5)
+    # bahasa Inggris: kartu tujuan ikut berganti
+    await page.click('#langSw button[data-lang=en]'); await page.wait_for_timeout(500)
+    gc = await page.inner_text('#goalCard')
+    t.check('your goal' in gc.lower() and 'field of view' in gc and 'Bidang' not in gc, f'kartu tujuan tidak EN: {gc[:160]!r}')
+    await page.click('#langSw button[data-lang=id]'); await page.wait_for_timeout(300)
+    await page.click('#goalCard [data-goal-act="close"]'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("document.querySelector('#goalCard').hidden && GOAL.kind === null"), 'kartu tujuan tidak tertutup')
+    t.fail += page.errs; await page.close()
+    # jalur B: sudah punya gambar → buka DXF → saran analisis
+    page = await new_page(b)
+    await page.evaluate("GOAL.afterImport = Date.now(); 0")
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    await page.set_input_files('#fileInput', os.path.join(root, 'public', 'contoh', 'jaringan-jalan-axial.dxf'))
+    await page.wait_for_selector('#askModal:not([hidden]) .gfit', timeout=8000)
+    fits = await page.evaluate("[...document.querySelectorAll('#askBody .goalopt')].map(b => b.dataset.goal + ':' + b.querySelector('.gfit').className)")
+    t.check(any(f.startswith('axial:') and 'ok' in f for f in fits) and any(f.startswith('vga:') and 'no' in f for f in fits), f'saran analisis salah: {fits}')
+    await page.click('#askBody [data-goal="seg"]'); await page.wait_for_timeout(500)
+    t.check(await page.evaluate('GOAL.kind') == 'seg', 'tujuan dari saran tidak terpasang')
+    t.check(await page.evaluate("document.querySelector('#btnRunSeg').classList.contains('nextstep') || document.querySelector('#segRadii').classList.contains('nextstep')"), 'sorotan tujuan segmen tidak muncul')
+    t.fail += page.errs; await page.close()
+
+async def sc_isoanim(b, t):
+    page = await new_page(b)
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(600)
+    await page.evaluate(GIF_HOOK)
+    await page.evaluate("openStep('stepVGA')"); await page.click('#iaMake'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("S.tool") == 'isopath', 'alat jalur tidak aktif')
+    # klik sungguhan di kanvas: titik awal, jelajah, akhir (klik ganda)
+    await canvas_click(page, 10, 12); await canvas_click(page, 20, 12)
+    await page.keyboard.press('Backspace'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate('IA.pts.length') == 1, 'Backspace tidak menghapus titik terakhir')
+    await canvas_click(page, 20, 12); await canvas_click(page, 20, 4, dbl=True); await page.wait_for_timeout(500)
+    pts = await page.evaluate('S.isoPath && S.isoPath.pts.length')
+    t.check(pts == 3, f'jalur tidak 3 titik: {pts}')
+    L = await page.evaluate('IA.len'); n = await page.evaluate('IA.frames.length')
+    t.check(abs(L - 18) < 0.2 and n == math.ceil(L / 0.14 - 1e-9) + 1, f'jumlah bingkai salah: L={L} n={n}')
+    t.check(await page.evaluate('IA.cross.length') == 0, 'jalur dalam ruang dianggap menembus dinding')
+    # putar ±1,2 detik
+    await page.click('#iaPlay'); await page.wait_for_timeout(1200); await page.click('#iaPlay'); await page.wait_for_timeout(100)
+    k = await page.evaluate('IA.k')
+    t.check(6 <= k <= 16, f'kecepatan putar salah: k={k} setelah 1,2 dtk')
+    # penggeser
+    await page.evaluate("(() => { const s = document.querySelector('#iaScrub'); s.value = 50; s.dispatchEvent(new Event('input')); })()"); await page.wait_for_timeout(150)
+    t.check(await page.evaluate('IA.k === 50 && S.iso && S.iso.k === 50'), 'penggeser tidak memilih bingkai')
+    # CSV = alat isovist titik di koordinat yang sama
+    await page.click('#iaCsv'); await idle(page); await page.wait_for_timeout(200)
+    csv = await page.evaluate('window.__csv && window.__csv.text')
+    t.check(bool(csv), 'CSV tidak diunduh')
+    if csv:
+        lines = csv.lstrip('﻿').strip().split('\n'); head = lines[0].split(',')
+        t.check(len(lines) == n + 1 and 'Isovist Area' in head, f'CSV baris/kolom salah ({len(lines)} vs {n + 1})')
+        bad = []
+        for i in [1, n // 2, n]:
+            r = dict(zip(head, lines[i].split(',')))
+            ref = await page.evaluate(f"(() => {{ const I = Geo.isovist({r['x']}, {r['y']}, segsByRole('wall'), planBBox()); return [I.area, I.perimeter, I.compactness, I.occlusivity, I.maxRadial, I.minRadial, I.drift, I.driftAngle]; }})()")
+            got = [float(r[c]) for c in ['Isovist Area', 'Isovist Perimeter', 'Isovist Compactness', 'Isovist Occlusivity', 'Isovist Max Radial', 'Isovist Min Radial', 'Isovist Drift Magnitude', 'Isovist Drift Angle']]
+            if any(abs(a - g) > 1e-5 * max(1, abs(a)) for a, g in zip(ref, got)): bad.append((i, ref, got))
+        t.check(not bad, f'CSV ≠ isovist titik: {bad[:1]}')
+    # GIF 480 px → dibaca PIL
+    await later(page, 'iaGif()'); await page.wait_for_selector('#askModal:not([hidden]) #iaGW', timeout=5000)
+    await page.select_option('#iaGW', '480'); await page.wait_for_timeout(100)
+    plan = await page.evaluate("(() => { const p = iaGifPlan(480); return [p.V.W, p.V.H, p.ks.length, p.delay]; })()")
+    await page.click('#askBtns .btn.primary')
+    for _ in range(300):
+        await page.wait_for_timeout(200)
+        if await page.evaluate('!!window.__gif && !S.busy'): break
+    g = await page.evaluate('window.__gif')
+    t.check(bool(g), 'GIF tidak diunduh')
+    if g:
+        import base64
+        im = Image.open(io.BytesIO(base64.b64decode(g['b64'])))
+        t.check(im.format == 'GIF' and im.size == (plan[0], plan[1]) and im.n_frames == plan[2], f'GIF salah: {im.format} {im.size} {im.n_frames} vs {plan}')
+        t.check(im.info.get('loop') == 0 and abs(im.info.get('duration', 0) - plan[3] * 10) <= 10, f'GIF loop/jeda salah: {im.info}')
+        im.seek(im.n_frames - 1); last = im.convert('RGB')
+        t.check(len(set(last.getdata())) > 20, 'bingkai terakhir GIF kosong')
+        t.note(f"GIF {plan[0]}×{plan[1]} {plan[2]} bingkai {len(g['b64']) * 3 // 4 // 1024} KB")
+    # simpan & buka proyek: jalur ikut
+    await page.evaluate('saveProject()'); await idle(page); await page.wait_for_timeout(200)
+    proj = await page.evaluate('window.__proj')
+    t.check(bool(proj) and '"isoPath"' in proj, 'jalur isovist tidak tersimpan di proyek')
+    if proj:
+        await page.evaluate(f'loadProject({proj})'); await idle(page); await page.wait_for_timeout(300)
+        t.check(await page.evaluate('S.isoPath && S.isoPath.pts.length === 3 && IA.frames && IA.frames.length') == n, 'jalur isovist tidak kembali setelah proyek dibuka')
+    # laporan memuat bagian animasi isovist
+    await page.evaluate('reportOpen()')
+    for _ in range(200):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    html = await page.evaluate('RP.html || ""')
+    t.check('Animasi isovist sepanjang jalur' in html and 'Cullen' in html and html.count('<svg') >= 2, 'laporan tanpa bagian animasi isovist')
+    await page.click('#rpClose')
+    # ruas menembus dinding → ditandai
+    await page.evaluate("iaStart(); iaClick(20, 12); iaClick(20, 20); iaClick(30, 20); iaFinish()"); await page.wait_for_timeout(300)
+    t.check(await page.evaluate('IA.cross.length') >= 1, 'ruas yang menembus dinding tidak terdeteksi')
+    # Esc membatalkan pembuatan jalur
+    await page.click('#iaMake'); await canvas_click(page, 10, 12); await page.keyboard.press('Escape'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate('!IA.building && S.tool !== "isopath"'), 'Esc tidak membatalkan jalur')
+    t.fail += page.errs; await page.close()
+
+async def sc_isogif_long(b, t):
+    page = await new_page(b)
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(600)
+    await page.evaluate(GIF_HOOK)
+    # jalur panjang bolak-balik (±400 m → ±2.860 bingkai) → GIF dibatasi
+    await page.evaluate("iaStart(); for (let i = 0; i < 41; i++) iaClick(i % 2 ? 20 : 10, 12 + (i % 4 ? 0.01 * i : 0)); iaFinish()"); await page.wait_for_timeout(300)
+    n = await page.evaluate('IA.frames.length')
+    plan = await page.evaluate("(() => { const p = iaGifPlan(480); return [p.V.W, p.V.H, p.ks.length, p.m, p.delay, p.maxF]; })()")
+    t.check(n > 2000 and plan[2] <= 400 and plan[3] > 1 and plan[2] <= plan[5] + 1, f'batas bingkai GIF tidak bekerja: n={n} plan={plan}')
+    t0 = time.time()
+    await later(page, 'iaGif()'); await page.wait_for_selector('#askModal:not([hidden]) #iaGW', timeout=5000)
+    await page.select_option('#iaGW', '480'); await page.click('#askBtns .btn.primary')
+    for _ in range(900):
+        await page.wait_for_timeout(200)
+        if await page.evaluate('!!window.__gif && !S.busy'): break
+    g = await page.evaluate('window.__gif')
+    t.check(bool(g), 'GIF panjang gagal dibuat')
+    if g:
+        import base64
+        raw = base64.b64decode(g['b64']); im = Image.open(io.BytesIO(raw))
+        t.check(im.n_frames == plan[2], f'jumlah bingkai GIF panjang {im.n_frames} ≠ {plan[2]}')
+        t.note(f'{n} bingkai jalur → GIF {im.n_frames} bingkai (setiap {plan[3]}), {len(raw) // 1024} KB, {time.time() - t0:.1f} s')
+    # batal di tengah pembuatan GIF
+    await page.evaluate('window.__gif = null')
+    await later(page, 'iaGif()'); await page.wait_for_selector('#askModal:not([hidden]) #iaGW', timeout=5000)
+    await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(1200)
+    await page.click('#ldCancel'); await page.wait_for_timeout(800)
+    t.check(not await page.evaluate('S.busy') and not await page.evaluate('window.__gif'), 'batal GIF tidak menghentikan proses')
+    t.fail += [e for e in page.errs if 'dibatalkan' not in e]; await page.close()
+
+async def sc_about(b, t):
+    page = await new_page(b)
+    await later(page, 'showAbout()'); await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    tx = await page.inner_text('#askBody')
+    for w in ['wbputra', 'pengabdian', 'GPL-3.0', 'depthmapX', 'laboratorium']:
+        t.check(w in tx, f'Tentang tanpa "{w}"')
+    keys = await page.evaluate("[...document.querySelectorAll('#askBody .ib')].map(b => b.dataset.info)")
+    t.check({'hwCores', 'hwWorkers', 'hwShared', 'hwLimit'} <= set(keys), f'(i) perangkat kurang: {keys}')
+    for k in keys:
+        await page.click(f'#askBody .ib[data-info="{k}"]'); await page.wait_for_timeout(150)
+        body = await page.evaluate("document.querySelector('#infoPop').hidden ? '' : document.querySelector('#infoBody').innerText")
+        await page.click('#infoClose'); await page.wait_for_timeout(100)
+        t.check(len(body) > 80, f'(i) {k} kosong')
+        if k == 'hwLimit': t.check('lapangan sepak bola' in body and ('70.000' in body or '50.000' in body) and 'MB' in body, f'(i) batas VGA tanpa ilustrasi: {body[:160]}')
+    await page.keyboard.press('Escape'); await page.wait_for_timeout(150)
+    # kredit juga di panel kiri
+    t.check('wbputra' in await page.inner_text('.credit'), 'kredit wbputra tidak ada di panel kiri')
+    t.fail += page.errs; await page.close()
+
+async def sc_anlayers(b, t):
+    """Layer analisis (tampil/sembunyi/hapus) + gabung potongan as jalan segaris."""
+    page = await new_page(b)
+    roads = []
+    for i in range(4):
+        for j in range(3):
+            roads += [i * 100, j * 100, i * 100, (j + 1) * 100, j * 100, i * 100, (j + 1) * 100, i * 100]
+    # ruas x=100 dipecah di y=150; jalan buntu lurus 126 m terpecah 3 potongan (7,5 m; 0,8 m; 118 m) seperti data OSM
+    roads = [v for k in range(0, len(roads), 4) for v in roads[k:k + 4] if not (roads[k] == 100 and roads[k + 2] == 100 and roads[k + 1] == 100)]
+    roads += [100, 100, 100, 150, 100, 150, 100, 200, 100, 150, 92.5, 150, 92.5, 150, 91.7, 150.01, 91.7, 150.01, -26, 150.2]
+    await page.evaluate("(R) => { importLayers({ layers: new Map([['JALAN', { name: 'JALAN', segs: R, color: 1, role: 'axial' }]]), units: 6 }, 'jalan_uji'); return 0; }", roads)
+    await page.wait_for_timeout(400)
+    t.check(await page.evaluate("document.querySelectorAll('#anList .anrow').length") == 0 and 'Belum ada hasil' in await page.inner_text('#anList'), 'kartu layer analisis tidak kosong di awal')
+    await page.evaluate("openStep('stepSeg'); $('#segSrc').value='centre'; $('#segSrc').dispatchEvent(new Event('change')); $('#segSplit').checked=false; $('#segMergeOn').checked=false; $('#segMergeOn').dispatchEvent(new Event('change')); $('#segRadii').value='n'; 0")
+    t.check(await page.evaluate("!$('#mergeRow').hidden && $('#segMerge').disabled"), 'baris gabung potongan tidak tampil untuk as jalan')
+    await page.click('#btnRunSeg'); await idle(page)
+    raw = await page.evaluate("({N: S.seg.N, probe: S.seg.probe})")
+    t.check(raw['probe'] == 2, f'petunjuk sambungan semu salah: {raw}')
+    await page.wait_for_timeout(6500)
+    t.check(await page.evaluate("[...document.querySelectorAll('.toast')].some(e => /sambungan semu/.test(e.innerText))"), 'petunjuk "Gabungkan potongan" tidak muncul')
+    # ditampilkan sebagai layer, lalu disembunyikan & ditampilkan lagi
+    rows = await page.evaluate("[...document.querySelectorAll('#anList .anrow')].map(r => [r.dataset.an, r.querySelector('input').checked])")
+    t.check(rows == [['seg', True]], f'baris layer analisis: {rows}')
+    await page.click('#anList .anrow[data-an="seg"] input'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("S.active === 'plan' && !!S.seg && $('#mapTabs [data-map=plan]').classList.contains('on')"), 'menyembunyikan layer tidak kembali ke denah')
+    t.check('disembunyikan' in await page.inner_text('#anList .annote'), 'catatan "semua disembunyikan" tidak ada')
+    await page.click('#anList .anrow[data-an="seg"] input'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("S.active") == 'seg', 'layer segmen tidak tampil lagi')
+    # gabung potongan → jalan buntu satu segmen, choice 0, sama dengan garis utuh
+    await page.evaluate("$('#segMergeOn').checked=true; $('#segMergeOn').dispatchEvent(new Event('change')); 0")
+    await page.click('#btnRunSeg'); await idle(page)
+    mg = await page.evaluate("""(() => { const M = S.seg, ch = M.attrs.get('T1024 Choice'); const i = [...Array(M.N).keys()].find(i => Math.abs(M.segs[4*i] + 26) < 1e-6 || Math.abs(M.segs[4*i+2] + 26) < 1e-6);
+      return { N: M.N, info: M.mergeInfo, len: M.len[i], ch: ch[i], conn: M.attrs.get('Connectivity')[i], nUnder: [...Array(M.N).keys()].filter(j => M.len[j] < 10).length }; })()""")
+    t.check(mg['N'] == raw['N'] - 2 and mg['info']['joined'] == 2, f'penggabungan salah: {mg}')
+    t.check(abs(mg['len'] - 126.00015873) < 1e-6 and mg['ch'] == 0 and mg['conn'] == 2 and mg['nUnder'] == 0, f'jalan buntu gabungan salah: {mg}')
+    t.check('Douglas' in (await page.evaluate("INFO.segMerge[1]")), '(i) gabung potongan tanpa metode')
+    # DXF memuat PETA_SEGMEN untuk validasi di depthmapX
+    dxf = await page.evaluate("(() => { let o = null; const d = window.download; window.download = (n, x) => { o = x; }; try { exportDXF(); } finally { window.download = d; } return o; })()")
+    t.check(dxf and dxf.count('\n8\nPETA_SEGMEN\n') == mg['N'], 'DXF tanpa layer PETA_SEGMEN')
+    # laporan menyebut penggabungan + rujukan
+    await page.evaluate('reportOpen()')
+    for _ in range(200):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    html = await page.evaluate('RP.html || ""')
+    t.check('Douglas–Peucker' in html and 'Douglas, D. H.' in html, 'laporan tidak menyebut penggabungan potongan')
+    await page.click('#rpClose')
+    # proyek menyimpan pengaturan gabung; jalankan ulang tidak membangun ulang peta
+    txt = await page.evaluate("(async () => { let o = null; const d = window.download; window.download = (n, x) => { o = x; }; try { await saveProject(); } finally { window.download = d; } return o; })()")
+    P = json.loads(txt)
+    t.check(P['seg'].get('merge') == 1 and P['seg'].get('mergeInfo', {}).get('joined') == 2, 'proyek tanpa pengaturan gabung')
+    await page.evaluate("(P) => { void loadProject(P); return 0; }", P); await idle(page); await page.wait_for_timeout(500)
+    t.check(await page.evaluate("S.seg && S.seg.merge === 1 && S.seg.N") == mg['N'], 'peta segmen gabungan tidak kembali dari proyek')
+    # hapus layer lewat × (dengan konfirmasi); gambar tetap ada; jalankan lagi
+    await page.click('#anList .anrow[data-an="seg"] .del'); await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    body = await page.inner_text('#askBody')
+    t.check('tidak ikut terhapus' in body and 'Peta segmen' in body, f'konfirmasi hapus kurang jelas: {body[:120]}')
+    await page.click('#askBtns .btn:not(.primary)'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("!!S.seg"), 'Batal tetap menghapus')
+    await page.click('#anList .anrow[data-an="seg"] .del'); await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("!S.seg && S.active === 'plan' && S.layers.length === 1 && rpLastRun('seg') === null && document.querySelectorAll('#anList .anrow').length === 0"), 'hapus layer analisis tidak bersih')
+    t.check(await page.evaluate("$('#mapTabs [data-map=seg]').classList.contains('dim')"), 'tab Segmen tidak redup setelah dihapus')
+    await page.evaluate("openStep('stepSeg')"); await page.click('#btnRunSeg'); await idle(page)
+    t.check(await page.evaluate("S.seg && S.seg.N") == mg['N'], 'analisis ulang dari gambar yang sama gagal')
+    # axial juga jadi layer; hanya satu peta tampil
+    await page.evaluate("openStep('stepAxial')"); await page.click('#btnRunAxial'); await idle(page)
+    rows = await page.evaluate("[...document.querySelectorAll('#anList .anrow')].map(r => [r.dataset.an, r.querySelector('input').checked])")
+    t.check(rows == [['axial', True], ['seg', False]], f'satu peta tampil: {rows}')
+    # isovist titik & jalur: lapisan atas yang bisa disembunyikan
+    await page.evaluate("S.iso = Object.assign(Geo.isovist(50, 50, segsByRole('wall'), planBBox(), {}), {px: 50, py: 50}); refreshAll(); 0")
+    await page.click('#anList .anrow[data-an="iso"] input'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("S.isoHide === true && !!S.iso"), 'isovist tidak bisa disembunyikan')
+    await page.click('#anList .anrow[data-an="iso"] .del'); await page.wait_for_selector('#askModal:not([hidden])', timeout=5000); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("!S.iso && !S.isoHide"), 'isovist tidak terhapus')
+    # VGA: hapus juga menghentikan agen dan membersihkan tampilan
+    await page.evaluate("void loadSample('gallery'), 0"); await page.wait_for_timeout(500)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page); await page.wait_for_timeout(400)
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(600)
+    await page.click('#btnRunVGA'); await idle(page)
+    t.check(await page.evaluate("!!(S.vga && S.vga.attrNames.length) && document.querySelector('#anList .anrow[data-an=vga] input').checked"), 'layer VGA tidak muncul')
+    await page.click('#anList .anrow[data-an="vga"] .del'); await page.wait_for_selector('#askModal:not([hidden])', timeout=5000); await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("!S.vga && !S.agents && S.active === 'plan' && S.layers.length > 0"), 'hapus VGA tidak bersih')
+    await page.evaluate("openStep('stepVGA')"); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(600); await page.click('#btnRunVGA'); await idle(page)
+    t.check(await page.evaluate("!!(S.vga && S.vga.attrNames.length)"), 'VGA tidak bisa dijalankan lagi setelah layer dihapus')
+    t.note(f'{raw["N"]} → {mg["N"]} segmen; tampil/sembunyi/hapus/ulang OK')
+    t.fail += page.errs; await page.close()
+
+async def sc_jgraph(b, t):
+    """J-graph dari isian VGA: kenali ruang, pilih ruang 1 (klik peta), gabung, CSV, proyek, laporan, saran setelah VGA."""
+    page = await new_page(b)
+    await page.evaluate("goalSet('vga'); void loadSample('gallery'), 0"); await page.wait_for_timeout(700)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(500)
+    t.check(await page.evaluate("$('#vgaNext').hidden && $('#jgDetect').disabled"), 'saran/J-graph aktif sebelum VGA dijalankan')
+    await page.click('#btnRunVGA'); await idle(page)
+    t.check(await page.evaluate("!$('#vgaNext').hidden && !$('#jgDetect').disabled"), 'saran langkah berikutnya tidak muncul setelah VGA')
+    steps = await page.evaluate("GOALS.vga.steps.map(s => s.t)")
+    t.check(all(x in steps for x in ['Isovist titik', 'Animasi isovist pergerakan', 'J-graph kedalaman ruang']), f'langkah tujuan VGA tanpa saran: {steps}')
+    # saran: isovist → alat isovist aktif
+    await page.click('#nxIso'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("S.tool") == 'isovist', 'tombol "Coba isovist" tidak mengaktifkan alat isovist')
+    await page.evaluate("setTool('select')")
+    # kenali ruang (pintu maks. 1,2 m → 5 ruang); lalu 2,5 m → 8 ruang
+    await page.click('#nxJg'); await page.wait_for_timeout(300)
+    r1 = await page.evaluate("({k: JG.R.k, e: JG.R.edges.length, disp: S.disp.vga.attr})")
+    t.check(r1 == {'k': 5, 'e': 4, 'disp': 'J-graph Room'}, f'pengenalan ruang 1,2 m: {r1}')
+    await page.fill('#jgDoor', '2,5'); await page.click('#jgDetect'); await page.wait_for_timeout(300)
+    r2 = await page.evaluate("({k: JG.R.k, e: JG.R.edges.length, cells: JG.R.rooms.reduce((a, r) => a + r.cells, 0), n: countFilled()})")
+    t.check(r2['k'] == 8 and r2['e'] == 8 and r2['cells'] == r2['n'], f'pengenalan ruang 2,5 m: {r2}')
+    # pilih ruang 1 dengan klik di peta (ruang masuk di bawah); Esc membatalkan
+    await page.click('#jgPickRoot'); await page.keyboard.press('Escape'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("JG.pick === null && JG.root === -1"), 'Esc tidak membatalkan pemilihan ruang 1')
+    await page.click('#jgPickRoot'); await canvas_click(page, 15, -4); await page.wait_for_timeout(250)
+    g = await page.evaluate("({root: JG.root, depth: Array.from(JG.G.depth), md0: JG.G.md[0], types: JG.G.type.join(''), rings: JG.G.rings, disp: S.disp.vga.attr, sel: $('#jgRootSel').value, attrs: S.vga.attrNames.filter(n => n.startsWith('J-graph'))})")
+    t.check(g['root'] == 0 and g['depth'] == [0, 1, 2, 2, 2, 2, 2, 3] and abs(g['md0'] - 2) < 1e-12 and g['types'] == 'acaaacca' and g['rings'] == 1, f'J-graph dari ruang masuk: {g}')
+    t.check(g['disp'] == 'J-graph Depth' and g['sel'] == '0' and len(g['attrs']) == 5, f'atribut/tampilan J-graph: {g}')
+    # nilai di sel sama dengan nilai ruang; integrasi = rumus HH
+    chk = await page.evaluate("""(() => { const V = S.vga, d = V.attrs.get('J-graph Depth'), rm = V.attrs.get('J-graph Room'); let bad = 0;
+      for (let f = 0; f < V.n; f++) { const r = rm[f] - 1; if (d[f] !== JG.G.depth[r]) bad++; }
+      const ok = Array.from(JG.G.integ).every((v, i) => Math.abs(v - integrationHH(JG.G.td[i], JG.G.nc[i])) < 1e-12 || (!isFinite(v) && !isFinite(integrationHH(JG.G.td[i], JG.G.nc[i])) ));
+      return { bad, ok }; })()""")
+    t.check(chk['bad'] == 0 and chk['ok'], f'nilai sel/rumus J-graph: {chk}')
+    # dialog J-graph
+    await page.click('#jgOpen'); await page.wait_for_timeout(300)
+    dlg = await page.evaluate("({open: !$('#jgModal').hidden, nodes: document.querySelectorAll('#jgFig svg circle').length, rows: document.querySelectorAll('#jgTab tbody tr').length, concl: $('#jgConcl').innerText})")
+    t.check(dlg['open'] and dlg['nodes'] >= 8 and dlg['rows'] == 8 and 'cincin' in dlg['concl'] and 'r = ' in dlg['concl'], f'dialog J-graph: {dlg["nodes"]}, {dlg["rows"]}')
+    await page.click('#jgClose')
+    # gabungkan ruang 3 dan 4 lewat klik peta, lalu batalkan
+    a, b2 = await page.evaluate("[[JG.R.rooms[2].lx, JG.R.rooms[2].ly], [JG.R.rooms[3].lx, JG.R.rooms[3].ly]]")
+    await page.click('#jgMerge'); await canvas_click(page, a[0], a[1]); await canvas_click(page, b2[0], b2[1]); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("JG.R.k === 7 && JG.merges.length === 1 && JG.root === 0"), 'gabungkan dua ruang gagal')
+    await page.click('#jgUnmerge'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("JG.R.k") == 8, 'batalkan gabungan gagal')
+    # ruang 1 lewat daftar
+    await page.select_option('#jgRootSel', '1'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("JG.root === 0 && JG.G.maxDepth === 2 && JG.R.rooms[0].area > 300"), 'memilih ruang 1 dari daftar gagal')
+    await page.click('#jgPickRoot'); await canvas_click(page, 15, -4); await page.wait_for_timeout(200)
+    # CSV
+    csv = await page.evaluate("(() => { let o = null; const d = window.download; window.download = (n, x) => { o = x; }; try { jgCSV(); } finally { window.download = d; } return o; })()")
+    lines = csv.split('\n')
+    t.check(lines[0].startswith('room,area,cells') and len([l for l in lines[1:9] if l]) == 8 and 'room_a,room_b' in csv, 'CSV J-graph tidak lengkap')
+    # VGA dijalankan ulang (isian sama) → atribut J-graph kembali
+    await page.click('#btnRunVGA'); await idle(page)
+    t.check(await page.evaluate("S.vga.attrNames.filter(n => n.startsWith('J-graph')).length === 5 && jgValid()"), 'J-graph hilang setelah VGA dijalankan ulang')
+    # laporan
+    await page.evaluate('reportOpen()')
+    for _ in range(200):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    html = await page.evaluate('RP.html || ""')
+    t.check('J-graph' in html and 'Tarjan' in html and 'jgsvg' in html and 'D<sub>k</sub>' in html, 'laporan tanpa bagian J-graph')
+    await page.click('#rpClose')
+    # proyek: pengaturan J-graph tersimpan dan dihitung ulang
+    txt = await page.evaluate("(async () => { let o = null; const d = window.download; window.download = (n, x) => { o = x; }; try { await saveProject(); } finally { window.download = d; } return o; })()")
+    P = json.loads(txt)
+    t.check(P.get('jgraph', {}).get('doorW') == 2.5 and not any(n.startswith('J-graph') for n in P['vga']['attrs']['names']), 'proyek: J-graph tidak disimpan sebagai pengaturan')
+    await page.evaluate("(P) => { void loadProject(P); return 0; }", P); await idle(page); await page.wait_for_timeout(400)
+    t.check(await page.evaluate("jgValid() && JG.R.k === 8 && JG.root === 0 && JG.G.md[0] === 2 && $('#jgDoor').value === '2,5'"), 'J-graph tidak kembali dari proyek')
+    # isian dihapus lalu diisi sama: layer J-graph tersembunyi sampai VGA dijalankan lagi, lalu kembali
+    await page.evaluate("clearFill(); fillAt(20,12); 0"); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("![...document.querySelectorAll('#anList .anrow')].some(r => r.dataset.an === 'jgraph') && $('#jgOpen').disabled"), 'layer J-graph tampil tanpa hasil VGA')
+    await page.click('#btnRunVGA'); await idle(page)
+    t.check(await page.evaluate("jgValid() && S.vga.attrNames.includes('J-graph Depth')"), 'J-graph tidak kembali setelah VGA dengan isian yang sama')
+    # grid baru → J-graph tidak berlaku lagi
+    await page.fill('#gridSize', '1'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("!jgValid()"), 'J-graph tetap berlaku pada grid baru')
+    # ganti bahasa: petunjuk di bawah peta ikut diterjemahkan (perbaikan 1.7.0)
+    await page.evaluate("setTool('fill')"); await page.click('#langSw [data-lang="en"]'); await page.wait_for_timeout(400)
+    hint = await page.inner_text('#hint'); sch = await page.evaluate("$('#schemeSel option[value=spectral]').textContent")
+    t.check(hint.startswith('Click') and sch.startswith('Spectral'), f'petunjuk/skema warna tidak ikut bahasa: {hint[:40]} / {sch}')
+    await page.click('#langSw [data-lang="id"]'); await page.wait_for_timeout(300)
+    t.note(f'5 → 8 ruang (pintu 1,2 → 2,5 m), ruang 1 = ruang masuk, kedalaman maks. 3, 1 cincin; gabung, CSV, proyek, laporan OK')
+    t.fail += page.errs; await page.close()
+
+async def sc_isoedit(b, t):
+    """Ubah jalur isovist: seret titik, sisipkan (klik ganda), hapus (klik kanan/Delete), urungkan, perbaiki otomatis."""
+    page = await new_page(b)
+    await page.evaluate("void loadSample('gallery'), 0"); await page.wait_for_timeout(600)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(400)
+    await page.evaluate("zoomFit(); 0"); await page.wait_for_timeout(200)
+    async def scr(wx, wy):
+        return await page.evaluate(f"(() => {{ const r = document.querySelector('#map').getBoundingClientRect(); return [r.left + ({wx} - S.view.cx) * S.view.k + r.width / 2, r.top - ({wy} - S.view.cy) * S.view.k + r.height / 2]; }})()")
+    # jalur 3 titik: aula → ruang kiri bawah (menembus dinding) → ruang kiri atas
+    await page.click('#iaMake')
+    for (x, y) in [(20, 5), (5, 5), (5, 20)]: await canvas_click(page, x, y)
+    await page.keyboard.press('Enter'); await page.wait_for_timeout(300)
+    st = await page.evaluate("({n: S.isoPath.pts.length, cross: IA.cross.slice(), edit: !$('#iaEdit').hidden, fix: !$('#iaFix').disabled})")
+    t.check(st['n'] == 3 and len(st['cross']) >= 1 and st['edit'] and st['fix'], f'jalur uji tidak menembus dinding / tombol ubah tidak tampil: {st}')
+    orig = await page.evaluate("S.isoPath.pts.map(p => p.slice())")
+    # seret titik 2 dengan mouse
+    sx, sy = await scr(5, 5); tx, ty = await scr(6, 7)
+    await page.mouse.move(sx, sy); await page.wait_for_timeout(80)
+    t.check(await page.evaluate("IA.hover") == 1 and 'seret' in (await page.inner_text('#hint')).lower(), 'kursor di atas titik tidak memberi petunjuk seret')
+    await page.mouse.down(); await page.mouse.move((sx + tx) / 2, (sy + ty) / 2, steps=4); await page.mouse.move(tx, ty, steps=4); await page.mouse.up(); await page.wait_for_timeout(250)
+    p1 = await page.evaluate("S.isoPath.pts[1]")
+    t.check(abs(p1[0] - 6) < 0.2 and abs(p1[1] - 7) < 0.2 and await page.evaluate("IA.hist.length") == 1, f'seret titik gagal: {p1}')
+    t.check(await page.evaluate("Math.abs(IA.frames[IA.frames.length - 1].d - IA.len) < 1e-9 && Math.abs(IA.len - (Math.hypot(S.isoPath.pts[1][0] - S.isoPath.pts[0][0], S.isoPath.pts[1][1] - S.isoPath.pts[0][1]) + Math.hypot(S.isoPath.pts[2][0] - S.isoPath.pts[1][0], S.isoPath.pts[2][1] - S.isoPath.pts[1][1]))) < 1e-9"), 'bingkai tidak dihitung ulang setelah titik diseret')
+    # klik ganda pada garis = sisipkan titik
+    mx, my = await scr((20 + p1[0]) / 2, (5 + p1[1]) / 2)
+    await page.mouse.dblclick(mx, my); await page.wait_for_timeout(250)
+    t.check(await page.evaluate("S.isoPath.pts.length") == 4, 'klik ganda pada garis tidak menyisipkan titik')
+    # klik kanan pada titik = hapus
+    await page.mouse.click(mx, my, button='right'); await page.wait_for_timeout(250)
+    t.check(await page.evaluate("S.isoPath.pts.length") == 3, 'klik kanan pada titik tidak menghapusnya')
+    # Delete saat kursor di atas titik
+    await page.mouse.dblclick(mx, my); await page.wait_for_timeout(200); await page.mouse.move(mx + 1, my); await page.wait_for_timeout(80)
+    await page.keyboard.press('Delete'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("S.isoPath.pts.length") == 3, 'Delete pada titik tidak menghapusnya')
+    # urungkan sampai kembali ke jalur awal
+    for _ in range(10):
+        if not await page.evaluate("IA.hist.length"): break
+        await page.click('#iaUndoEdit'); await page.wait_for_timeout(80)
+    t.check(await page.evaluate("JSON.stringify(S.isoPath.pts)") == json.dumps(orig, separators=(',', ':')) and await page.evaluate("$('#iaUndoEdit').disabled"), 'urungkan tidak kembali ke jalur awal')
+    # titik di luar ruang + perbaiki otomatis
+    await page.evaluate("S.isoPath.pts[2] = [-0.8, 18]; iaPrepare(0); refreshAll(); 0")
+    bad = await page.evaluate("({cross: IA.cross.length, bad: IA.bad.slice()})")
+    t.check(bad['bad'] == [2] and bad['cross'] >= 1, f'titik di luar ruang tidak ditandai: {bad}')
+    await page.click('#iaFix'); await page.wait_for_timeout(400)
+    fx = await page.evaluate("({n: S.isoPath.pts.length, cross: IA.cross.length, bad: IA.bad.length, start: S.isoPath.pts[0], end: S.isoPath.pts[S.isoPath.pts.length - 1], fix: $('#iaFix').disabled, filled: S.isoPath.pts.every(p => { const G = S.vga.grid; return S.vga.filled[Math.floor((p[1] - G.y0) / G.s) * G.w + Math.floor((p[0] - G.x0) / G.s)]; })})")
+    t.check(fx['cross'] == 0 and fx['bad'] == 0 and fx['n'] > 3 and fx['start'] == orig[0] and fx['filled'] and fx['fix'], f'perbaikan otomatis: {fx}')
+    t.check('diperbaiki' in (await toast_last(page)).lower() or 'bebas' in (await toast_last(page)).lower(), 'pesan hasil perbaikan tidak muncul')
+    await page.click('#iaUndoEdit'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("S.isoPath.pts.length === 3 && IA.bad.length === 1"), 'urungkan perbaikan otomatis gagal')
+    await page.click('#iaFix'); await page.wait_for_timeout(300)
+    # putar & GIF tetap jalan setelah diubah; proyek menyimpan jalur yang sudah diubah
+    await page.click('#iaPlay'); await page.wait_for_timeout(500); await page.click('#iaPlay')
+    t.check(await page.evaluate("IA.k > 0"), 'animasi tidak berjalan setelah jalur diubah')
+    txt = await page.evaluate("(async () => { let o = null; const d = window.download; window.download = (n, x) => { o = x; }; try { await saveProject(); } finally { window.download = d; } return o; })()")
+    P = json.loads(txt)
+    t.check(len(P['isoPath']['pts']) == fx['n'], 'proyek tidak menyimpan jalur yang diubah')
+    t.note(f"seret, sisip, hapus, urungkan OK; perbaikan otomatis: {st['n']} → {fx['n']} titik, 0 ruas menembus dinding")
+    t.fail += page.errs; await page.close()
+
+async def sc_isospeed(b, t):
+    """Properti isovist: tooltip/(i) untuk OSM, perkiraan diukur, peringatan + "tanpa properti isovist", validasi sampel."""
+    page = await new_page(b)
+    tip = await page.evaluate("(TIPS_SIMPLE['#vgaIso'] || []).join(' ') + ' ' + TIPS['#vgaIso']")
+    t.check('OSM' in tip and 'hilangkan centang' in tip, f'tooltip Properti isovist tanpa saran OSM: {tip}')
+    info = await page.evaluate("INFO.vgaIso[1]")
+    t.check('Kawasan kota dari OSM' in info and 'Validasi otomatis' in info and 'Perkiraan waktu' in info, '(i) Properti isovist tanpa penjelasan OSM/perkiraan/validasi')
+    await page.evaluate("void loadSample('gallery'), 0"); await page.wait_for_timeout(600)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(500)
+    await page.evaluate("$('#vgaIso').checked = true; $('#vgaGlobal').checked = true")
+    c = await page.evaluate("(() => { const c = isoCostSample(); return c && [c.n, c.ms, c.walls, c.fast]; })()")
+    t.check(bool(c) and 0 < c[0] <= 24 and c[1] > 0 and c[2] > 0, f'sampel biaya isovist tidak masuk akal {c}')
+    e = await page.evaluate("(() => { const e = estimateVGA(countFilled(), vgaOpts()); return [e.t, e.tIso]; })()")
+    t.check(e[1] > 0 and e[0] >= e[1], f'perkiraan isovist tidak terpisah {e}')
+    await page.click('#btnRunVGA'); await idle(page); await page.wait_for_timeout(1300)
+    r = await page.evaluate("(() => { const r = S.runs.filter(x => x.type === 'vga').pop(); return r && [r.iso, r.isoCheck && r.isoCheck.ok, r.isoCheck && r.isoCheck.maxRel, r.secs, r.estSecs, r.isoSecs, r.isoEstSecs]; })()")
+    t.check(r and r[0] and r[1] and r[2] <= 1e-4 and r[3] > 0 and r[4] > 0 and r[5] is not None, f'log VGA tanpa waktu/validasi isovist {r}')
+    t.note(f'galeri: {c[2]} dinding, isovist {c[1]:.3f} md/sel (sampel {c[0]}, metode {"cepat" if c[3] else "lengkap"}); VGA {r[3]:.2f} s (perkiraan {r[4]:.2f} s), isovist {r[5]:.2f} s (perkiraan {r[6]:.2f} s); validasi selisih maks {r[2]:.1e}')
+    toasts = ' | '.join(await page.evaluate("[...document.querySelectorAll('.toast')].map(x => x.innerText)"))
+    t.check('Validasi isovist' in toasts and 'perkiraan' in toasts, f'pesan validasi/waktu tidak tampil: {toasts[:300]}')
+    # properti sel VGA = alat isovist titik (metode & dinding sama)
+    d = await page.evaluate("""(() => { const V = S.vga, A = V.attrs.get('Isovist Area'), O = V.attrs.get('Isovist Occlusivity'); let m = 0;
+      for (const f of [0, 13, 77, V.n - 1]) { const g = Geo.isovist(V.px[f], V.py[f], segsByRole('wall'), planBBox());
+        m = Math.max(m, Math.abs(g.area - A[f]) / g.area, Math.abs(g.occlusivity - O[f]) / Math.max(1, g.perimeter)); } return m; })()""")
+    t.check(d < 1e-9, f'properti isovist sel ≠ alat isovist titik ({d})')
+    # laporan: tabel validasi memuat baris isovist cepat vs lengkap
+    await page.evaluate("RP.html = ''; reportOpen()")
+    for _ in range(200):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    html = await page.evaluate('RP.html || ""')
+    t.check('Isovist cepat vs lengkap' in html, 'laporan tanpa baris validasi isovist')
+    await page.click('#rpClose'); await page.wait_for_timeout(200)
+    # peringatan bila lama: perkiraan isovist dibuat besar → dialog dengan pilihan "tanpa properti isovist"
+    await page.evaluate("window._isoSec = isoSeconds; isoSeconds = () => 400; $('#vgaIso').checked = true")
+    n_before = await page.evaluate("S.runs.filter(x => x.type === 'vga').length")
+    await later(page, 'runVGA()')
+    await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    btns = await page.evaluate("[...document.querySelectorAll('#askBtns .btn')].map(x => x.textContent)")
+    body = await page.inner_text('#askBody')
+    t.check(any('Tanpa properti isovist' in x for x in btns) and 'Properti isovist' in body and 'OSM' in body, f'dialog lama tanpa pilihan "tanpa properti isovist": {btns}')
+    t.check('di antaranya properti isovist' in body, 'tabel perkiraan tanpa baris isovist')
+    # Batal → tidak berjalan
+    await page.click("#askBtns .btn:has-text('Batal')"); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("S.runs.filter(x => x.type === 'vga').length") == n_before and await page.evaluate("$('#vgaIso').checked"), 'Batal tetap menjalankan VGA / mengubah centang')
+    await later(page, 'runVGA()')
+    await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    await page.click("#askBtns .btn:has-text('Tanpa properti isovist')"); await idle(page); await page.wait_for_timeout(300)
+    r2 = await page.evaluate("(() => { const r = S.runs.filter(x => x.type === 'vga').pop(); return [S.runs.filter(x => x.type === 'vga').length, r.iso, r.global, $('#vgaIso').checked]; })()")
+    t.check(r2[0] == n_before + 1 and r2[1] is False and r2[2] is True and r2[3] is False, f'"tanpa properti isovist" tidak tepat {r2}')
+    await page.evaluate("isoSeconds = window._isoSec")
+    t.fail += page.errs; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
-             ('Bahasa ID/EN', sc_lang), ('Laporan A4 (ID & EN)', sc_report), ('Notifikasi pembaruan + Refresh', sc_update)]
+             ('Bahasa ID/EN', sc_lang), ('Laporan A4 (ID & EN)', sc_report), ('Notifikasi pembaruan + Refresh', sc_update),
+             ('Mulai di sini (pilih analisis, kartu tujuan)', sc_start), ('Animasi isovist (jalur, putar, CSV, GIF, proyek, laporan)', sc_isoanim),
+             ('GIF jalur panjang (batas bingkai, batal)', sc_isogif_long), ('Tentang & info perangkat', sc_about),
+             ('Layer analisis + gabung potongan as jalan', sc_anlayers),
+             ('J-graph kedalaman ruang + saran setelah VGA', sc_jgraph),
+             ('Ubah jalur isovist (seret, sisip, hapus, perbaiki)', sc_isoedit),
+             ('Properti isovist cepat: perkiraan, peringatan, validasi, OSM', sc_isospeed)]
 
 async def main():
     async with async_playwright() as p:

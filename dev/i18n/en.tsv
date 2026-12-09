@@ -75,19 +75,10 @@ roeor31iy7xdz	no animation
 18q05zj1e6ao2y	: a regression model that explains and predicts urban performance (e.g. pedestrian numbers) from spatial layout, transport, land use and design. Work through the 10 stages in order; ✔ appears automatically when a stage is done.
 ouov4os5z6no	▶ Step-by-step guide
 1bzccjp1s02f8f	Practice example
-1356oh0azyawu	Follows the
 dqm6ronotr08	algorithms (UCL Space Syntax) · GPL-3.0. All calculations run on your computer — files are not uploaded anywhere.
 1yq4vikdphkek	Welcome to SintaksRuang
-99mnwb1gbo62n	Space syntax analysis (VGA, isovist, axial, segment, agents) right in the browser — no installation.
-p00kq0ghd9pf	Open DXF file
 djlu27hqtzmf	Try a sample plan
 s72ep9d3rkh0	Try a sample street network
-1367hvv10h8n48	— import DXF, set layer roles (wall / axial / ignore).
-12vru5u4u8nde	— set the grid, click
-vfbvsfknnypv	inside the plan, then
-16a66qnv7y960	Axial & segment
-qm7h56117a31i	— from a layer of axial lines or road centre lines.
-poyv2m1j6df20	Choose an attribute in the right panel, then export PNG/CSV for your report.
 1w0tc7zk1gusc	Agent simulation…
 1s19agz1sy36j6	Stop
 fri5o41xr57bt	＋ Column
@@ -215,7 +206,6 @@ ft14evtyvfbi	Space Syntax Analysis Report
 47lsub1952h1a	Name / student ID
 18j20wn1hwrkis	Study programme, university
 fkehi4n4bl8x	e.g. Malioboro corridor
-dzzyg21wn2dj8	Like the MapInfo query pedmov > 0 (pedmov table).
 au2jxt1aa9pe0	New project
 1ln1r9dhh0kwl	All layers and analysis results will be cleared. Save the project first if you still need them.
 104ibh51pzdsxj	Save first
@@ -238,7 +228,6 @@ ovovjt1ejdukt	The active map has no attributes yet.
 hxqqj2p7wggo	No process is running.
 maxljxq9y5kc	The scatter plot appears after an analysis has been run (VGA, Axial or Segment).
 1ynszr11a0vzb4	inactive
-nqpervvbim5o	<p><b>{0}</b> version {1} <small class="muted">(build {2})</small> — space syntax analysis in the browser: VGA, isovists, axial maps, angular segment analysis and agent simulation.</p>\n    <p>Follows the <b>depthmapX</b> algorithms (UCL Space Syntax) and has been checked number by number against the official depthmapXcli for VGA, isovists, axial and segment analysis. Parts of the algorithms were translated from the depthmapX source code (© UCL, Alasdair Turner, Tasos Varoudis, Petros Koutsolampros), so this application is released under the <b>GPL-3.0</b> licence.</p>\n    <table><tr><td>CPU cores detected</td><td>{3}</td></tr><tr><td>Calculation workers</td><td>{4}</td></tr>\n    <tr><td>Shared memory (SharedArrayBuffer)</td><td>{5}</td></tr><tr><td>Safe VGA limit</td><td>{6} cells</td></tr></table>\n    <p><small>All calculations run on your computer; files are not uploaded anywhere.</small></p>
 1mwbjzzbmh4lx	Close
 15uaokw18ois5z	Open file…
 1plqovo1y4dvi	DXF, GeoJSON, TXT/CSV lines, or a .srproj.json project
@@ -895,7 +884,7 @@ nt0omz185a6ix	<h3>Visibility Graph Analysis (VGA)</h3>\n  <p>Space is divided in
 3nyuoyj1yvua	<h3>Axial analysis</h3>\n  <p>Each axial line is a graph node; two lines are connected if they cross or touch. Draw axial lines as the fewest and longest straight lines that pass through all open space (usually in CAD, on a separate layer).</p>\n  <ul>\n    <li><b>Connection tolerance</b>: the maximum distance at which two nearly touching lines are treated as connected. Leave 0 if the lines were drawn crossing each other.</li>\n    <li><b>Radius</b>: <code>n</code> = global, <code>3</code> = local (most common). Several at once are possible, e.g. <code>n,3,5</code>.</li>\n    <li><b>Intelligibility</b> = R² between Connectivity and global Integration [HH]; shown in the statistics and the scatter plot.</li>\n    <li>The warning "split into several groups" means some lines are not connected to the network.</li>\n    <li><b>Link / Unlink</b> (like the depthmapX <em>Join</em> tool): click two lines. If they cross → <em>unlink</em> (flyover, tunnel; red circle). If not → <em>link</em> (stairs/lift between floors; green line). Click the same pair again to undo.</li>\n    <li><b>Match depthmapX 0.8.0</b>: the Windows 0.8.0 release fills <em>Integration [P-value]</em> with [HH] values and uses a different maximum depth for <em>RA [Penn]</em>. By default the application follows the latest source code; tick this option to get exactly the same numbers as the 0.8.0 desktop program.</li>\n  </ul>
 1d53t7s1qoy8xl	<h3>Segment analysis</h3>\n  <p>Axial lines are cut into segments at every intersection. Distance between segments is measured by the <b>turning angle</b> (90° = 1, 180° = 2). The four analysis types are the same as in the depthmapX <em>Segment Analysis</em> dialog:</p>\n  <ul>\n    <li><b>Tulip (fast)</b> — angles are rounded to a number of bins (4–1024; 1024 ≈ full angular). Columns: <code>T1024 Choice</code>, <code>Integration</code>, <code>Node Count</code>, <code>Total Depth</code>, plus NAIN &amp; NACH. The radius can be <em>metric</em>, <em>segment steps</em> or <em>angular</em>. The <em>weighted measures</em> option adds <code>[Segment Length Wgt]</code> columns (or another column as the weight).</li>\n    <li><b>Full angular (slow)</b> — angles without rounding: <code>Angular Mean Depth</code>, <code>Angular Node Count</code>, <code>Angular Total Depth</code>. The radius is in angular units (e.g. <code>n,1,2</code>).</li>\n    <li><b>Topological</b> — depth = number of axial line changes; <b>Metric</b> — depth = walking distance. Both also compute Choice and segment-length-weighted versions [SLW].</li>\n  </ul>\n  <ul>\n    <li><b>Source</b>: <em>Axial lines</em> (cut at intersections) or <em>Road centre lines</em> (from GIS/OSM — connected at line ends).</li>\n    <li><b>Remove stubs</b>: unticked by default in depthmapX; the UCL tutorial ticks it with 40%.</li>\n    <li><b>Unlinks</b> created in the Axial step also apply: lines are neither cut nor connected at that point.</li>\n    <li>The segment map is reused as long as the lines &amp; splitting settings are unchanged, so columns from earlier analyses and your own columns are kept (as in depthmapX).</li>\n    <li><b>NAIN</b> and <b>NACH</b> (Hillier, Yang &amp; Turner 2012) are created automatically; they can also be computed via <em>Attributes → Add column</em>.</li>\n  </ul>
 13zww1n11cyhzg	<h3>Preparing DXF files</h3>\n  <ul>\n    <li>Save as <b>ASCII DXF</b> (AutoCAD: <em>Save As → AutoCAD 2010/2013 DXF</em> or R12). DWG cannot be read directly.</li>\n    <li>Use separate layers: <code>WALLS</code>, <code>AXIAL</code> (or <code>ROAD_CENTRE</code>), <code>FURNITURE</code>, <code>TEXT</code>. The application guesses the role from the layer name; you can change it.</li>\n    <li>Supported: LINE, LWPOLYLINE/POLYLINE (including bulge arcs), ARC, CIRCLE, ELLIPSE, SPLINE (approximated), BLOCK/INSERT (including nested). Ignored: TEXT, HATCH, DIMENSION.</li>\n    <li>Draw in <b>model space</b>, 2D (Z = 0). Any units, but metres are best; if mm, use <em>Coordinate scale</em>.</li>\n    <li>Make sure the outer walls are <b>closed</b> (no gaps), except doors you want to analyse as openings. Closed doors/windows are best drawn as lines on the wall layer.</li>\n    <li>Axial lines must <b>cross each other</b> slightly at junctions. If lines only nearly touch, increase the <em>Connection tolerance</em>.</li>\n    <li>Street data from QGIS/OSM: export as <b>GeoJSON</b> (latitude/longitude coordinates are projected to metres automatically), then use the <em>Road centre lines</em> source in segment analysis.</li>\n    <li>A text format is also supported: one line <code>x1,y1,x2,y2</code> per row.</li>\n  </ul>
-1l68mzfgpr8kg	<h3>Keyboard shortcuts</h3>\n  <table>\n    <tr><td><kbd>V</kbd></td><td>Select</td><td><kbd>H</kbd> / hold <kbd>Space</kbd></td><td>Pan map</td></tr>\n    <tr><td><kbd>F</kbd></td><td>Fill space (VGA)</td><td><kbd>I</kbd></td><td>Isovist</td></tr>\n    <tr><td><kbd>W</kbd></td><td>Draw walls</td><td><kbd>A</kbd></td><td>Draw axial lines</td></tr>\n    <tr><td><kbd>Z</kbd></td><td>Fit to screen</td><td><kbd>+</kbd> / <kbd>−</kbd></td><td>Zoom</td></tr>\n    <tr><td><kbd>Shift</kbd>+click</td><td>Add to selection</td><td><kbd>Shift</kbd>+drag</td><td>Select an area</td></tr>\n    <tr><td><kbd>Delete</kbd></td><td>Delete selected lines (plan)</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>\n    <tr><td><kbd>Esc</kbd></td><td>Cancel drawing / clear selection</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save project</td></tr>\n    <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open file</td><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all in the active map</td></tr>\n    <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Plan / VGA / Axial / Segment tab</td><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Previous / next attribute</td></tr>\n    <tr><td><kbd>F10</kbd></td><td>Open the menu bar (then arrow keys)</td><td><kbd>F1</kbd></td><td>Guide</td></tr>\n  </table>\n  <p>On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.</p>
+qicg8q189lsl7	<h3>Keyboard shortcuts</h3>\n  <table>\n    <tr><td><kbd>V</kbd></td><td>Select</td><td><kbd>H</kbd> / hold <kbd>Space</kbd></td><td>Pan map</td></tr>\n    <tr><td><kbd>F</kbd></td><td>Fill space (VGA)</td><td><kbd>I</kbd></td><td>Isovist</td></tr>\n    <tr><td><kbd>J</kbd></td><td>Isovist animation path</td><td><kbd>Backspace</kbd></td><td>Remove the last path point</td></tr>\n    <tr><td><kbd>W</kbd></td><td>Draw walls</td><td><kbd>A</kbd></td><td>Draw axial lines</td></tr>\n    <tr><td><kbd>Z</kbd></td><td>Fit to screen</td><td><kbd>+</kbd> / <kbd>−</kbd></td><td>Zoom</td></tr>\n    <tr><td><kbd>Shift</kbd>+click</td><td>Add to selection</td><td><kbd>Shift</kbd>+drag</td><td>Select an area</td></tr>\n    <tr><td><kbd>Delete</kbd></td><td>Delete selected lines (plan)</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>\n    <tr><td><kbd>Esc</kbd></td><td>Cancel drawing / clear selection</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save project</td></tr>\n    <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open file</td><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all in the active map</td></tr>\n    <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Plan / VGA / Axial / Segment tab</td><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Previous / next attribute</td></tr>\n    <tr><td><kbd>F10</kbd></td><td>Open the menu bar (then arrow keys)</td><td><kbd>F1</kbd></td><td>Guide</td></tr>\n  </table>\n  <p>On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.</p>
 1axra9x10fbzwk	No map to export yet. Open a plan or a sample first.
 bkknf516zfjnd	Nothing to export yet.
 id0qkb11dixfw	No plan to display yet.
@@ -917,7 +906,7 @@ dt91dkj8bj5b	Cancelling…
 =ditampilkan	shown
 =Denah	Plan
 =Segmen	Segment
-115s6bw1vriejz	<h3>Quick workflow</h3>\n  <ol>\n    <li><b>Prepare the plan</b> in CAD: save it as <b>DXF</b> (ASCII). Put walls, axial lines and furniture on separate layers. See the <em>Preparing DXF</em> tab.</li>\n    <li><b>Open the file</b> (or drag it onto the left panel). Check the size & units; if the plan is in millimetres, use <em>Coordinate scale → mm → metres</em>.</li>\n    <li>No DXF? Click <b>🗺 Insert map from OpenStreetMap</b> (or <em>File → Insert map from OpenStreetMap</em>): search for a place (or click the map) as the centre point, set the area width (a 50–2,000 m box), and roads, buildings and rivers are downloaded as layers in metres, together with a base map. Requires an internet connection.</li>\n    <li><b>Set the layer roles</b>: <em>Wall</em> (blocks views), <em>Axial / Road centre</em> (for axial & segment analysis), <em>Ignore</em>.</li>\n    <li><b>VGA</b>: choose the cell size (usually 0.5–1 m for buildings), click <em>Fill space</em>, click inside the spaces to analyse, then <em>Run VGA</em>.</li>\n    <li><b>Axial / Segment</b>: click the run button. The result map appears on the <em>Axial</em> or <em>Segment</em> tab.</li>\n    <li>Choose an <b>attribute</b> in the right panel, set colours/classes, then <b>Export</b> a PNG (with legend & scale) or CSV for Excel/SPSS.</li>\n    <li><b>Save the project</b> to continue later (<code>.srproj.json</code> file).</li>\n  </ol>\n  <h3>Learning by doing</h3>\n  <ul>\n    <li>A pulsing <b style="color:#ff7a00">orange highlight</b> = the stage icon and button to click next. Completed stages turn into a <b style="color:#22a559">green ✔</b>. Switch it on/off via <em>Help → Highlight the next step</em>.</li>\n    <li>The <span class="ib" style="display:inline-flex">i</span> button in every section explains the concept (e.g. what radius <b>n</b>, <b>R3</b>, <b>R800 metric</b> mean). The (i) button next to <em>Attribute</em> explains the attribute currently shown.</li>\n    <li>Hover over a button/field to see the <b>SOP tooltip</b>.</li>\n    <li><em>Help → Guide</em> highlights each step of the UCL tutorials one by one.</li>\n  </ul>\n  <h3>Menu bar</h3>\n  <p>All features are also available in the top menu bar: <b>File</b> (open, samples, save, export, scale), <b>Edit</b> (undo, select, delete, draw, layer roles), <b>View</b> (zoom, panels, colours, layers), <b>Map</b> (Plan/VGA/Axial/Segment and attributes), <b>Attributes</b> (add/edit/delete columns, formulas, select by query), <b>Tools</b>, <b>Analysis</b> (VGA, isovists, axial, segment, agents), <b>Report</b> (A4 report and conclusions) and <b>Help</b>. The <b>ID | EN</b> button at the top right switches the interface language. Menus can be opened with <kbd>F10</kbd> and browsed with the arrow keys. Dimmed items cannot be used yet; when clicked, the application explains what to do first.</p>\n  <h3>Tips</h3>\n  <ul>\n    <li>Navigation: mouse wheel = zoom, drag = pan, the <em>Fit</em> button (Z) shows the whole plan.</li>\n    <li>All calculations run on your computer using several CPU cores at once. No data are uploaded.</li>\n    <li>If the VGA fill "leaks" outside the building, there is a gap in the outer wall. Fix it with the <em>Draw walls</em> tool and fill again.</li>\n    <li>Results have been tested directly against the official depthmapXcli: VGA, axial and segment analysis (including Choice) give the same numbers; isovists match for ±98% of cells (differences only for cells exactly aligned with wall ends).</li>\n  </ul>
+diglzt1kib5kg	<h3>Quick workflow</h3>\n  <ol>\n    <li><b>Start here</b>: on the welcome screen (or <em>Help → Start here</em>) choose the analysis you want to do — VGA, isovist, axial, segment or UPM. The application explains the drawing you need, then the <em>Your goal</em> card in the left panel marks every step (✔ = done, ▶ = now).</li>\n    <li><b>Prepare the plan</b> in CAD: save it as <b>DXF</b> (ASCII). Put walls, axial lines and furniture on separate layers. See the <em>Preparing DXF</em> tab.</li>\n    <li><b>Open the file</b> (or drag it onto the left panel). Check the size & units; if the plan is in millimetres, use <em>Coordinate scale → mm → metres</em>.</li>\n    <li>No DXF? Click <b>🗺 Insert map from OpenStreetMap</b> (or <em>File → Insert map from OpenStreetMap</em>): search for a place (or click the map) as the centre point, set the area width (a 50–2,000 m box), and roads, buildings and rivers are downloaded as layers in metres, together with a base map. Requires an internet connection.</li>\n    <li><b>Set the layer roles</b>: <em>Wall</em> (blocks views), <em>Axial / Road centre</em> (for axial & segment analysis), <em>Ignore</em>.</li>\n    <li><b>VGA</b>: choose the cell size (usually 0.5–1 m for buildings), click <em>Fill space</em>, click inside the spaces to analyse, then <em>Run VGA</em>.</li>\n    <li><b>Axial / Segment</b>: click the run button. The result map appears on the <em>Axial</em> or <em>Segment</em> tab.</li>\n    <li>Choose an <b>attribute</b> in the right panel, set colours/classes, then <b>Export</b> a PNG (with legend & scale) or CSV for Excel/SPSS.</li>\n    <li><b>Save the project</b> to continue later (<code>.srproj.json</code> file).</li>\n  </ol>\n  <h3>Learning by doing</h3>\n  <ul>\n    <li>A pulsing <b style="color:#ff7a00">orange highlight</b> = the stage icon and button to click next. Completed stages turn into a <b style="color:#22a559">green ✔</b>. Switch it on/off via <em>Help → Highlight the next step</em>.</li>\n    <li>The <span class="ib" style="display:inline-flex">i</span> button in every section explains the concept (e.g. what radius <b>n</b>, <b>R3</b>, <b>R800 metric</b> mean). The (i) button next to <em>Attribute</em> explains the attribute currently shown.</li>\n    <li>Hover over a button/field to see the <b>SOP tooltip</b>.</li>\n    <li><em>Help → Guide</em> highlights each step of the UCL tutorials one by one.</li>\n  </ul>\n  <h3>Menu bar</h3>\n  <p>All features are also available in the top menu bar: <b>File</b> (open, samples, save, export, scale), <b>Edit</b> (undo, select, delete, draw, layer roles), <b>View</b> (zoom, panels, colours, layers), <b>Map</b> (Plan/VGA/Axial/Segment and attributes), <b>Attributes</b> (add/edit/delete columns, formulas, select by query), <b>Tools</b>, <b>Analysis</b> (VGA, isovists, axial, segment, agents), <b>Report</b> (A4 report and conclusions) and <b>Help</b>. The <b>ID | EN</b> button at the top right switches the interface language. Menus can be opened with <kbd>F10</kbd> and browsed with the arrow keys. Dimmed items cannot be used yet; when clicked, the application explains what to do first.</p>\n  <h3>Tips</h3>\n  <ul>\n    <li>Navigation: mouse wheel = zoom, drag = pan, the <em>Fit</em> button (Z) shows the whole plan.</li>\n    <li>All calculations run on your computer using several CPU cores at once. No data are uploaded.</li>\n    <li>If the VGA fill "leaks" outside the building, there is a gap in the outer wall. Fix it with the <em>Draw walls</em> tool and fill again.</li>\n    <li>Results have been tested directly against the official depthmapXcli: VGA, axial and segment analysis (including Choice) give the same numbers; isovists match for ±98% of cells (differences only for cells exactly aligned with wall ends).</li>\n  </ul>
 eth6lm1d3nqgm	<h3>UCL "Urban spatial analysis" tutorial in SintaksRuang</h3>\n  <table><tr><th>depthmapX step</th><th>In SintaksRuang</th></tr>\n    <tr><td>1–2. Open depthmapX, File → New</td><td>Open the application (or <em>File → New project</em>).</td></tr>\n    <tr><td>3. Map → Import → DXF file</td><td><em>File → Open file…</em> (or drag the DXF file onto the left panel).</td></tr>\n    <tr><td>4. Map → Convert Drawing Map → Axial Map</td><td>In panel <b>1 Plan &amp; layers</b>, set the line layer role to <em>Axial / Road centre</em>.</td></tr>\n    <tr><td>5. Unlink: unlink tool, select line 1 then line 2</td><td>Panel <b>3 Axial</b> → <em>✂ Pick 2 lines</em> (or <em>Tools → Link / Unlink</em>), click two crossing lines. A red circle appears.</td></tr>\n    <tr><td>6. Map → Convert Active Map → Segment Map, tick <em>Remove axial stubs less than 40%</em></td><td>Panel <b>4 Segment</b>: Source <em>Axial lines</em>, tick <em>Remove stubs &lt; 40%</em>.</td></tr>\n    <tr><td>8. Tools → Segment → Run Angular Segment Analysis</td><td>Panel <b>4 Segment</b>, button <em>Run segment analysis</em>.</td></tr>\n    <tr><td>9. Tulip Analysis, Include choice</td><td>Analysis type <em>Tulip</em>, 1024 bins, tick <em>Compute Choice</em>.</td></tr>\n    <tr><td>10. Radius Type: Metric; radius <code>400,800,1200,2000,5000,10000,n</code></td><td>Radius type <em>Metric</em>, type the same radii.</td></tr>\n    <tr><td>11. Attributes → Add Column (NAChRN)</td><td><em>Attributes → Add column…</em> (or the <em>＋ Column</em> button in the right panel), give it a name.</td></tr>\n    <tr><td>12. Attributes → Edit Column, normalised choice formula</td><td>Enter the formula <code>log(value("T1024 Choice")+1)/log(value("T1024 Total Depth")+3)</code>. A <b>NACH</b> column is also created automatically.</td></tr>\n    <tr><td>13. Resulting segment map</td><td><b>Segment</b> tab; choose the attribute in the right panel; export PNG/CSV.</td></tr>\n  </table>\n  <h3>UCL "Building spatial analysis" tutorial (VGA)</h3>\n  <table><tr><th>depthmapX step</th><th>In SintaksRuang</th></tr>\n    <tr><td>3. Map → Import DXF</td><td><em>File → Open file…</em>; wall layer role = <em>Wall</em>, furniture = <em>Ignore</em>.</td></tr>\n    <tr><td>3. Tools → Visibility → Set Grid</td><td>Panel <b>2 VGA</b>: enter the cell size (e.g. 0.5 m) → <em>Apply</em>. Try several sizes.</td></tr>\n    <tr><td>4. Fill: fill tool, click inside the space</td><td><em>Fill space</em> tool (F), click inside every space to analyse.</td></tr>\n    <tr><td>5. Tools → Visibility → Make Visibility Graph</td><td>Automatic when the analysis is run.</td></tr>\n    <tr><td>6–7. Run Visibility Graph Analysis, tick global measures (radius n)</td><td>Tick <em>Global</em> (radius n), optionally <em>Local</em> &amp; isovist, then <em>Run VGA</em>.</td></tr>\n    <tr><td>8. VGA map coloured by integration</td><td>The <em>Visual Integration [HH]</em> attribute is shown automatically.</td></tr>\n  </table>\n  <p class="muted">All numbers have been checked against the official depthmapXcli. Details are in <code>docs/KESESUAIAN_DEPTHMAPX.md</code> in the repository.</p>
 1vy11k0kewvbi	<h3>Urban Performance Model</h3>\n  <p>The multiple regression model used by Space Syntax to explain, model, estimate and visualise urban performance (e.g. pedestrian movement). Commonly influential factors:</p>\n  <table><tr><th>Group</th><th>Variables</th><th>In SintaksRuang</th></tr>\n    <tr><td>Urban performance (Y)</td><td>Pedestrian/vehicle movement, socio-economic variables</td><td>Gates + data table / CSV import</td></tr>\n    <tr><td>Spatial accessibility</td><td>Angular choice &amp; integration</td><td>Multi-radius tulip segment analysis, NACH/NAIN</td></tr>\n    <tr><td>Transport accessibility</td><td>Walking distance to transport nodes</td><td>Metric Step Depth from stations/stops (OSM/point import/manual)</td></tr>\n    <tr><td>Land-use attraction</td><td>Active/non-active land-use floor area, active land-use dummy</td><td>Data columns (table/CSV import), Metric Step Depth from attractors</td></tr>\n    <tr><td>Urban design</td><td>Frontage quality (dummy), pavement width</td><td>Data columns, "Fill value for selection"</td></tr>\n  </table>\n  <h3>10 stages (left panel "6 Urban performance model")</h3>\n  <ol>\n    <li><b>Create the segment map</b> — axial map (or OSM) → segments, 40% stubs, unlink flyovers.</li>\n    <li><b>Spatial measures</b> — Tulip 1024 + choice, metric radii 400,800,1200,2000,5000,10000,n; NACH automatic.</li>\n    <li><b>Transport/land-use measures</b> — select station-entrance segments → <em>Walking distance from selection</em>, name e.g. <code>PT_metric_step_depth</code>; repeat for other attractors.</li>\n    <li><b>Data collection</b> — study area ±2000 m; gates on streets 1200–2000 m from the site; 07:00–20:00; 5/10 minutes per hour; both directions separately. <em>Place gates</em> tool + <em>Print observation sheets</em>.</li>\n    <li><b>Data entry</b> — columns <code>Project_Category_Time_5min</code>, then <code>…_hourly</code> = count × 60/duration (5 minutes × 12; 10 minutes × 6). Dummy <code>Frontages</code> 0/1.</li>\n    <li><b>Table</b> — select gates with movement &gt; 0; export CSV if needed.</li>\n    <li><b>Data visualisation</b> — Natural breaks, 8 classes, blue → red, width 3, value labels; NACH in the same style; side by side.</li>\n    <li><b>Model construction</b> — <em>Fit Y by X</em>, then <em>Fit Model</em>; Y = ln(pedmov + 2).</li>\n    <li><b>Estimation</b> — save the prediction column &amp; the model; for a proposed design recompute X with the same column names, then <em>Apply model</em>.</li>\n    <li><b>Model visualisation</b> — observed vs predicted side by side; export PNG.</li>\n  </ol>\n  <h3>Reading the regression output (JMP equivalent)</h3>\n  <ul>\n    <li><b>RSquare</b> (0–1): explanatory power of the model. UCL SOP: <b>R² &lt; 0.5 = too low</b>.</li>\n    <li><b>t Ratio</b> &gt; 2 or &lt; −2 and <b>Prob&gt;|t|</b> &lt; 0.01: X is significant. Remove non-significant X; use the simplest model possible.</li>\n    <li><b>VIF</b> ≥ 5: the X variables are strongly correlated (e.g. choice R800 and R1200) — use only one.</li>\n    <li>Prediction formula, e.g. <code>ln(pedmov+2) = 0.1319 + 0.3587·ln(NACH+1)</code>. The <em>Prediksi pedmov</em> (predicted) column is already back-transformed to the original units (exp(…) − 2).</li>\n    <li>A proposed design uses <b>the same model parameters</b>; only the X values are recomputed.</li>\n  </ul>\n  <p class="muted">Source: UCL Space Syntax, <em>Draft – Urban Performance Model Tutorial</em> (spacesyntax.online). The MapInfo, QGIS and JMP steps of the original tutorial are replaced by SintaksRuang features.</p>
 e8672e17fyh73	<h3>Measure dictionary</h3>\n  <table>\n    <tr><th>Measure</th><th>Meaning</th><th>Formula</th></tr>\n    <tr><td>Connectivity</td><td>Number of directly connected elements (directly visible / intersecting).</td><td>k = node degree</td></tr>\n    <tr><td>Total / Mean Depth</td><td>Sum / mean of the shortest steps to all other elements within the radius.</td><td><span class="formula">MD = TD / (NC − 1)</span></td></tr>\n    <tr><td>Integration [HH]</td><td>Relative closeness of an element to all other elements (Hillier &amp; Hanson). High = easy to reach.</td><td><span class="formula">RA = 2(MD−1)/(k−2); RRA = RA/D<sub>k</sub>; I = 1/RRA</span><br><small>D<sub>k</sub> = 2{k[log₂((k+2)/3) − 1] + 1} / [(k−1)(k−2)]</small></td></tr>\n    <tr><td>Node Count</td><td>Number of elements reachable within the radius (including itself).</td><td>NC</td></tr>\n    <tr><td>Entropy</td><td>Unevenness of the depth distribution.</td><td><span class="formula">−Σ p<sub>d</sub> log₂ p<sub>d</sub></span></td></tr>\n    <tr><td>Choice</td><td>How often an element lies on shortest routes between all pairs ("through" movement).</td><td>ordered pairs (A→B and B→A), as in depthmapX. The <em>like depthmapX</em> mode uses one path per pair; the <em>exact</em> mode splits evenly among equal paths.</td></tr>\n    <tr><td>Control</td><td>How strongly an element "controls" its neighbours.</td><td><span class="formula">Σ 1/k<sub>neighbour</sub></span></td></tr>\n    <tr><td>Visual Clustering Coefficient</td><td>Proportion of neighbour pairs that also see each other — high in convex spaces, low at junctions.</td><td>exact</td></tr>\n    <tr><td>Controllability</td><td>Ratio of directly connected elements to elements within 2 steps.</td><td>VGA: k / |union of the neighbours' neighbours|; axial: n₁/(n₁+n₂)</td></tr>\n    <tr><td>Integration [P-value], [Tekl]</td><td>Normalised variants of integration (Hillier & Hanson P-value; Teklenburg et al.).</td><td><span class="formula">P: RA/P<sub>k</sub>, P<sub>k</sub> = 2(k − log₂k − 1)/[(k−1)(k−2)]</span><br><span class="formula">Tekl: ln(½(k−2)) / ln(TD − k + 1)</span></td></tr>\n    <tr><td>Relativised Entropy, Harmonic Mean Depth, Intensity</td><td>Additional depth-distribution measures as in depthmapX.</td><td>Turner (2001) formulas</td></tr>\n    <tr><td>Point First / Second Moment</td><td>Sum of distances / squared distances to all visible cells.</td><td>Σd, Σd²</td></tr>\n    <tr><td>Isovist Area, Perimeter, Compactness, Occlusivity, Drift Angle/Magnitude, Max/Min Radial</td><td>Exact field-of-view shape from each cell.</td><td><span class="formula">compactness = 4πA/P²</span></td></tr>\n    <tr><td>T1024 Integration</td><td>Angular integration (segments).</td><td><span class="formula">NC² / TD</span></td></tr>\n    <tr><td>NAIN</td><td>Normalised angular integration.</td><td><span class="formula">NC<sup>1,2</sup> / (TD + 2)</span></td></tr>\n    <tr><td>NACH</td><td>Normalised angular choice.</td><td><span class="formula">log(CH + 1) / log(TD + 3)</span></td></tr>\n    <tr><td>Gate Counts</td><td>Number of simulated agents passing through a cell.</td><td>—</td></tr>\n  </table>\n  <h3>References</h3>\n  <ul>\n    <li>Hillier, B. &amp; Hanson, J. (1984). <em>The Social Logic of Space</em>. Cambridge University Press.</li>\n    <li>Turner, A., Doxa, M., O'Sullivan, D. &amp; Penn, A. (2001). From isovists to visibility graphs. <em>Environment and Planning B</em>, 28(1).</li>\n    <li>Turner, A. (2001). Angular analysis. <em>Proceedings, 3rd International Space Syntax Symposium</em>, Atlanta.</li>\n    <li>Hillier, B., Yang, T. &amp; Turner, A. (2012). Normalising least angle choice in Depthmap. <em>Journal of Space Syntax</em>, 3(2).</li>\n  </ul>
@@ -1425,3 +1414,596 @@ yj4mbs1xano2h	Explanation
 =Ungu–Oranye	Purple–Orange
 ={0}: aktif.	{0}: on.
 ={0}: nonaktif.	{0}: off.
+o1l0hzmij7su	Walking (1.4 m/s)
+idtl3h6om53c	Fast (3 m/s)
+=Pelan (0,7 m/dtk)	Slow (0.7 m/s)
+6kzvkcc4w2m	Isovist animation needs lines with the "Wall" role to block views. Set the layer roles in panel 1.
+1iz9fgphfwhej	Click the START point of the path on the map.
+vpndw5tvt6f3	Start point placed. Click the next exploration point.
+32ik47359sxt	Point {0} placed. Click the next point, or double-click / Enter to make it the end point.
+19psvri1x2vtkt	Last point removed.
+1iu4b2i1mlpxgi	All points removed. Click the start point.
+19ct3j5ib6rg8	Path creation cancelled.
+1bs2ub39z814o	A path needs at least 2 points: a start point and an end point.
+1bn917jdbz3rk	Path finished: {0} points (start, {1} exploration, end), length {2}{3}, {4} frames. Click ▶ Play.
+17fdp8h139q27x	Note: path leg(s) {0} pass through a wall. The isovist is still computed, but people cannot walk through walls — add a point at the door.
+1rd0epu86u6cz	Create a path first: click "Create path", then click the start point, the exploration points and the end point.
+dlhxlksmfcwd	Animation finished. Save it as a GIF or download the CSV data.
+19gycpq1e6h3rg	Isovist path removed.
+frm2a1vx5bwi	Creating path: {0} points. Double-click / Enter = end point.
+qg6f0e17rxrk8	Path {0} points · {1}{2} · {3} frames ({4} s) · frame {5}: distance {6}{7}
+qq6zqn18uexpo	, area {0}{1}
+1f1grtcmpxpry	Isovist area along the path
+xhmk7b151ph2o	computing…
+1kpp2uw1c6vbhd	Create an isovist path first.
+1tjwtph1uv9dqz	Computing isovists along the path
+tm3gq9w2kqb9	Frame {0} of {1}
+d8l5go1v6t02a	Data downloaded: {0} ({1} rows). The columns are the same as the VGA isovist properties, so they can be checked with the isovist tool at the same point.
+1ygesid4qfqdf	Frame {0}/{1} · {2} s · distance {3}{4}
+qi77ukw1ue8e	Isovist area {0}{1} · perimeter {2}{3} · compactness {4}
+qomz2ly11gwt	Path of {0} points, length {1}{2}, speed {3}{4}/s → {5} frames ({6} seconds at 10 frames per second).
+v1hvk91gn82nq	Image width
+kewbsyxh7w8u	Show the path and trail
+1xf8orasr5470	Show captions (distance, isovist area)
+ld6pw5t55tpt	Safe limits so the browser does not run out of memory: at most 400 frames and ±160 million pixels per GIF (width × height × number of frames), file ≤ 48 MB. If the path is longer, frames are taken every few steps and each frame's delay is lengthened, so the animation still lasts as long as the walk.
+4w6hdlgkp6de	GIF: {0} × {1} px, {2} frames, ±{3} seconds
+13bdjrp1j0xzpj	 (every {0}th frame is used because of the {1}-frame limit for this size)
+9qve4pqbsruq	Save isovist animation (GIF)
+18di7n38i1gku	Creating isovist animation GIF
+1hbd9fmms4vs4	Drawing the base map
+v4i7l7wq87sn	Building the colour palette (median cut)
+1jpfr38ulalzd	The GIF exceeds {0} at frame {1}. Choose a smaller image width or a shorter path.
+ek5o001l10os7	Frame {0} of {1} · {2}
+9vcm441y7hdiv	GIF downloaded: {0} ({1} frames, {2} × {3} px, {4}, ±{5} seconds).
+1eytubj133loxy	Isovist animation — field of view while walking
+cqjicn11lsau1	<p><b>In short:</b> you set a walking route on the plan; the application draws the <b>isovist</b> (everything that is visible) at every step. You can see when the view "opens up" (e.g. entering a hall) and when it "closes" (a narrow corridor). This idea is known as <i>serial vision</i> (Cullen 1961) and the isovist field (Benedikt 1979; Turner et al. 2001).</p>\n  <h4>Stages</h4><ol><li><b>Create path</b>: click the start point (green), the exploration points (orange), then double-click / Enter at the end point (red). Backspace = remove the last point, Esc = cancel. The number of points is not limited.</li><li><b>Play</b> ▶ or move the slider to see any frame. The chart shows the isovist area along the path.</li><li><b>Save GIF</b> for presentations and <b>CSV data</b> to check or process.</li></ol>\n  <h4>Method (verifiable)</h4><ul><li>Path = a polyline through the clicked points; length L = the sum of the leg lengths.</li><li>Frame k lies at distance d<sub>k</sub> = min(k·Δ, L) from the start point, with Δ = speed ÷ 10 (10 frames per second). Example: walking at 1.4 m/s → one frame every 0.14 m.</li><li>The isovist of every frame is computed <b>exactly</b> with the same algorithm as the point isovist tool and the VGA isovist properties: rays to every wall end (± 10⁻⁶ rad), the nearest hit points form the polygon; area by the shoelace formula; compactness = 4πA/P²; occlusivity = length of edges that do not lie on walls; drift = distance and direction to the centroid.</li><li>Path legs that pass through a wall are marked red, because people cannot walk through walls.</li></ul>\n  <h4>Validation</h4><ul><li>The CSV columns use the same names as the VGA columns (<code>Isovist Area</code>, etc.). Use the Isovist tool at the x, y coordinates from the CSV → the numbers are exactly the same.</li><li>If a VGA map exists, the CSV also contains the value of the displayed VGA attribute at the cell where the observer stands.</li></ul>\n  <h4>GIF limits</h4><p>At most 400 frames and ±160 million pixels (width × height × frames), file ≤ 48 MB, so the browser does not run out of memory. Long paths can still be saved: frames are taken every few steps and their delay is lengthened. GIF colours: 256 colours (median cut); later frames only store the part that changed (LZW compression).</p>
+=Animasi isovist	Isovist animation
+=Animasi isovist (jalur)	Isovist animation (path)
+=Buat jalur (titik awal → jelajah → akhir)	Create path (start → exploration → end)
+=Putar animasi	Play animation
+=Jeda animasi	Pause animation
+=Simpan GIF…	Save GIF…
+=Unduh data CSV setiap bingkai	Download CSV data for every frame
+=Hapus jalur	Remove path
+=Buat GIF	Create GIF
+=✎ Buat jalur	✎ Create path
+=✔ Titik akhir	✔ End point
+=▶ Putar	▶ Play
+=⏸ Jeda	⏸ Pause
+=💾 Simpan GIF	💾 Save GIF
+=📄 Data CSV	📄 CSV data
+=Kembali ke awal	Back to the start
+=Kecepatan	Speed
+=Bingkai	Frame
+=Klik titik awal, lalu titik-titik jelajah, lalu klik ganda / Enter di titik akhir.	Click the start point, then the exploration points, then double-click / Enter at the end point.
+=— bidang pandang sambil berjalan	— field of view while walking
+=Animasi isovist: buat jalur (J)	Isovist animation: create path (J)
+kbgj131feeqvy	VGA — field of view inside buildings
+1wu2ttyucxzky	From which points is the space most visible? Where do people tend to gather or pass through?
+1msd1lp1gt1iek	A plan with WALL lines
+lvgujp6f8tx7	Walls, columns and other obstacles on one layer (e.g. WALLS). Leave doors open — do not close them with a line.
+1n2wdlmryh6kl	Save from CAD as DXF (AutoCAD: Save As → DXF). Metres are best.
+1lh96aa1ckqrpx	Furniture, text and hatching may stay; they will get the "Ignore" role.
+xnv6g6138n3yh	Open my DXF plan
+1xbg5f4vs5eve	Use the sample gallery plan
+1237g0m1d9u04t	Draw the walls myself
+7zjnpwo155ea	Prepare the plan
+ejak0ydz1ea1	Open your DXF plan, or use the sample gallery plan.
+1cam5lzeyalmq	Mark the wall lines
+1qhqqjn1x0t4wu	Panel 1: make sure the wall layer has the "Wall" role. Text and furniture: "Ignore".
+p8eg7ode3m39	Make the point grid
+7rqdtsdchfzf	Panel 2: enter the cell size (start with 0.5 m), then click Apply.
+1k6js1i1vep1ye	Click "Fill space", then click inside every room you want to analyse.
+1dwrmw81m9tut7	Click ▶ Run VGA and wait until it finishes.
+if6n151gu7dkr	Read the results
+1k7sli71ju7wa6	Red = most visible from the whole building. Read the Conclusions card; click (i) next to Attribute for the meaning of the result.
+1q796k919lt072	A4 report
+79gu2i1wvvu7e	Report → Print report (A4): maps, formulas, validation and conclusions.
+728b7s1ayqm0q	Isovist — what is visible from one point and along a walk
+57qqpoj77hgm	What can I see from where I stand? How does the view change as I walk?
+ilcfnq14kzxia	Examples: assessing an entrance, a lobby, or a museum visitor route.
+19w31os12sdwo0	A plan with WALL lines (same as VGA)
+1kbvi5b1ku612q	Wall lines are enough — no VGA grid needed.
+kle6l81sqny7j	Save from CAD as DXF; metres are best.
+1pvxxlec7oqf0	Panel 1: the wall layer has the "Wall" role.
+124y2f61t2at63	See the isovist of one point
+w98npd43jzb2	Choose the Isovist tool on the right of the map, then click a point inside a space. Orange area = what is visible from that point.
+87dj122j874r	Panel 2 → Isovist animation → Create path: click the start point, the exploration points, then double-click at the end point.
+10xo6pu13i6o4h	Click ▶ Play. Watch the chart of the visible area below it.
+essdx418hcmhg	Save GIF / data
+1771lay9fwfwk	Save a GIF for presentations and CSV data for checking.
+ukh19g18x0tkd	Axial — connectivity of streets and corridors
+uygin6yi59kh	Which street or corridor is the most connected to all other streets?
+139qj9g1v6tyd7	Examples: kampung, residential areas, corridors inside a building.
+2zsap41v69v8d	AXIAL lines
+1q3jott3syyui	Axial lines = the longest and fewest straight lines that pass through the open space (streets, alleys, corridors), crossing each other at junctions.
+lzk10t1rifo16	Draw them on their own layer (e.g. AXIAL) and save as DXF — or draw them directly in the application.
+1enstrl1ubb1kq	Open my DXF axial lines
+1vlnpms1ueqn5y	Use the sample street network
+12rn1iy15xq9ga	Draw axial lines myself
+16v4t8p1guf8ke	Prepare axial lines
+sqewtht1r0lu	Open a DXF with axial lines, draw them yourself (✎ Draw axial lines), or use the sample streets.
+3qkz3l12vqhz2	Mark the line layer
+sgoouq75fzm7	Panel 1: line layer role = "Axial / Road centre".
+l0stmtjasskn	Unlink flyovers (if any)
+13m5s9b1wautsy	Panel 3 → ✂ Pick 2 lines: for lines that cross in the drawing but are not connected in reality.
+1j97g8k1lwya31	Panel 3: click ▶ Run axial analysis.
+14dx9ihl49ir	Red = the most connected lines (Integration). Read the Conclusions card and click (i) next to Attribute.
+19xe6cjtwvw3u	Report → Print report (A4).
+bonejj1dbfido	Segment — the most travelled routes in a city
+1h20uk319rsdnh	Which streets are easiest to reach and most likely to be walked along — within a 5 or 10 minute walk, or across the whole city?
+fxoiun1moipj7	Examples: city centre, commercial corridor, area around a station.
+vtt5dgudbxel	Street lines: axial lines or road centre lines
+vaidnn7qpv7q	Easiest: take them from OpenStreetMap — search for the location, set the area size (e.g. 1,000 m), then insert. No drawing needed.
+11f4hu4eun0c2	Or open a DXF with axial lines / road centre lines (in metres).
+zuntp7hj5oaw	Get a map from OpenStreetMap
+1puvcjg1tn6j9k	Open my DXF
+1nlxkc2il7zfg	Prepare the street network
+1cmcym717l964s	Insert an OpenStreetMap map (easiest), or open a DXF / the sample streets.
+1my3cb7dgod6e	Mark the street layer
+lyjyy11efc7k	Panel 1: street layer role = "Axial / Road centre" (automatic for OSM).
+11noa161ti4um0	Set the radius (walking distance)
+snjeb011xlq3z	Panel 4: radius 400 = ±5 minutes, 800 = ±10 minutes walking, n = the whole city.
+1635yo9ynmud9	Panel 4: click ▶ Run segment analysis.
+1rn48z0b6f1mq	Read the results: NACH and NAIN
+96f5i7v82y93	Red NACH = the most travelled routes; red NAIN = the easiest places to reach. Read the Conclusions card.
+7dx2g8znz67i	Urban performance model (UPM) — advanced, for research
+zg7a3566oy9k	Can the spatial layout explain the number of pedestrians counted in the field?
+16ufjdi4fk2kp	For theses/research; follows the 10 stages of the UCL tutorial.
+pbc1xk1hfjlkx	Segment map + pedestrian counts at several points (gates)
+doxq6o1vl15jr	A street network (OpenStreetMap or DXF), analysed as a segment map.
+lt6dwqfulxz7	Pedestrian counts at the gates (observation sheets can be printed from the application).
+owsp7i1danz6z	No data yet? Use the UPM practice sample (simulated data) to learn the workflow.
+1d4iwbvm9usk6	Create UPM practice sample
+rcrct7x087dw	Follow the 10 stages in panel 6
+120e8n6166vdqm	The orange stage card = the next step. The "Guide" button shows which button to click.
+8pv5cj18iw65u	Report → Print report (A4): model, diagnostics and conclusions.
+1eyvcyj16zecj7	Use the drawing that is already open
+1f82eh9im2kio	Drawing needed:
+1mhw06u1k6c625	‹ Choose another analysis
+1ua20noixw5m8	Choose one. The application will explain the drawing you need, then mark the steps in the left panel.
+11ysu0u92xejt	What would you like to analyse?
+11l28bt1qk7c19	needs another drawing
+zhk2581m5jgh7	Your drawing contains {0} layers: {1} lines with the Wall role, {2} lines with the Axial / Road centre role, and {3} ignored lines.
+1owm1frfyulrb	Layer roles are guessed from the layer names. If they are wrong, change them in panel 1 (layer list).
+1fv29yt7by0j	Which analysis would you like to do?
+hha38m1p7y149	Not now
+5gad1d16uza0m	This drawing does not have the lines needed yet. See step 2 in the "Your goal" card: change the layer roles in panel 1, or open another drawing.
+1kkoaix8z93l6	Goal: {0}. Follow the steps in the "Your goal" card (left panel).
+t4wwowo1tvkc	Show me
+1nb4on6v5ohhy	Change
+1tp1qrrwk0boh	Close the goal card
+1guddla1shsfq3	All main steps are done. Try another analysis with the Change button.
+1a630b4mmtrn0	Goal card closed. Open it again via Help → Start here.
+15hlfht1lmiir9	Detected CPU cores
+9vyn8w10my53t	Computation workers
+3q6tz6lh2has	Shared memory (SharedArrayBuffer)
+15fgak1cb0k7d	Estimated device RAM
+1pxucwf1vjpz4j	VGA safe limit
+lyr9kh14dpcsq	{0} cells
+np5aoeup3752	<b>{0}</b> version {1} <small class="muted">(build {2})</small> — space syntax analysis in the browser: VGA, isovists and isovist animation, axial maps, angular segment analysis, agent simulation, urban performance model, and A4 reports.
+ksadl1ymuk7s	The features of this application were developed, adapted and extended by <b>wbputra</b> based on experience with depthmapX, to make it easier for students in the computing laboratory to learn the basics of space syntax. The application comes with plain-language tooltips, (i) explanations, step guides and reports. It is intended for <b>education, research and community service</b>.
+198g5o915cxn1r	<b>Main reference &amp; licence.</b> The algorithms follow <b>depthmapX</b> (UCL Space Syntax; © UCL, Alasdair Turner, Tasos Varoudis, Petros Koutsolampros) and have been checked number by number against the official depthmapXcli for VGA, isovists, axial and segment analysis. The main licence follows the depthmapX licence: <b>GPL-3.0</b> — the source code may be used, studied, modified and redistributed under the same licence.
+1vh12hr1ao2vbq	Your device (detected automatically by the browser)
+191k1zp18ou8fz	Device data are only used on your computer to set speed and safe limits; nothing is sent anywhere. Click (i) for an explanation of each row.
+1220csc1olleuq	<p>The number of <b>processor (CPU) cores</b> the browser reports for this computer: <b>{0}</b>.</p><p>Think of CPU cores as the number of "workers" that can compute at the same time. Laptops usually have 4–8 cores; lab computers may have 8–16. Some browsers deliberately limit this number for privacy.</p><p>This number is only used to share out the work; it is not sent anywhere.</p>
+13m4tqa358zt3	<p>The number of <b>parallel workers</b> (Web Workers) the application uses: <b>{0}</b>. The rule: CPU cores − 1 (one core is kept free so the screen stays smooth), at most 8.</p><p>The more workers, the faster VGA, axial and segment analyses are computed: 2 cores → 1 worker; 8 cores → 7 workers (±7× faster for the parts that can be shared).</p>
+1upld33rcw3g2	<p><b>Single-thread mode:</b> the browser does not allow workers (e.g. when the file is opened directly from the computer in some browsers), so calculations run in the main page and are slower. Open the application from the website for full speed.</p>
+1iel3yh1ebi4vk	<p><b>On</b> = all workers read <b>one copy</b> of the visibility graph in memory instead of each making its own copy. This saves a lot of memory, so the VGA safe limit is larger (70,000 cells; without shared memory 50,000 cells).</p><p>It is on when the application is opened from a website that sends the COOP/COEP security headers (sintaksruang.iclass.id sets them in the <code>public/_headers</code> file). When <code>index.html</code> is opened directly from the computer it is usually off. Current status: <b>{0}</b>.</p>
+smy8bp1qabc	<p>A rough estimate of the device memory (RAM) according to the browser: <b>± {0} GB</b>. Browsers round this number and cap it (at most 8 GB) for privacy, so the real RAM may be larger.</p><p>Large VGA analyses need hundreds of MB of memory; close other tabs if the computer feels slow.</p>
+19gbf2y1pf4z84	<p>With your current cell size (<b>{0} {1}</b>), {2} cells ≈ <b>{3} {4}²</b> ≈ {5} football pitches.
+troupw4henvs	 Cells filled now: <b>{0}</b> ({1}% of the limit).
+bt34o41pfnvui	<p><b>Cell</b> = one observation point in the VGA grid (one small coloured square on the VGA map). The safe limit = the largest number of filled cells that can still be computed in the browser without running out of memory: <b>{0} cells</b>.</p><p><b>How big is {1} cells?</b> It depends on the cell size:</p>
+19rrixxvvuwcq	Cell size
+153f7v01evilam	Area covered
+knfvkl1jvje4l	<p>For comparison: a football pitch of 105 × 68 m = {0} m²; a basketball court of 28 × 15 m = {1} m²; a classroom of 8 × 9 m = {2} m² (= {3} cells with a 0.5 m cell size).</p>
+mqig5d1at7wxu	<p><b>Why a limit?</b> VGA records for <b>every pair of cells</b> whether they can see each other (1 bit per pair). {0} cells = {1} × {2} ≈ {3} billion pairs ≈ <b>{4}</b> of memory. Computation time also grows very fast: 2× more cells → ±8× longer for global measures.</p><p>If you exceed the limit: increase the cell size (cells 2× larger = 4× fewer cells), or analyse only part of the plan.</p>
+=Kira-kira setara	Roughly equal to
+=± {0} lapangan sepak bola	± {0} football pitches
+=cocok	suitable
+=Butuh:	Needs:
+=± {0} GB	± {0} GB
+=Tujuan Anda	Your goal
+=(opsional)	(optional)
+=Mulai di sini: mau menganalisis apa?	Start here: what would you like to analyse?
+=Gambar Anda berisi	Your drawing contains
+i8gc0f3op9r	Opens your plan or street drawing.
+1639oz72ppqm0	Use a DXF file from AutoCAD (Save As → DXF), or a project file you saved earlier.
+hnt7q1mitwu9	Drag a DXF file onto this box, or click "Open file".
+19oyopnfc989o	Gets a street and building map from the internet (OpenStreetMap).
+zwejsid49cj8	Useful if you have no CAD drawing: choose a location, set the area size, click Insert.
+3zbepwtien9h	Position of the centre point: north–south.
+1ussa211b65qc4	Negative numbers = south of the equator (almost all of Indonesia).
+2e6gsuhnhacl	Position of the centre point: west–east.
+1d1ust486ycc1	For Indonesia about 95 to 141.
+ofw909oha9ty	How large an area is downloaded (side of the box, in metres).
+utb3vy117recs	300–500 m for one small district, 1,000–2,000 m for city analysis.
+hg5owd118xy5b	Quick area size choices.
+80cibgfmhuaw	Shows the whole orange box on screen.
+1w6ju6m1mateda	Saves all your work into one file.
+1h9354utzw37u	Open the .srproj.json file again via "Open file" to continue.
+lo4w72zxn60d	Saves the displayed map as an image, for reports or presentations.
+rey76k1ies3hk	How closely spaced the observation points inside the space are.
+tvrtgan8oi6p	Small number = more precise but slower. Start with 0.5 m for houses/buildings, 2–5 m for urban spaces.
+4go66317t64df	Makes the point grid with the size on the left.
+34d1mz14ycxdn	Then click "Fill space" and click inside the rooms.
+x5o8w716tgk6c	Measures how easily each point can be seen from the WHOLE building.
+q52svy1s2j493	The main result is Visual Integration: red = most visible and easiest to reach.
+1aonjon13pu5uw	Measures the surroundings of each point (close-up view).
+th0nugpwm31y	For example: is the point in an enclosed corner or at a junction?
+1xb0mkkdzpv3i	Start the calculation. The result is a coloured map.
+ypkwuv1p0m5cf	Red = most visible, blue = most hidden.
+92ldia1asozvl	Tolerance distance so that nearly touching lines count as connected.
+1k4r6gx1oey8iv	Leave 0 if the lines already cross each other in CAD.
+17hn41q1nzrvd5	How far each line "looks" into the network.
+1nz4bje1j9mgup	n = the whole network; 3 = only up to 3 turns from that line (the surroundings).
+1r64pd6w35ey9	Marks two lines that cross in the drawing but are not connected in reality.
+zvpq9d1c1nb9o	Example: a flyover above another road, or a tunnel.
+6v2kkmsvtehc	Where the street lines come from.
+13n9t38d8h2oh	Axial lines (drawn yourself) or road centre lines (from OpenStreetMap/GIS).
+1c4h5rr1eyaqrd	Removes short line ends that "overshoot" a junction.
+12omwkcjhhh69	Such ends create false turns. The UCL tutorial uses 40%.
+19cjrti1kkh0zh	How the distance between streets is measured.
+a28f841n3iydh	Tulip = by the amount of turning, fast (most common).
+p24zin1xalcgv	Precision of rounding the turning angles.
+y0i6u5xh8r1u	1024 = almost the same as the true angle (default).
+1etcjgapwohon	The unit of "how far" that is used.
+1om4qfk18m15i9	Metric = metres of walking (easiest to understand).
+1fza3h51x19itm	The distances to compute, separated by commas.
+14xel6u6lx9eg	400 m ≈ a 5-minute walk, 800 m ≈ 10 minutes; n = the whole city.
+tuygaz1svx5ei	Computes which streets people PASS THROUGH most often on their trips.
+1refh841phvl9n	Start the segment analysis.
+1idx9bw1lwg67x	The result is a coloured street map: red = most important.
+1imv0xzxo5v4z	Distance (in turns) from the selected street to all other streets.
+1a07haef3t3xr	First select a segment by clicking on the map.
+1g7xikk4gmqq5	Walking distance (metres) from the selected street to all other streets.
+1u4pg6i1f0j5dk	For example the distance from a station or bus stop to every street.
+cp6nbo8ss776	Which result is coloured on the map.
+17t68gxkmnr1p	Click (i) next to it for the meaning of this result.
+1nz1umi1rodu2	How values are grouped into colour classes.
+19ftqb9rk5n5w	Natural breaks = groups follow the natural "gaps" in the data.
+gja8eb23ytxz	How many colour classes.
+1sdycil69paei	Colour palette of the map.
+qdqp1s1ox66dy	Blue = low values, red = high values.
+vv1nq2npav0s	Creates a new data column (can be from a formula).
+17my9uas3n6ar	Fills a column with a formula using other columns.
+seq6i2yd8r8x	Selects elements that meet a condition, e.g. a value greater than 5.
+1to1yzg932lik	Line width on the map.
+7x8cgt1ywagtc	How far (in "view steps") each point looks.
+hm3blb1vrjmcu	n = the whole building; 3 = only the nearby spaces.
+16k7ek618unass	Also measures the shape of the field of view from each point.
+1sj7yjji3gdou	Area, perimeter, compactness and more. The calculation takes longer.
+1ddfb6l114qbba	Removes all filled points.
+5k4bax12lwog6	How many times you must "change view" from the selected point to every other point.
+19hac6khc815l	First select a point by clicking on the VGA map.
+16gvf7x9p6pd8	Walking distance (metres) from the selected point to every other point.
+2jqcc71b07x8t	Total turning from the selected point to every other point.
+pohzkd16f4rfa	Computes which lines are passed through most often.
+1u4a32s1ohkoil	How to count when several routes are equally short.
+199dgx5qm5pso	"Like depthmapX" = the numbers are the same as in the depthmapX program.
+thx4jyamujmc	Measures the surroundings of each line.
+ns97hoocb8t5	Adds intermediate columns, to check the formulas.
+ew786i1h73l22	Start computing the axial map.
+4um9cpuplo9n	The result is coloured lines: red = most connected.
+1bbplqlywcbsk	Number of turns from the selected line to all lines.
+120lutu1d2kuxi	First select a line by clicking on the Axial map.
+x0wgog2frmwp	Removes all link/unlink marks.
+16c44cr4ohlnn	Weights the calculation by street length.
+1986tw711s3rsm	Long streets count as "heavier".
+6t2kmj1g00ibl	Number of line changes from the selected street.
+1tvohx6gmnvy4	How many virtual people are released at each step.
+1faxytr10bwk9m	How long the simulation runs.
+12gr3ak10pq9n1	How long each virtual person walks before disappearing.
+rpkoxf1ddgu6	How often virtual people choose a new direction.
+3mqxnznoxy15	Animation speed on screen; the results do not change.
+rzy5e71d04661	Start a simulation of virtual people walking inside the space.
+1augiwj19oibq0	The result: how many pass each point (Gate Counts).
+17rjvkhg0zqze	The colour range follows the smallest to the largest value.
+1isvli1phi3rw	Reverses the colour order.
+h0rn0im5m8mx	Column for the X axis of the chart below.
+otrkuf1oq58zf	Column for the Y axis of the chart below.
+1q6r4784t4v3k	Renames the column.
+l4hdir1xvshs	Deletes the column being displayed.
+1i754wb1wenn68	Shows an OpenStreetMap map under the drawing.
+u7ad3jl9mph4	Brightness of the base map.
+1at6xwt10ivcp3	Converts the drawing units to metres.
+1pzyfo4umjavq	Choose this if the plan was drawn in mm or cm.
+1e1oxlashcj82	Shows the whole drawing on screen.
+q50akev8147h	Dark or light background.
+1ypcd8e1tgqf9m	Full guide, glossary and tutorials.
+1sw0viy1mgx6fh	Removes the isovist from the map.
+1gu8186h01soz	Creates an A4 report with all results, formulas and conclusions.
+slbgj7d2e4lt	Can be printed or saved as PDF.
+4i6s7fnynbvr	Select: click an element on the map to see its values.
+1ljjvh51pg5rmw	Shift+click adds to the selection, Shift+drag selects an area.
+tjjesf13otwhz	Pan the map.
+1skj8m2dzf8xl	You can also drag while holding the space bar; mouse wheel to zoom.
+13mpxd8rnd9yx	Fill space: click inside a room to place the VGA points.
+18vugt9196p4n	The points spread through the whole space that is not blocked by walls.
+knwvhq59nmm7	Fill space: click this button, then click inside a room on the map.
+t9yz3g1c9faso	Isovist: click one point to see everything visible from there.
+rgtyaoxfvd2h	Orange area = the field of view from that point.
+13qfqckjzwczb	Isovist animation: click the points of a path, then play the animation.
+16qgizn8lxhoa	See how the field of view changes while walking.
+tozg311ai9ny0	Draw walls directly on screen.
+1y5zgrdkdzpey	Draw axial lines directly on screen.
+1vgdcr91nyzubj	The original drawing (plan).
+1n3ke56n7xi3k	VGA result: a coloured map of points.
+1cgzhy915x2nux	Axial analysis result.
+no8wzn1bnx3lw	Segment analysis result.
+ceu4rs1xxlynh	Start making an exploration path on the map.
+exwk5b17scsny	Click the start point, then the exploration points; double-click or Enter = end point.
+rgmvlc1vyg2ts	Make the last point the end point of the path.
+1puyy94rqdfqd	Click again to pause.
+j95rpy1clcn4	Back to the start of the path.
+iyagyryoo7ho	Walking speed in the animation.
+17kw9k5g9lp48	Faster = fewer frames.
+12wvpo91mxehgo	Slide to see any frame along the path.
+4cborgqpfen4	Saves the animation as a GIF file for presentations.
+fv1fgk198epp2	Downloads the isovist measures of every frame (CSV) for checking.
+9pdynd1kef7qx	Removes the animation path.
+=Memutar animasi isovist sepanjang jalur.	Plays the isovist animation along the path.
+3gy3rz1jhisxs	What for?
+3z8q36yagjqp	Load the drawing to analyse: a building plan (wall lines) or a street network (axial lines / road centre lines).
+psm4w68lzi08	For buildings or outdoor spaces: from which points is the space most visible and reachable? Red = most visible, usually where people gather or pass through.
+e52sli3xd1te	For street or corridor networks: which line is the most connected to all other lines? Red = the most "central" street/corridor.
+1w4u0xm1msjqhg	For urban districts: which streets are easiest to reach and most likely to be walked along? Main results: NACH (through-movement) and NAIN (destinations).
+10tsmqj1oaorz	Virtual people walk, choosing directions from what they see. The result: which points are passed most often.
+7kteni1jwxinb	Advanced, for research: tests whether the analysis results can explain the pedestrian numbers counted in the field.
+656g1ruhwbzd	Developed by
+14do3o1han3vw	for education, research and community service, based on the algorithms of
+11erg7m1k9wyge	What would you like to analyse? Choose one — the application shows the drawing you need and the steps.
+16fbpb91nyadpp	I already have a DXF drawing →
+1qhhdb01fdjcq0	Not sure yet? Click a card above to read its explanation first — nothing changes until you choose an action.
+ddj1wq1jiniwd	Click the START point, then the EXPLORATION points. Double-click or Enter = END point · Backspace = remove the last point · Esc = cancel.
+=aktif	on
+1gci7k81dlsocs	Result: NACH — red = main routes.
+mjww1gs0fp32	How wide the view of the virtual people is.
+1ylzj5e1ib7n2a	15 ≈ 170°, similar to human vision.
+adpp5z15xl4y7	Press F1 at any time.
+vipmtw15uaw7w	Plays the isovist animation along the path.
+1t37i1r6ao26r	Create GIF
+91y0sqyyej42	Examples: house, school, gallery, mall, hospital, town square.
+1eqzockkc42n9	Create an exploration path
+u2fgi119r4xga	Needs:
+xvl9p7qs3wou	Isovist animation (path)
+1ku9ygo1rfu6uc	Create path (start → exploration → end)
+de428x1u9yf4e	Exact choice (all equal paths)
+5x4y6s1acny3h	Create sheets
+=Choice axial: eksak.	Axial choice: exact.
+=Pandu	Guide
+=Angular choice & integration (tulip) multi-radius, lalu normalised choice (NACH).	Angular choice & integration (tulip) multi-radius, then normalised choice (NACH).
+6zfl4bjarfgl	Road-centre tidy-up (Douglas–Peucker) before Convert → Segment Map; QGIS equivalent: Merge lines + Simplify.
+ckqlhb15m4eua	Douglas–Peucker tolerance in drawing units (OSM: metres).
+zh09p11lo84ht	One straight street cut into pieces becomes a single segment.
+jrkg7xg4lcj1	Important for OSM maps: without it one street can show several colours.
+14rcttj14clyey	How far the line may shift when pieces are merged.
+13mqx7nb42zcf	Merge collinear street pieces
+gxrwy3yb28sj	<p>OpenStreetMap street data often cuts <b>one straight street into several pieces</b>, for example at a small bridge, where the street name changes, or at a helper node. Even without a junction, every piece becomes its own segment. As a result one street shows several colours: the piece next to the junction gets a high <i>choice</i>, the rest a low one.</p>\n<p><b>How it works</b> (open for inspection, code <code>Geo.mergeChains</code> in <code>geom.js</code>):</p>\n<ol><li>Find the <b>pseudo-nodes</b>: points where exactly 2 piece ends meet and no other line touches. Junctions (3 or more ends) and dead ends are never changed.</li>\n<li>Pieces connected through pseudo-nodes are chained into one polyline.</li>\n<li>That polyline is simplified with the <b>Douglas–Peucker</b> algorithm (1973): bend points that deviate less than the <b>max. deviation</b> are removed. Real bends larger than that remain segment boundaries.</li></ol>\n<p><b>A max. deviation of 1 m</b> suits OSM (OSM positions are themselves accurate to a few metres). Enter 0 to merge only pieces that are perfectly straight.</p>\n<p><b>Validation:</b> every original vertex lies within the max. deviation of the merged segments (tested automatically). The analysis of a merged street equals that of the same street drawn as one unbroken line. The segment-map lines can be downloaded (<i>File → Export → Plan, axial &amp; segment-map lines (DXF)</i>, layer PETA_SEGMEN) for comparison in depthmapX.</p>\n<p>Unticked, the results are exactly those of depthmapX without tidying. After an analysis without the tick, the app tells you if there are pieces that could be merged.</p>
+1rpjqlsne4cht	Analysis layers
+omrx1ej69kh4	<p>Like the <i>Index</i> panel in depthmapX: every analysis result appears here as a <b>layer</b>.</p>\n<ul><li><b>Tick</b> = show that result on the map. <b>Untick</b> = hide it; only the plan/OSM drawing is shown. The result stays saved.</li>\n<li>The VGA, axial, and segment maps are shown <b>one at a time</b> (the same as the Plan | VGA | Axial | Segment tabs above the map). Isovists and isovist paths can be layered on top.</li>\n<li><b>×</b> = delete that analysis result only. The drawing in panel 1 (plan, OSM layers) is <b>not deleted</b>.</li></ul>\n<p><b>Next analysis:</b> untick the previous analysis layer → choose the next analysis in the left panel (2 VGA, 3 Axial, 4 Segment) → run it. The same drawing is reused; there is no need to download OSM again.</p>\n<p>Running the same analysis again with other settings <b>replaces</b> the old layer (one layer per type). If you still need the old results, save the project or export a CSV first.</p>
+1xsn6rufr9534	Tidy up OSM streets
+19mtzt11y69boo	Panel 4: for road-centre lines (OSM), tick "Merge collinear street pieces" so that one straight street becomes one segment (already on for OSM).
+tx5ucn1vhbtcx	VGA map
+1jku25f1ljo1bl	grid {0}{1} · {2} cells
+1meccdvhm63px	not analysed yet
+d5stmoarbprn	Axial map
+1q5ilfw4or29z	Segment map
+txv2qw9wuh36	{0} segments
+xuige814axwe5	from axial lines
+1voab3pqo2wia	from road-centre lines
+7c40v91jkxw0c	Point isovist
+1jzwi011lam6oh	area {0}{1}{2}
+ek21mc1oz66wt	Isovist path
+1decs061efp26o	{0} points · {1}{2}
+1c45wle1vb3byv	No analysis results yet. Every analysis you run (VGA, axial, segment, isovist) appears here as a layer.
+funmfxujcor9	Hide this result (it stays saved)
+1ew7lbyfe3hl8	Show this result on the map
+1lj0ueo121zl3g	Delete this analysis result (the plan/OSM drawing stays)
+1li9rz71c47hom	Delete analysis layer
+5shlk52ikuiq	One analysis map is shown at a time. Untick to go back to the plan drawing, then run the next analysis.
+1wrmehc89ei7d	All analysis maps are hidden: only the plan drawing is shown. The results stay saved; tick one to show it again.
+7fr9xv1pn0eg6	{0} shown.
+1sg9txh1eb5k43	{0} hidden; the plan drawing is shown now. The results stay saved.
+1xozbqwrgbs0k	Isovist shown.
+12oft9fqliee	Isovist hidden.
+1w8dmc08saskv	Isovist path shown.
+1sawgadbabonc	Isovist path hidden.
+1scjp88xtnjo6	All VGA attributes, the filled cells, and the agent-simulation results are deleted as well.
+uma1z11xu85nt	All axial-map attributes are deleted as well.
+1l4i80qdmyfn2	All segment-map attributes, including gates and observation data attached to segments, are deleted as well.
+1apcnie1qrvp48	The point isovist shown on the map is deleted.
+v76c3ap9pbrb	The path points and their animation are deleted as well.
+f57mww1okctpm	Layer to delete:
+16bswcs1mndwtv	The plan/OSM drawing in panel 1 is not deleted, so the analysis can be run again at any time. This cannot be undone; save the project first if you still need the results.
+riouct1o59utl	Analysis layer not deleted.
+69wh5mlnsrce	{0} deleted. The plan/OSM drawing is still there; choose the next analysis in the left panel.
+1vj6ktah6l66	Max. deviation for merging
+1wvoahrckthtc	Merging: {0} road-centre pieces → {1} segments ({2} pseudo-nodes merged, max. deviation {3}).
+1etwtk9v1ytbn	There are {0} pseudo-nodes: one street is split into several segments even though there is no junction. Tick "Merge collinear street pieces" in panel 4, then run again so that one straight street becomes one segment.
+187gnks1b41qb5	DXF downloaded ({0} layers + layer PETA_SEGMEN with {1} segments).
+1uguprr1d96idv	Road-centre pieces that continue straight (without a junction) will be merged into one segment.
+18ntpt4xveeny	Road-centre pieces are not merged (the same as depthmapX without tidying).
+1ehcn6o7ubuxa	Plan, axial & segment-map lines (DXF)
+1o3h7a314bi43e	Merge collinear street pieces, max. deviation
+=potongan segaris digabung	collinear pieces merged
+=Axmanesque (7)	Axmanesque (7)
+9ax34hgnqzyo	Room = component of core cells (clearance > ½ door width) + BFS to the nearest core (Geo.detectRooms). depthmapX: rooms are drawn by hand as a convex map.
+vts15ez0kdt9	See everything that is visible from one point.
+1vaao5p1nzl9ci	Try clicking at the entrance, then on a red cell: compare the areas.
+1tpxml51jd34w1	Divide the plan into rooms, then compute the depth of every room.
+rs5kmg9naun9	Then choose room number 1 (e.g. the entrance room).
+15fipva1m3l6f9	Openings narrower than this value are treated as doors (boundaries between rooms).
+1awrbdg2u2b1z	The app divides the grid fill into rooms and numbers them on the map.
+jrf2a716inz6r	Check the result: if two rooms should be one, use "Merge two rooms".
+g6l2fy1ms33bx	Merge two rooms that should be a single room.
+nqpume16tb7ms	Click the button, then click the first room and the second room on the map.
+svc8wf1sxbkys	Restore the automatic room division (without manual merges).
+b9qnmw1ulqkso	Set room number 1: the starting point for depth.
+98978ybeeiiw	Usually the entrance room. Click the button, then click the room on the map.
+a845ht1ajpswv	Or choose room number 1 from the list.
+1rr0us6annp0d	Open the J-graph drawing, the table of measures for every room, and its conclusions.
+xqpzr41rspcvb	Download the table of rooms and connections between rooms (CSV) to check in Excel.
+i6kwzu139ujeq	Suggestion: click "Try isovist" in panel 2, then click one important point (e.g. the entrance or a red cell) to see its field of view.
+i6ach4z6qpmb	Isovist animation of movement
+qcsfzknk19kv	Suggestion: draw the route of a person moving inside the building (start → exploration → end), play the animation, then save a GIF.
+1p5elbv1wpjvcg	J-graph of spatial depth
+15ug2hevbnt81	Suggestion: click "Detect rooms", check the room numbers on the map, then "Choose room 1" and click the starting room (e.g. the entrance room). Click "View J-graph".
+1itndjq1s91lqn	J-graph (rooms)
+1wb678ze5l3fu	max. depth {0}
+s7fmlrc5sssc	room 1 not chosen yet
+gb6brt1woc0x	J-graph room numbers and connection lines shown.
+1rlhjyo1g58n6j	J-graph room numbers and connection lines hidden.
+s20e16y3732j	The room division, room number 1, manual merges, and the "J-graph …" attributes on the VGA map are deleted as well. The other VGA results stay.
+1smjs4yjd1ogr	Run VGA first (panel 2). The J-graph uses the VGA grid fill.
+u8btndi0829j	Max. door width
+1c3k726vtsww1	Click the room that becomes ROOM NUMBER 1 (start of depth), e.g. the entrance room. Esc = cancel.
+o7y99l18u1em5	Click the first room to merge, then the second room. Esc = cancel.
+gz2jl2pc54vt	Click room number 1 on the map.
+1tis2saxxzys	Click the two rooms to merge.
+djemd61blkjur	Room selection cancelled.
+w9hjamzcuf8	Click inside a room that is filled with grid cells.
+146mixc151a8k4	Room number 1 chosen. Max. depth {0}, mean depth from room 1 = {1}.
+vha6o61lnrs1k	Click "View J-graph" for the graph.
+gpjlp9767vhj	Room {0} selected. Click the second room to merge with it. Esc = cancel.
+1tdcvntknukd2	That is the same room. Click another room.
+1iwkgka1w052fr	Rooms {0} and {1} merged. There are now {2} rooms.
+3s1nkj173w1zz	No rooms have been merged yet.
+zkyp1zdy3d8j	All room merges undone.
+1otqjin1r3j5ct	Room 1 (area {0}{1}) is used as the start of depth. Of {2} rooms, the maximum depth is {3} steps and the mean depth from room 1 = {4} (RA = {5}).
+1vx1ba7fh2m7j	Deepest rooms (furthest/most private from room 1): room {0} at depth {1}.
+1h2smkokw21q6	Most integrated room: room {0} (Integration [HH] = {1}); most segregated: room {2} ({3}).
+1mvgfw93ic092	The configuration is tree-like (no rings): there is only one route between any two rooms. Space types: a = {0} (dead ends), b = {1} (passed through to reach other rooms).
+15wywxu1yff4zv	There are {0} rings (route choices). Space types: a = {1}, b = {2}, c = {3}, d = {4}; c/d rooms lie on rings, so they can be reached from more than one direction.
+dxw57w10a5ctl	The two measures agree: rooms that are easy to reach are also easy to see.
+1uq2m4l1b2zr8c	They agree moderately; some rooms are easy to reach but not easy to see (or vice versa).
+1j8myxgzl12n0	They agree poorly: accessibility (J-graph) and visibility (VGA) give different pictures.
+1nmllzg1tbivke	J-graph integration per room compared with the mean {0} per room: r = {1} (n = {2} rooms). {3}
+1o4jssc13gdzmc	The results depend on the automatic room division (max. door width {0}{1}, {2} manual merges); check the room numbers on the map.
+467dux11jys31	The results depend on the automatic room division (max. door width {0}{1}); check the room numbers on the map.
+pjc9kdazs6bt	Choose room number 1 first: click "Choose room 1", then click the starting room on the map.
+fd1x7j1jdl2q6	Number of rooms (k)
+d2gvcn4h5eh7	Connections (doors/openings)
+15n5u91igf8m	Max. depth from room 1
+1k26i3m1t6zjuj	Mean depth from room 1 (MD)
+1pewrojl1kdh2	room 1
+12kmrhbmg2k9b	Integration [HH] of room 1
+11rv9vktwgihp	Room
+qfid4m1e779er	Area
+x6g03z1unl5og	Depth
+1sefgmr1eilid	J-graph downloaded (PNG).
+19h1y3mnq9mcd	J-graph downloaded (SVG).
+1al1kcd1r9qs55	Detect the rooms and choose room 1 first.
+1cc55701klc27j	J-graph CSV downloaded: {0} rooms and {1} connections.
+1k15i5f1o9caux	— choose —
+1y01rne66895n	Room {0}
+1sumgxzzkfusx	Run VGA first. The J-graph uses the VGA grid fill.
+hqrn2z1seuqtn	The grid fill has changed — click "Detect rooms" again.
+11da7svjqhgvu	No rooms yet. Click "Detect rooms".
+1tvgrk6jqg5do	Room {0} is now room number 1. The other rooms are renumbered by depth.
+wlr8f91sihh9r	Isovist tool active: click one point inside a room (e.g. the entrance or a red cell) to see its field of view.
+19v65rj19564vj	J-graph — spatial depth
+1kqofb81hvr4ze	<p><b>In short:</b> a J-graph (<i>justified graph</i>, Hillier &amp; Hanson 1984) draws rooms as circles and doors as lines. <b>Room number 1</b> is placed at the bottom; every row upwards means <b>one door deeper</b>. A "shallow" building spreads sideways; a "deep" building rises upwards.</p>\n<p><b>Steps in the app</b></p>\n<ol><li><b>Detect rooms.</b> The app divides the VGA grid fill into rooms. Openings narrower than the <b>max. door width</b> become room boundaries; wider openings are treated as part of the same room. Room numbers appear on the map.</li>\n<li><b>Check and correct.</b> If two rooms should be one, click <i>Merge two rooms</i>. If rooms are not separated yet, reduce the max. door width (or draw a separating wall line).</li>\n<li><b>Choose room 1</b> (start of depth), usually the entrance room. The other rooms are renumbered by their depth.</li>\n<li><b>View the J-graph</b>: drawing, table of measures, and conclusions. The map can be coloured by the attribute <i>J-graph Depth</i> (depth from room 1).</li></ol>\n<p><b>How rooms are detected</b> (code <code>Geo.detectRooms</code> in <code>geom.js</code>):</p>\n<ol><li>For every filled cell the <b>clearance</b> = distance to the nearest wall (or to the edge of the fill) is computed.</li>\n<li>Cells with clearance &gt; ½ the max. door width become <b>core cells</b>. A narrow door has no core cells, so the room cores on both sides of the door are separate.</li>\n<li>Every connected group of core cells = one room. Other cells (near walls and in doors) take the number of the nearest core in grid steps.</li>\n<li>Two rooms are <b>connected</b> when neighbouring cells (not blocked by a wall) carry different numbers.</li></ol>\n<p><b>Measures per room</b> (k = number of rooms, d<sub>ij</sub> = shortest number of door steps):</p>\n<ul><li><b>Depth</b> = d from room 1.</li>\n<li><b>MD</b> = Σ<sub>j</sub> d<sub>ij</sub> / (k − 1); <b>RA</b> = 2(MD − 1)/(k − 2); <b>RRA</b> = RA / D<sub>k</sub>, D<sub>k</sub> = 2{k[log₂((k+2)/3) − 1] + 1}/((k − 1)(k − 2)); <b>Integration [HH]</b> = 1/RRA (the same formula as VGA).</li>\n<li><b>Control</b> = Σ 1/(number of neighbours of each neighbour).</li>\n<li><b>Space type</b> (Hillier 1996): <b>a</b> = one door (dead end); <b>b</b> = passed through to reach other rooms but not on a ring; <b>c</b> = on one ring; <b>d</b> = on more than one ring. Rings are found with biconnected components (Tarjan).</li>\n<li><b>Rings</b> of the building = E − k + C (E = connections, C = separate groups).</li></ul>\n<p><b>Validation:</b> automated tests check 3 rooms with 1 m doors, a wide opening that joins rooms, and MD, RA, RRA, integration, control, and types on graphs that can be computed by hand. The CSV table lists every value per room and every connection. When VGA has been computed, the J-graph integration is compared with the mean Visual Integration per room (correlation r).</p>\n<p><b>Note:</b> depthmapX does not create J-graphs automatically; there, rooms (convex spaces) are drawn by hand. The results here depend on the max. door width and your corrections, so state both in your report.</p>
+vybloj1rorxt2	<p>Openings between walls that are <b>as wide as or narrower</b> than this value are treated as <b>doors</b>, i.e. boundaries between two rooms. Wider openings are treated as part of the same room.</p>\n<ul><li>Ordinary house/office doors: 0.8–1.2 m → enter <b>1.2</b>.</li>\n<li>This value must be <b>smaller than the narrowest corridor</b>. Otherwise the corridor "disappears" and is divided among the rooms beside it.</li>\n<li>Rooms narrower than this value (e.g. cupboards) are merged into the nearest room.</li></ul>\n<p>Try a few values and look at the room numbers on the map. No single value is right for every plan.</p>
+1pcc70a1p6yjq9	Room number from the automatic room detection (J-graph). Room 1 = the starting room for depth that you chose.
+1xkrl3d1013y6y	Depth of the room from room 1: the smallest number of doors to pass through from room 1 (Hillier &amp; Hanson 1984). 0 = room 1.
+upiurmxuqg6l	Number of neighbouring rooms connected directly by a door/opening.
+1lzbhetrx08rq	Integration of the room in the J-graph = 1/RRA (Hillier &amp; Hanson 1984). The higher, the closer (fewer doors) to all other rooms.
+wdcuay1fdqili	Control value of the room = Σ 1/(number of neighbours of each neighbour). Above 1 = the room "controls" its neighbours.
+10pqu07caz25c	VGA finished: {0} cells. Choose another attribute in the right panel "View". Suggested next steps are in panel 2: point isovist, isovist animation, and J-graph.
+y6nv3qo3g4m7	Suggested next steps
+jkildyjy5b0u	— VGA is finished
+i4jur9nvskpi	: field of view from one point, e.g. the entrance or a red cell.
+tfpqrt4jzff0	Try isovist
+19lfsf4d75wab	: draw the route of a person moving inside the building, play it, save a GIF.
+ynys5h8tb1nk	Draw path
+13evece1ffedg6	: detect rooms, choose room number 1, see the depth of every room.
+a04sl4y7ltxl	Detect rooms
+x15abr1gxwtzs	— spatial depth (Hillier & Hanson)
+1o9fe8r125c0jo	🔎 Detect rooms
+sqogn31abubfe	Narrower openings are treated as doors (room boundaries); wider ones as part of the same room.
+1vkx2l026h9bi	🔗 Merge two rooms
+19vr8a8vq2x57	↺ Undo merges
+1q8zavgjz478f	🎯 Choose room 1
+bsdr8g7dm4sm	Room number 1 = start of depth (usually the entrance room). Click the button, then click the room on the map.
+lt3mi3qny6my	🕸 View J-graph
+1vldgg31toprcz	J-graph — spatial depth from room 1
+1qax7a2zjpa2f	Room 1 at the bottom (thick green circle); every row upwards = one step deeper. Lines = doors/openings. Small letters = space type (a, b, c, d). Colour = depth, the same as the "J-graph Depth" map.
+1io4lr41qq89rv	Room number 1
+8hvakk13q54cu	{0} rooms detected (max. door width {1}{2}). Room number 1 stays as chosen before.
+13ea95o267189	{0} rooms detected (max. door width {1}{2}). Check the room numbers on the map, then click "Choose room 1" and click the starting room.
+80y95th5fybd	{0} rooms cannot be reached from room 1.
+jjvlftavhmd0	{0} rooms cannot be reached from room 1 (no opening connects them; check the grid fill or the max. door width).
+15wkjui4uakq7	{0} rooms · {1} connections
+=Tipe	Type
+=Rata-rata	Mean
+=kedalaman	depth
+=Tipe ruang a / b / c / d	Space types a / b / c / d
+=Cincin (E − k + C)	Rings (E − k + C)
+=Lebar pintu maks.	Max. door width
+={0} gabungan	{0} merges
+=kedalaman maks. {0}	max. depth {0}
+={0} ruang	{0} rooms
+=s/d	to
+=📄 CSV ruang & hubungan	📄 CSV of rooms & connections
+=CSV ruang & hubungan	CSV of rooms & connections
+vxqqra2ucx37	<p><b>In short:</b> you set a walking route on the plan; the application draws the <b>isovist</b> (everything that is visible) at every step. You can see when the view "opens up" (e.g. entering a hall) and when it "closes" (a narrow corridor). This idea is known as <i>serial vision</i> (Cullen 1961) and the isovist field (Benedikt 1979; Turner et al. 2001).</p>\n  <h4>Stages</h4><ol><li><b>Create path</b>: click the start point (green), the exploration points (orange), then double-click / Enter at the end point (red). Backspace = remove the last point, Esc = cancel. The number of points is not limited.</li><li><b>Play</b> ▶ or move the slider to see any frame. The chart shows the isovist area along the path.</li><li><b>Save GIF</b> for presentations and <b>CSV data</b> to check or process.</li></ol>\n  <h4>Method (verifiable)</h4><ul><li>Path = a polyline through the clicked points; length L = the sum of the leg lengths.</li><li>Frame k lies at distance d<sub>k</sub> = min(k·Δ, L) from the start point, with Δ = speed ÷ 10 (10 frames per second). Example: walking at 1.4 m/s → one frame every 0.14 m.</li><li>The isovist of every frame is computed <b>exactly</b> with the same algorithm as the point isovist tool and the VGA isovist properties: rays to every wall end (± 10⁻⁶ rad), the nearest hit points form the polygon; area by the shoelace formula; compactness = 4πA/P²; occlusivity = length of edges that do not lie on walls; drift = distance and direction to the centroid.</li><li>Path legs that pass through a wall are marked red, because people cannot walk through walls. When the VGA grid has been filled, points outside the filled space (e.g. inside a wall or column) get a red ring.</li></ul>\n  <h4>Editing a finished path</h4><ul><li><b>Drag</b> a point on the map to move it. The isovist at that point and the colour of the legs update immediately.</li><li><b>Double-click</b> on the path line = insert a new point, e.g. at a door so the path does not pass through a wall.</li><li><b>Right-click</b> on a point (or hover over it and press Delete) = delete the point.</li><li><b>↶ Undo</b> reverts the last change.</li><li><b>🔧 Auto-fix</b> (needs the VGA grid fill): (1) points outside the filled space are moved to the centre of the nearest filled cell; (2) for every leg that passes through a wall the shortest route through filled cells is searched (A*, 8 neighbours, not through walls, the same rule as the VGA fill); (3) the route is straightened: from the current point straight to the furthest route point that can be reached in a straight line without touching a wall. These turning points are inserted into the path. Code: <code>Geo.fixPath</code>, <code>Geo.gridRoute</code>, <code>Geo.pullString</code> in <code>geom.js</code>. Legs with no route (space not filled or closed) are reported, not forced.</li></ul>\n  <h4>Validation</h4><ul><li>The CSV columns use the same names as the VGA columns (<code>Isovist Area</code>, etc.). Use the Isovist tool at the x, y coordinates from the CSV → the numbers are exactly the same.</li><li>If a VGA map exists, the CSV also contains the value of the displayed VGA attribute at the cell where the observer stands.</li></ul>\n  <h4>GIF limits</h4><p>At most 400 frames and ±160 million pixels (width × height × frames), file ≤ 48 MB, so the browser does not run out of memory. Long paths can still be saved: frames are taken every few steps and their delay is lengthened. GIF colours: 256 colours (median cut); later frames only store the part that changed (LZW compression).</p>
+18da3aj1kfzx0g	Fix the path automatically: legs that pass through walls are routed through doors, points inside walls/columns are moved into the space.
+167csv7ao4k4v	Needs the VGA grid fill. Can be reverted with ↶ Undo.
+t2a7ew17y9muh	Undo the last path change (move, insert, delete, fix).
+19pyayn1of47yx	Click the start point, the exploration points, then double-click at the end point.
+19qi5o112hq86u	legs {0} pass through walls
+c1arx0dn1thj	points {0} are outside the filled space (perhaps inside a wall/column)
+1tg55fxmfug1a	Warning:
+1090gku17dulnx	Drag the point on the map, double-click on the line to insert a point at a door, or click "🔧 Auto-fix".
+kekz5111mc54o	The path is clear: no leg passes through a wall.
+1uxxhzk1ukm8lr	Point {0}: drag to move · right-click or Delete = delete the point · double-click on the path line = insert a point.
+pf9rwqtif6nl	Point {0} selected. Drag to move it.
+1dpkk6zm02awm	Point {0} moved.
+92i95h1kr7du7	Path {0} points, {1}{2}.
+30hjp8tcisea	New point inserted between points {0} and {1} (now point {2}). Drag to move it.
+zmzywab6m6km	Point {0} deleted.
+1da6xr61j355wb	There is no path change to undo yet.
+hqy7s11a5vir5	Path change undone ({0} steps left).
+1xm1c8t1vy3iv1	Nothing to fix: every leg is clear of walls.
+j9eijqkm7q3c	Auto-fix looks for a route through the space filled with the VGA grid. Fill the space first (panel 2: Fill space), or drag the points by hand.
+1bsvk3hr9byl6	Cannot fix automatically: there is no route through the filled space for leg {0}. Fill the space on both sides, or drag the points by hand.
+zvaa7xjhqyyr	Path fixed:
+5i76ndcb264z	Click ↶ Undo if the result is not right.
+1qwia1s54txml	🔧 Auto-fix
+5lm4lazq8yt4	↶ Undo
+12zjvvc6ecahv	Edit the path on the map:
+1tzc74cwdf5gf	drag
+nqa6cd16alcl8	a point to move it ·
+btefsi1g1gmhi	on the line = insert a point ·
+xly1o0uebolm	on a point = delete.
+=klik ganda	double-click
+=klik kanan	right-click
+={0} ruas dibelokkan lewat bukaan ({1} titik ditambahkan)	{0} leg(s) routed through openings ({1} point(s) added)
+={0} titik dipindah keluar dari dinding/kolom	{0} point(s) moved out of walls/columns
+={0} ruas tidak bisa diperbaiki	{0} leg(s) could not be fixed
+={0} ruas menembus dinding	{0} leg(s) through walls
+={0} titik di luar ruang	{0} point(s) outside the space
+1ke1f3218rr6fp	Isovist properties per cell: area, perimeter, compactness, occlusivity, drift, radials. For an urban area from OSM, uncheck this — it can take very long (thousands of walls); global and local measures are still computed.
+kb9upnmuiuva	For building plans: keep it checked. For an urban area from OSM: uncheck it — it can take very long.
+1tpi3gwwt4k5h	_isovist_path.csv
+1mm1i713xb2em	<table><tr><td>Number of cells</td><td>{0}</td></tr><tr><td>Estimated memory</td><td>± {1}</td></tr><tr><td>Estimated time</td><td>± {2}</td></tr>
+fiie3w1ewlm3t	<tr><td>… of which visibility graph</td><td>± {0}</td></tr>
+dtvqjd15ib578	<tr><td>… of which isovist properties</td><td>± {0}</td></tr>
+4qbi0h1v39tgm	measured on {0} sample source cells: {1} ms/cell, {2} wall lines
+1wpggxkmde2pi	<tr><td>Basis of the graph estimate</td><td>{0}</td></tr>
+17b21pm1som06d	measured on {0} sample cells: {1} ms/cell, {2} wall lines
+1ueuw1jjx4vci	<tr><td>Basis of the isovist estimate</td><td>{0}</td></tr>
+5nhla71xfe141	Without isovist properties (± {0})
+ohqste1l84i2t	{0} with cell size <b>{1} {2}</b> is expected to be heavy:{3}\n       This estimate depends on the computer's speed. While running, a progress pop-up is shown and you can cancel at any time.<br><br>\n       Faster alternative: cell <b>{4} {5}</b> → ± {6} cells, ± {7}.
+1heuu6ztft4ja	Or uncheck <b>Isovist properties</b>: global and local measures are still computed (± {0}). Isovist properties are most useful for building plans; for an urban area from OSM, use the Isovist tool at selected points.
+1jdnrly1v8a9f3	Isovist properties are not computed this time (box unchecked).
+n2pb27ojxuk1	Validation: recomputing sample cells with the full method
+13wxpth12k53p0	Choose another attribute in the right panel "Display". Next suggestions are in panel 2: point isovist, isovist animation, and J-graph.
+1b2hfu5165coz1	Isovist validation (fast method): {0} sample cells recomputed with the full method — max. relative difference {1} (limit 10⁻⁴).
+4g2td21o0ssch	Isovist validation: small plan computed directly with the full method; {0} sample cells re-checked — difference {1}.
+mlw0erxmzx0i	Isovist validation: difference {0} in {1} exceeds the 10⁻⁴ limit. Results are kept; please report this plan.
+1oemx581pgi3ck	 The "Isovist properties" box (VGA) was unchecked because for an urban area the computation takes very long; check it again if you really need it.
+b43cq719ey83y	Isovist properties for an urban area can take very long (thousands of walls). Before VGA runs, the time estimate is shown; if it is long, you can choose to run without isovist properties.
+ibsljvfd6it6	<p>Isovist = the polygon of area visible from one point (Benedikt 1979). Measured for every cell:</p><ul><li><b>Area</b>, <b>Perimeter</b>; <b>Compactness</b> = 4πA/P² (1 = circle).</li><li><b>Occlusivity</b>: length of isovist edges that are not walls — "hidden edges" that invite exploration.</li><li><b>Drift</b>: distance & direction from the point to the isovist centroid — the pull of the view.</li><li><b>Max/Min Radial</b>: farthest/nearest view distance.</li></ul><p class="rad"><b>Urban area from OSM: uncheck this.</b> Isovist computing time depends on the number of wall lines, not only on the number of cells. A building plan has tens to hundreds of walls; an urban area can have tens of thousands, so this stage can take tens of minutes. Integration, connectivity and local measures are still computed without this box. To look at urban isovists, use the <b>Isovist</b> tool at the points of interest only. When OSM data is inserted, this box is unchecked automatically.</p><p><b>Time estimate</b> is measured on your computer: before VGA runs, the visibility graph is computed for ≤ 16 sample source cells and the isovist for ≤ 24 sample cells (both depend on the number of walls). If the estimate exceeds 30 seconds, the app offers a larger cell size or — if the isovist is heavy — running VGA without isovist properties.</p><p><b>Automatic validation</b>: after this stage, 12 sample cells are recomputed with the full method (rays to every wall end) and compared; the result appears as a message and in the report. The fast method only skips wall ends that are certainly hidden behind another wall, so the results are the same — see <code>docs/KESESUAIAN_DEPTHMAPX.md</code>.</p>
+ztxivi1wgu1b5	VGA finished: {0} cells in {1} (estimate ± {2}).

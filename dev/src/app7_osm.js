@@ -611,12 +611,22 @@ async function osmInsert() {
   if (roads) {
     $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change'));
     $('#segSplit').checked = false;
+    $('#segMergeOn').checked = true; $('#segMergeOn').dispatchEvent(new Event('change'));
   }
+  // kawasan kota: properti isovist per sel sangat berat (ribuan dinding) dan jarang diperlukan → centang dihilangkan
+  const isoOff = !!res.counts.building && $('#vgaIso').checked;
+  if (isoOff) $('#vgaIso').checked = false;
   const parts = Object.entries(res.counts).map(([k, v]) => `${tr(Geo.OSM_CATS[k].label).toLowerCase()} ${fmtInt(v)}`);
-  toast(tr(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).`) + (roads ? tr(' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).') : '') + tr(' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).'), 'ok', 12000);
+  toast(tr(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).`) + (roads ? tr(' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).') : '') + tr(' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).')
+    + (isoOff ? tr(' Centang "Properti isovist" (VGA) dihilangkan karena untuk kawasan kota perhitungannya sangat lama; centang lagi bila memang diperlukan.') : ''), 'ok', 14000);
   refreshAll(); requestDraw();
 }
 function osmInit() {
+  // pengingat saat "Properti isovist" dicentang pada denah berisi bangunan OSM (keputusan tetap di tangan pengguna)
+  $('#vgaIso').addEventListener('change', () => {
+    if ($('#vgaIso').checked && S.layers.some(l => l.osm && l.role === 'wall'))
+      toast('Properti isovist untuk kawasan kota bisa sangat lama (ribuan dinding). Sebelum VGA berjalan, perkiraan waktunya ditampilkan; bila lama, Anda bisa memilih menjalankan tanpa properti isovist.', 'warn', 9000);
+  });
   $('#btnOsm').onclick = osmOpen;
   $('#osmClose').onclick = osmClose;
   $('#osmCancel').onclick = osmClose;

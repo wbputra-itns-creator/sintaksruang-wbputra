@@ -1,6 +1,7 @@
 // Uji mesin analisis di Node
 const W = require('../src/worker.js');
-global.buildSegGrid = W.buildSegGrid; global.castRay = W.castRay;
+global.buildSegGrid = W.buildSegGrid; global.castRay = W.castRay; global.isoPoly = W.isoPoly; global.isoMeasures = W.isoMeasures; global.dValue = W.dValue;
+['isoPolyMeasures', 'isoSplitWalls', 'isoPrep', 'isoFast', 'isoFastMeasures', 'isoAutoMeasures', 'isoRefMeasures', 'raySeg'].forEach(k => { global[k] = W[k]; });
 const Geo = require('../src/geom.js');
 const { Tasks, integrationHH } = W;
 let fails = 0;
@@ -121,7 +122,20 @@ function setupVGA(walls, s, seedX, seedY) {
     maxErr = Math.max(maxErr, Math.abs(ex.area - I.area[f]) / ex.area);
   }
   console.log('isovist sel vs titik eksak max rel err:', maxErr.toFixed(6));
-  ok(maxErr < 1e-4, 'isovist per sel = isovist eksak');
+  ok(maxErr < 1e-12, 'isovist per sel = isovist eksak');
+  // semua ukuran alat isovist titik identik dengan properti isovist per sel VGA (algoritma sama)
+  let badIso = 0; const cacheIso = {};
+  for (let f = 0; f < n; f += 7) {
+    const ex = Geo.isovist(px[f], py[f], segs, Geo.bboxOf([segs]), f % 2 ? cacheIso : undefined);
+    const pairs = [[ex.area, I.area[f]], [ex.perimeter, I.perim[f]], [ex.compactness, I.compact[f]], [ex.maxRadial, I.maxr[f]], [ex.minRadial, I.minr[f]], [ex.occlusivity, I.occ[f]], [ex.drift, I.drift[f]], [ex.driftAngle, I.driftAng[f]]];
+    if (pairs.some(([a, b]) => !near(a, b, 1e-12))) { badIso++; if (badIso < 3) console.log('iso beda', f, pairs); }
+  }
+  ok(badIso === 0, 'alat isovist titik = properti isovist sel VGA (semua ukuran), beda=' + badIso);
+  // radial min = jarak terdekat ke tepi poligon (bukan ke simpul): periksa dengan brute force
+  { const ex = Geo.isovist(px[100], py[100], segs, Geo.bboxOf([segs]));
+    let dmin = Infinity; const P = ex.pts;
+    for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; dmin = Math.min(dmin, Geo.ptSegDist(px[100], py[100], a[0], a[1], b[0], b[1])[0]); }
+    ok(near(ex.minRadial, dmin, 1e-9), 'radial min = jarak ke tepi isovist'); }
 }
 
 // ---------- Uji 3: axial rantai 5 garis ----------
@@ -175,6 +189,252 @@ function setupVGA(walls, s, seedX, seedY) {
   ok(near(R3.choice[0][1] / 2, 1) && R3.choice[0][0] === 0, 'rantai lurus choice: ' + Array.from(R3.choice[0]));
   ok(near(R3.td[0][0], 0), 'rantai lurus TD 0');
   // grid 3x3 jalan: dua rute setara -> pembagian choice
+}
+
+// ---------- Uji 4b: gabungkan potongan as jalan segaris (Douglas–Peucker) ----------
+{
+  const runSeg = (sm) => { const c = Tasks.seg.init({ N: sm.N, len: sm.len, outStart: sm.outStart, outTo: sm.outTo, outW: sm.outW, inStart: sm.inStart, inFrom: sm.inFrom, inW: sm.inW, outX: sm.outX, inX: sm.inX, parent: sm.parent, radii: [-1, 60], choice: true }); return Tasks.seg.run(c, 0, sm.N); };
+  const sorted = a => Array.from(a).map(v => Math.round(v * 1e9) / 1e9).sort((x, y) => x - y);
+  // kasus dari lapangan: jalan buntu lurus 126 m terpecah 3 potongan (7,5 m; 0,8 m; 118 m) dekat persimpangan
+  const main = [0, -50, 0, 0, 0, 0, 0, 50];
+  const split3 = main.concat([0, 0, -7.5, 0, -7.5, 0, -8.3, 0.01, -8.3, 0.01, -126, 0.2]);
+  const clean = main.concat([0, 0, -126, 0.2]);
+  const raw = Geo.buildSegmentMap(new Float64Array(split3), { tol: 0, split: false, probe: 1 });
+  const mg = Geo.buildSegmentMap(new Float64Array(split3), { tol: 0, split: false, merge: 1 });
+  const cl = Geo.buildSegmentMap(new Float64Array(clean), { tol: 0, split: false });
+  ok(raw.N === 5 && raw.probe === 2, 'tanpa gabung 5 segmen, 2 sambungan bisa digabung: ' + raw.N + ' / ' + raw.probe);
+  ok(mg.N === 3 && mg.mergeInfo.joined === 2 && mg.mergeInfo.pieces === 5, 'gabung → 3 segmen: ' + mg.N);
+  const Rr = runSeg(raw), Rm = runSeg(mg), Rc = runSeg(cl);
+  ok(Math.max(...Rr.choice[0]) > 0 && Rr.choice[0].filter(v => v > 0).length >= 2, 'tanpa gabung: potongan dekat persimpangan mendapat choice > 0');
+  for (const k of ['td', 'nc', 'choice']) for (const r of [0, 1]) ok(JSON.stringify(sorted(Rm[k][r])) === JSON.stringify(sorted(Rc[k][r])), `gabung = garis utuh (${k}, radius ${r})`);
+  const side = [...Array(mg.N).keys()].find(i => Math.abs(mg.segs[4 * i + 2] + 126) < 1e-9 || Math.abs(mg.segs[4 * i] + 126) < 1e-9);
+  ok(side >= 0 && Rm.choice[0][side] === 0 && near(mg.len[side], Math.hypot(126, 0.2)), 'jalan buntu gabungan: satu segmen, choice 0');
+  ok(mg.conn[side] === 2, 'jalan buntu tersambung ke 2 potongan jalan utama: ' + mg.conn[side]);
+
+  // tidak ada yang bisa digabung → hasil identik dengan tanpa gabung (salib dipecah di perpotongan)
+  const cross = new Float64Array([-10, 0, 10, 0, 0, -10, 0, 10]);
+  const a0 = Geo.buildSegmentMap(cross, { tol: 0, split: true }), a1 = Geo.buildSegmentMap(cross, { tol: 0, split: true, merge: 1 });
+  ok(JSON.stringify(Array.from(a0.segs)) === JSON.stringify(Array.from(a1.segs)) && JSON.stringify(Array.from(a0.outTo)) === JSON.stringify(Array.from(a1.outTo)), 'tanpa titik semu: identik');
+
+  // busur 90° (r = 50 m) dari 30 potongan + jalan di kedua ujung: belokan nyata dipertahankan
+  const arc = [];
+  for (let i = 0; i < 30; i++) { const t0 = i / 30 * Math.PI / 2, t1 = (i + 1) / 30 * Math.PI / 2; arc.push(50 * Math.cos(t0), 50 * Math.sin(t0), 50 * Math.cos(t1), 50 * Math.sin(t1)); }
+  const arcL = arc.concat([50, 0, 80, 0, 50, 0, 50, -30, 0, 50, 0, 80, 0, 50, -30, 50]);
+  for (const eps of [0.2, 1, 5]) {
+    const m = Geo.buildSegmentMap(new Float64Array(arcL), { tol: 0, split: false, merge: eps });
+    const nArc = m.N - 4;
+    // jaminan Douglas–Peucker: setiap titik asli berjarak <= eps dari segmen gabungan
+    let worst = 0;
+    for (let k = 0; k < arc.length; k += 2) { let d = Infinity; for (let s2 = 0; s2 < m.N; s2++) d = Math.min(d, Geo.ptSegDist(arc[k], arc[k + 1], m.segs[4 * s2], m.segs[4 * s2 + 1], m.segs[4 * s2 + 2], m.segs[4 * s2 + 3])[0]); worst = Math.max(worst, d); }
+    ok(worst <= eps + 1e-9 && nArc > 1 && nArc < 30, `busur eps ${eps}: ${nArc} segmen, simpangan maks ${worst.toFixed(3)}`);
+    // persimpangan di kedua ujung busur tetap (3 ujung bertemu)
+    const ends = Geo.endpointNodes(m.segs, 1e-7).nodes;
+    ok(ends.filter(nd => nd.ends.length === 3).length === 2, 'persimpangan ujung busur tetap 2');
+    // idempoten: digabung lagi tidak berubah
+    const again = Geo.mergeChains(m.segs, m.parent, 1e-7, eps, null);
+    ok(again.joined === 0 && again.segs.length === m.segs.length, 'gabung kedua kali tidak mengubah apa pun');
+  }
+  const m0 = Geo.buildSegmentMap(new Float64Array(arcL), { tol: 0, split: false, merge: 0 });
+  ok(m0.N === 34, 'eps 0: busur tidak digabung (34): ' + m0.N);
+
+  // garis yang ikut unlink tidak digabung
+  const lk = Geo.buildSegmentMap(new Float64Array(split3), { tol: 0, split: false, merge: 1, unlinks: new Set([Geo.pairKey(4, 0)]) });
+  ok(lk.N === 4, 'potongan yang ikut unlink tetap terpisah: ' + lk.N);
+
+  // persegi 8 potongan tanpa garis lain (lingkaran tertutup): sudut-sudut tetap → 4 segmen
+  const sq8 = [0, 0, 5, 0, 5, 0, 10, 0, 10, 0, 10, 5, 10, 5, 10, 10, 10, 10, 5, 10, 5, 10, 0, 10, 0, 10, 0, 5, 0, 5, 0, 0];
+  const q = Geo.buildSegmentMap(new Float64Array(sq8), { tol: 0, split: false, merge: 1 });
+  ok(q.N === 4 && Array.from(q.conn).every(v => v === 2), 'lingkaran persegi → 4 segmen: ' + q.N);
+  // segitiga kecil tertutup yang bisa runtuh < 3 ruas dibiarkan apa adanya
+  const tri = Geo.buildSegmentMap(new Float64Array([0, 0, 1, 0, 1, 0, 0.5, 0.1, 0.5, 0.1, 0, 0]), { tol: 0, split: false, merge: 5 });
+  ok(tri.N === 3, 'lingkaran kecil tidak runtuh: ' + tri.N);
+  // "lollipop": batang + lingkaran kembali ke simpul yang sama
+  const lol = [0, 0, 10, 0, 10, 0, 20, 0, 20, 0, 20, 10, 20, 10, 15, 10, 15, 10, 10, 10, 10, 10, 10, 0];
+  const L1 = Geo.buildSegmentMap(new Float64Array(lol), { tol: 0, split: false, merge: 1 });
+  ok(L1.N === 5 && Geo.endpointNodes(L1.segs, 1e-7).nodes.some(nd => nd.ends.length === 3), 'lollipop: simpul pertemuan tetap, 5 segmen: ' + L1.N);
+  console.log(`gabung potongan: kasus lapangan 5 → 3 segmen = garis utuh; busur, persegi, unlink, idempoten OK`);
+}
+
+// ---------- Uji 4c: J-graph — ruang otomatis dari isian grid + ukuran Hillier ----------
+{
+  const plan = (gap2) => {
+    const W = [0, 0, 15, 0, 0, 5, 15, 5, 0, 0, 0, 5, 15, 0, 15, 5, 5, 0, 5, 2, 5, 3, 5, 5];
+    if (gap2 === 1) W.push(10, 0, 10, 2, 10, 3, 10, 5); else W.push(10, 0, 10, 1, 10, 4, 10, 5);
+    const walls = new Float64Array(W), g = Geo.makeGrid({ x0: 0, y0: 0, x1: 15, y1: 5 }, 0.25);
+    const blocked = Geo.blockCells(g, walls), filled = new Uint8Array(g.w * g.h);
+    Geo.floodFill(g, blocked, filled, Math.floor((2.4 - g.x0) / g.s), Math.floor((2.4 - g.y0) / g.s));
+    return { walls, g, blocked, filled };
+  };
+  const P1 = plan(1);
+  const R1 = Geo.detectRooms(P1.g, P1.blocked, P1.filled, P1.walls, 1.2);
+  const nFill = P1.filled.reduce((a, b) => a + b, 0);
+  ok(R1.k === 3, 'tiga ruang dengan pintu 1 m dikenali: ' + R1.k);
+  ok(R1.rooms.reduce((a, r) => a + r.cells, 0) === nFill, 'semua sel terisi punya nomor ruang');
+  ok(R1.rooms.every(r => r.area > 20 && r.area < 27), 'luas ruang ± 25 m²: ' + R1.rooms.map(r => r.area.toFixed(1)).join(', '));
+  ok(R1.rooms[0].lx < R1.rooms[1].lx && R1.rooms[1].lx < R1.rooms[2].lx, 'penomoran kiri → kanan');
+  ok(JSON.stringify(R1.edges.map(e => [e.a, e.b])) === '[[0,1],[1,2]]', 'hubungan 1–2 dan 2–3: ' + JSON.stringify(R1.edges.map(e => [e.a, e.b])));
+  ok(R1.edges.every(e => e.width >= 0.5 && e.width <= 1.5), 'lebar kontak ≈ lebar pintu: ' + R1.edges.map(e => e.width).join(', '));
+  for (let c = 0; c < R1.label.length; c++) if (R1.label[c] >= 0) { const x = P1.g.x0 + ((c % P1.g.w) + 0.5) * P1.g.s; if ((x < 4.5 && R1.label[c] !== 0) || (x > 5.5 && x < 9.5 && R1.label[c] !== 1) || (x > 10.5 && R1.label[c] !== 2)) { ok(false, 'sel di ruang yang salah pada x = ' + x); break; } }
+  // bukaan 3 m lebih lebar dari pintu maks. 1,2 m → ruang 2 dan 3 menyatu; dengan pintu maks. 3,5 m terpisah lagi
+  const P3 = plan(3);
+  ok(Geo.detectRooms(P3.g, P3.blocked, P3.filled, P3.walls, 1.2).k === 2, 'bukaan lebar menyatukan ruang');
+  ok(Geo.detectRooms(P3.g, P3.blocked, P3.filled, P3.walls, 3.5).k === 3, 'pintu maks. 3,5 m memisahkan bukaan 3 m');
+
+  // ukuran J-graph pada graf yang bisa dihitung tangan
+  const E = (...p) => p.map(([a, b]) => ({ a, b }));
+  const path = Geo.jgraph(4, E([0, 1], [1, 2], [2, 3]), 0);
+  ok(JSON.stringify(Array.from(path.depth)) === '[0,1,2,3]', 'kedalaman lintasan 0,1,2,3');
+  ok(path.td[0] === 6 && near(path.md[0], 2) && near(path.ra[0], 1) && near(dValue(4), 1 / 3) && near(path.rra[0], 3) && near(path.integ[0], 1 / 3), 'TD, MD, RA, RRA, integrasi root lintasan');
+  ok(near(path.integ[1], integrationHH(path.td[1], 4)), 'integrasi = rumus HH VGA');
+  ok(path.type.join('') === 'abba' && path.rings === 0 && path.maxDepth === 3, 'tipe a/b pada pohon: ' + path.type.join(''));
+  const star = Geo.jgraph(4, E([0, 1], [0, 2], [0, 3]), 0);
+  ok(near(star.ctrl[0], 3) && near(star.ctrl[1], 1 / 3), 'control value bintang');
+  const ring = Geo.jgraph(4, E([0, 1], [1, 2], [2, 3], [3, 0]), 0);
+  ok(ring.type.join('') === 'cccc' && ring.rings === 1 && JSON.stringify(Array.from(ring.depth)) === '[0,1,2,1]', 'cincin: tipe c, satu cincin');
+  const bow = Geo.jgraph(5, E([0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 0]), 0);
+  ok(bow.type.join('') === 'dcccc' && bow.rings === 2, 'dua cincin bersinggungan: pusat tipe d: ' + bow.type.join(''));
+  const k4 = Geo.jgraph(4, E([0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]), 2);
+  ok(k4.type.join('') === 'dddd' && k4.rings === 3 && near(k4.ringiness, 1), 'K4: semua tipe d, 3 cincin');
+  const mix = Geo.jgraph(6, E([0, 1], [1, 2], [2, 0], [2, 3], [3, 4]), 0);
+  ok(mix.type.join('') === 'cccba–' && mix.unreach === 1 && mix.comps === 2, 'cincin + ekor + ruang terpisah: ' + mix.type.join(''));
+  const L = Geo.jgraphLayout(6, E([0, 1], [1, 2], [2, 0], [2, 3], [3, 4]), mix.depth);
+  ok(L.rows.length === 4 && L.rows[0][0] === 0 && L.unreach[0] === 5, 'tata letak per kedalaman');
+  console.log(`J-graph: 3 ruang dari isian grid, bukaan lebar menyatu, ukuran HH, tipe a/b/c/d, control OK`);
+}
+
+// ---------- Uji 4d: perbaikan jalur isovist (titik di dalam kolom, ruas menembus dinding) ----------
+{
+  // dua ruang 5 × 5 m, dinding x = 5 dengan pintu y 2–3; kolom 1 × 1 m di ruang kanan; ruang ketiga tertutup (x 10–15)
+  const W = [0, 0, 15, 0, 0, 5, 15, 5, 0, 0, 0, 5, 15, 0, 15, 5, 5, 0, 5, 2, 5, 3, 5, 5, 10, 0, 10, 5,
+    7, 3.5, 8, 3.5, 8, 3.5, 8, 4.5, 8, 4.5, 7, 4.5, 7, 4.5, 7, 3.5];
+  const walls = new Float64Array(W), g = Geo.makeGrid({ x0: 0, y0: 0, x1: 15, y1: 5 }, 0.25);
+  const blocked = Geo.blockCells(g, walls), filled = new Uint8Array(g.w * g.h);
+  Geo.floodFill(g, blocked, filled, Math.floor((2.4 - g.x0) / g.s), Math.floor((2.4 - g.y0) / g.s));
+  Geo.floodFill(g, blocked, filled, Math.floor((12.4 - g.x0) / g.s), Math.floor((2.4 - g.y0) / g.s));
+  const cellOf = (p) => Math.floor((p[1] - g.y0) / g.s) * g.w + Math.floor((p[0] - g.x0) / g.s);
+  const crossAny = (P) => { for (let i = 0; i + 1 < P.length; i++) for (let k = 0; k < walls.length; k += 4) { const o = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax); const [a, b] = [P[i], P[i + 1]]; const d1 = o(a[0], a[1], b[0], b[1], W[k], W[k + 1]), d2 = o(a[0], a[1], b[0], b[1], W[k + 2], W[k + 3]), d3 = o(W[k], W[k + 1], W[k + 2], W[k + 3], a[0], a[1]), d4 = o(W[k], W[k + 1], W[k + 2], W[k + 3], b[0], b[1]); if (d1 * d2 < 0 && d3 * d4 < 0) return i; } return -1; };
+  // ruas 1–2 menembus dinding x = 5
+  const P = [[2.4, 4.6], [6.2, 4.4]];
+  ok(crossAny(P) === 0, 'kasus uji: ruas menembus dinding');
+  const F = Geo.fixPath(P, g, blocked, filled, walls, 2);
+  ok(F.fixed.length === 1 && !F.failed.length && crossAny(F.pts) < 0, 'ruas diperbaiki lewat pintu: ' + JSON.stringify(F.pts.map(p => p.map(v => +v.toFixed(2)))));
+  ok(F.pts.length >= 3 && F.pts.length <= 5 && F.pts[0][0] === 2.4 && F.pts[F.pts.length - 1][0] === 6.2, 'titik awal & akhir tetap, 1–3 titik belok');
+  ok(F.pts.slice(1, -1).every(p => filled[cellOf(p)] && p[1] > 1.5 && p[1] < 3.5), 'titik belok di sel terisi dekat pintu');
+  ok(F.pts.slice(1, -1).every((p, i, A) => i === A.length - 1 || !Geo.segHitsWalls(p[0], p[1], A[i + 1][0], A[i + 1][1], walls)), 'ruas antartitik belok tidak menyentuh dinding');
+  // titik di dalam kolom → pindah ke sel terisi terdekat; jalur lurus tanpa masalah tidak berubah
+  const Q = Geo.fixPath([[6, 1], [7.5, 4]], g, blocked, filled, walls, 2);
+  ok(Q.moved.length === 1 && Q.moved[0] === 1 && filled[cellOf(Q.pts[1])] && Math.hypot(Q.pts[1][0] - 7.5, Q.pts[1][1] - 4) <= 1.2, 'titik di dalam kolom dipindah: ' + JSON.stringify(Q.pts[1]));
+  const ok0 = Geo.fixPath([[1, 1], [4, 4]], g, blocked, filled, walls, 2);
+  ok(!ok0.moved.length && !ok0.fixed.length && ok0.pts.length === 2, 'jalur tanpa masalah tidak berubah');
+  // ruang tertutup tanpa pintu → dilaporkan, tidak dipaksa
+  const X = Geo.fixPath([[7.5, 1], [12.5, 1]], g, blocked, filled, walls, 2);
+  ok(X.failed.length === 1 && X.failed[0] === 0, 'ruas ke ruang tertutup dilaporkan gagal');
+  // A*: rute sel tidak pernah menembus dinding dan panjangnya minimal (bandingkan Dijkstra brute force)
+  const c0 = cellOf([1.1, 4.1]), c1 = cellOf([8.9, 4.4]);
+  const R = Geo.gridRoute(g, blocked, filled, c0, c1);
+  const cut = Geo.linkBlocked(g, blocked);
+  ok(R && R[0] === c0 && R[R.length - 1] === c1 && R.every((c, i) => i === 0 || !cut(R[i - 1], c)), 'rute A* bersambung tanpa menembus dinding');
+  const cost = (A) => A.reduce((t, c, i) => i ? t + Math.hypot(c % g.w - A[i - 1] % g.w, ((c / g.w) | 0) - ((A[i - 1] / g.w) | 0)) : 0, 0);
+  const dist = new Float64Array(g.w * g.h).fill(Infinity); dist[c0] = 0; const seen = new Uint8Array(g.w * g.h);
+  for (;;) { let u = -1, bu = Infinity; for (let c = 0; c < dist.length; c++) if (!seen[c] && dist[c] < bu) { bu = dist[c]; u = c; } if (u < 0 || u === c1) break; seen[u] = 1; const i = u % g.w, j = (u / g.w) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= g.w || nj >= g.h) continue; const v = nj * g.w + ni; if (!filled[v] || cut(u, v)) continue; const nd = bu + (di && dj ? Math.SQRT2 : 1); if (nd < dist[v]) dist[v] = nd; } }
+  ok(near(cost(R), dist[c1], 1e-9), `rute A* terpendek: ${cost(R).toFixed(4)} = ${dist[c1].toFixed(4)}`);
+  ok(Geo.pullString([[1, 1], [2, 1], [3, 1], [4, 1]], walls).length === 0, 'rute lurus tanpa titik belok');
+  console.log('perbaikan jalur: ruas lewat pintu, titik keluar dari kolom, ruang tertutup dilaporkan, A* terpendek OK');
+}
+
+// ---------- Uji 4e: isovist cepat (1.9.0) = isovist lengkap, + kasus analitik & regresi ----------
+{
+  const rnd = (() => { let a = 12345; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+  const pad = (b) => { const p = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1e-3 + 1e-6; return { x0: b.x0 - p, y0: b.y0 - p, x1: b.x1 + p, y1: b.y1 + p }; };
+  const relErr = (a, b, sc) => Math.abs(a - b) / Math.max(sc || 1e-9, Math.abs(b));
+  // panjang tepi tersembunyi sejati (brute force): tepi poligon isovist yang TIDAK terletak pada garis dinding mana pun
+  const trueOcc = (xs, ys, m, segs) => {
+    let occ = 0;
+    for (let q = 0; q < m; q++) {
+      const q2 = (q + 1) % m, x1 = xs[q], y1 = ys[q], x2 = xs[q2], y2 = ys[q2], L = Math.hypot(x2 - x1, y2 - y1);
+      if (L < 1e-9) continue;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; let on = false;
+      for (let k = 0; k < segs.length && !on; k += 4) {
+        const ax = segs[k], ay = segs[k + 1], ex = segs[k + 2] - ax, ey = segs[k + 3] - ay, l2 = ex * ex + ey * ey; if (l2 < 1e-18) continue;
+        const t = ((mx - ax) * ex + (my - ay) * ey) / l2; if (t < -1e-9 || t > 1 + 1e-9) continue;
+        if (Math.hypot(ax + t * ex - mx, ay + t * ey - my) < 1e-7 * (1 + Math.hypot(mx, my))) on = true;
+      }
+      if (!on) occ += L;
+    }
+    return occ;
+  };
+  const rotBox = (cx, cy, w, h, a) => { const c = Math.cos(a), s = Math.sin(a), P = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]); const o = []; for (let i = 0; i < 4; i++) o.push(...P[i], ...P[(i + 1) % 4]); return o; };
+  const plans = [
+    ['bangunan acak tidak bertumpuk', () => { const w = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (rnd() < 0.7) w.push(...rotBox(i * 12 + 6, j * 12 + 6, 2 + rnd() * 2.5, 2 + rnd() * 2.5, rnd() * Math.PI)); w.push(0, 0, 120, 0, 120, 0, 120, 120, 120, 120, 0, 120, 0, 120, 0, 0); return w; }],
+    ['bangunan bertumpuk (silangan, ala OSM)', () => { const w = []; for (let k = 0; k < 160; k++) w.push(...rotBox(rnd() * 150, rnd() * 150, 1 + rnd() * 6, 1 + rnd() * 6, rnd() * Math.PI)); return w; }],
+    // aula besar dengan kolom kecil jarang: kolom jauh berada di dalam baji yang ditutup dinding aula —
+    // menguji bahwa sel DI DEPAN dinding penutup tidak pernah dilewati
+    ['aula 200 m berkolom kecil jarang', () => { const w = [0, 0, 200, 0, 200, 0, 200, 200, 200, 200, 0, 200, 0, 200, 0, 0]; for (let k = 0; k < 60; k++) w.push(...rotBox(5 + rnd() * 190, 5 + rnd() * 190, 0.15 + rnd() * 0.3, 0.15 + rnd() * 0.3, rnd() * Math.PI)); return w; }]
+  ];
+  for (const [name, mk] of plans) {
+    const walls = Float64Array.from(mk()), bb = pad(Geo.bboxOf([walls])), C = isoPrep(walls, bb);
+    let worst = 0, worstOcc = 0, n = 0, tF = 0, tR = 0;
+    for (let k = 0; k < 120; k++) {
+      const ox = bb.x0 + rnd() * (bb.x1 - bb.x0), oy = bb.y0 + rnd() * (bb.y1 - bb.y0);
+      const t0 = process.hrtime.bigint(); const f = isoFastMeasures(C, ox, oy); const fx = Array.from(C.xs.subarray(0, f.m)), fy = Array.from(C.ys.subarray(0, f.m));
+      const t1 = process.hrtime.bigint(); const r = isoRefMeasures(C, ox, oy); const t2 = process.hrtime.bigint();
+      tF += Number(t1 - t0); tR += Number(t2 - t1); n++;
+      const e = Math.max(relErr(f.area, r.area), relErr(f.per, r.per), relErr(f.maxr, r.maxr), relErr(f.minr, r.minr), relErr(f.driftMag, r.driftMag, Math.max(1, r.per)), relErr(f.occ, r.occ, Math.max(1, r.per)));
+      worst = Math.max(worst, e);
+      worstOcc = Math.max(worstOcc, Math.abs(f.occ - trueOcc(fx, fy, f.m, C.all)));
+    }
+    console.log(`isovist cepat vs lengkap (${name}, ${walls.length / 4} dinding, ${C.splits} silangan): selisih relatif maks ${worst.toExponential(1)}, oklusivitas vs brute force ${worstOcc.toExponential(1)} m, ${(tR / tF).toFixed(1)}× lebih cepat`);
+    ok(worst < 1e-5, `isovist cepat = lengkap (${name}), selisih ${worst}`);
+    ok(worstOcc < 1e-6, `oklusivitas = panjang tepi tersembunyi sejati (${name}), selisih ${worstOcc} m`);
+  }
+  // analitik: ruang 10×10 dengan kolom 2×2 di tengah, titik (2,5)
+  {
+    const w = [0, 0, 10, 0, 10, 0, 10, 10, 10, 10, 0, 10, 0, 10, 0, 0, 4, 4, 6, 4, 6, 4, 6, 6, 6, 6, 4, 6, 4, 6, 4, 4];
+    const g = Geo.isovist(2, 5, w, Geo.bboxOf([w]));
+    // bayangan kolom: trapesium dari tepi belakang kolom (x=6, y 4..6) ke dinding x=10: y = 5 ± 4·(1/2)·... lewat sudut (4,4)/(4,6)
+    // sinar dari (2,5) lewat (4,4) mengenai x=10 di y = 5 − 4 = 1; lewat (4,6) di y = 9. Bayangan = poligon (4,4)(4,6)… dipotong kolom:
+    // daerah tak terlihat = kolom + trapesium (6,4)-(6,6) … (10,9)-(10,1) dengan sisi miring; luasnya = trapesium (4,4)(4,6)(10,9)(10,1) − 0 (kolom sendiri bagian darinya)
+    const shadow = 0.5 * (2 + 8) * 6;   // trapesium x 4→10, tinggi bawah 2 dan atas 8
+    // toleransi 10⁻⁵ relatif: seperti depthmapX, sinar diarahkan ε = 10⁻⁶ rad di samping setiap sudut, sehingga
+    // sudut bayangan bergeser ≈ ε·r (di sini ≈ 10⁻⁵ m) — sifat metode, sama pada metode cepat dan lengkap
+    ok(near(g.area, 100 - shadow, 1e-5), `isovist analitik ruang berkolom: luas ${g.area} = ${100 - shadow}`);
+    // oklusivitas = dua tepi radial dari sudut kolom (4,4)→(10,1) dan (4,6)→(10,9)
+    ok(near(g.occlusivity, 2 * Math.hypot(6, 3), 1e-5), `isovist analitik: oklusivitas ${g.occlusivity} = 2·√45`);
+    ok(near(g.maxRadial, Math.hypot(8, 5), 1e-12) && near(g.minRadial, 2, 1e-12), 'isovist analitik: radial maks/min');
+  }
+  // rentang sudut persegi dari 2 sudut pembatas = rentang dari keempat sudut (atan2 penuh), 50 000 persegi acak
+  {
+    let bad = 0, n = 0;
+    for (let k = 0; k < 50000; k++) {
+      const x0 = rnd() * 10 - 5, y0 = rnd() * 10 - 5, x1 = x0 + rnd() * 3 + 0.01, y1 = y0 + rnd() * 3 + 0.01, ox = rnd() * 14 - 7, oy = rnd() * 14 - 7;
+      if (ox >= x0 && ox <= x1 && oy >= y0 && oy <= y1) continue; n++;
+      const ac = Math.atan2((y0 + y1) / 2 - oy, (x0 + x1) / 2 - ox); let dlo = 0, dhi = 0;
+      for (let q = 0; q < 4; q++) { let d = Math.atan2((q < 2 ? y0 : y1) - oy, (q & 1 ? x1 : x0) - ox) - ac; if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; dlo = Math.min(dlo, d); dhi = Math.max(dhi, d); }
+      const sp = W.isoRectSpan(x0 - ox, x1 - ox, y0 - oy, y1 - oy);
+      let dl = sp[0] - (ac + dlo); dl = ((dl % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+      if (Math.abs((sp[1] - sp[0]) - (dhi - dlo)) > 1e-12 || Math.abs(dl) > 1e-12) bad++;
+    }
+    ok(bad === 0, `rentang sudut persegi (2 sudut pembatas) = 4 sudut: ${bad} beda dari ${n}`);
+  }
+  // regresi: dinding tepat di tepi kanan/atas kotak grid dulu tidak terdaftar (sinar menembus ruang)
+  {
+    const w = new Float64Array([0, 0, 40, 0, 40, 0, 40, 40, 40, 40, 0, 40, 0, 40, 0, 0]);
+    const G = buildSegGrid(w, { x0: 0, y0: 0, x1: 40, y1: 40 }, 10);
+    const hitR = castRay(G, 20, 20, 1, 0, 1e9), hitT = castRay(G, 20, 20, 0, 1, 1e9);
+    ok(near(hitR, 20, 1e-12) && near(hitT, 20, 1e-12), `sinar ke dinding tepi kanan/atas kotak grid mengenai dinding (${hitR}, ${hitT})`);
+  }
+  // dinding yang bersilangan dipecah: titik silang menjadi sudut poligon yang tepat
+  {
+    const w = new Float64Array([0, 0, 10, 0, 10, 0, 10, 10, 10, 10, 0, 10, 0, 10, 0, 0, 2, 2, 8, 8, 2, 8, 8, 2]);
+    const S2 = isoSplitWalls(w, { x0: -1, y0: -1, x1: 11, y1: 11 });
+    ok(S2.splits === 1 && S2.segs.length === (4 + 4) * 4, 'silang X dipecah di (5,5) menjadi 4 ruas');
+    // dari (5,1) lengan bawah X membentuk huruf V: poligon tepat = (10,0)(10,8/3)(8,2)(5,5)(2,2)(0,8/3)(0,0)
+    // luas = persegi 10×2 + segitiga V 9 + dua serpih 2/3 = 30,333…; titik silang (5,5) HARUS menjadi sudut poligon
+    const g = Geo.isovist(5, 1, w, Geo.bboxOf([w]));
+    ok(near(g.area, 20 + 9 + 4 / 3, 1e-5), `silang X: luas isovist ${g.area} = 30,333…`);
+    ok(g.pts.some(p => Math.hypot(p[0] - 5, p[1] - 5) < 1e-9), 'silang X: titik silang (5,5) menjadi sudut poligon');
+    ok(near(g.occlusivity, 2 * Math.hypot(2, 2 / 3), 1e-5), `silang X: oklusivitas ${g.occlusivity} = 2·√(4+4/9)`);
+  }
 }
 
 // ---------- Uji 5: DXF roundtrip ----------
@@ -273,6 +533,88 @@ function setupVGA(walls, s, seedX, seedY) {
     ok(R.counts.minor === 1 && R.counts.building === 2 && R.layers.get('OSM_JALAN_LINGKUNGAN').segs.length === 8 && R.layers.get('OSM_BANGUNAN').segs.length === 12, 'OSM XML → layer');
   }
   console.log('osm: proyeksi, potong bbox, kategori OK');
+}
+// ---------- GIF: kodekan lalu baca ulang dengan pembaca GIF terpisah (round-trip) ----------
+{
+  function gifDecode(bytes) {
+    let p = 0; const u8 = () => bytes[p++], u16 = () => bytes[p++] | (bytes[p++] << 8);
+    const sig = String.fromCharCode(...bytes.subarray(0, 6)); p = 6;
+    const W = u16(), H = u16(), pk = u8(); p += 2;
+    const gsz = pk & 0x80 ? 3 * (1 << ((pk & 7) + 1)) : 0, pal = bytes.subarray(p, p + gsz); p += gsz;
+    const canvas = new Uint8Array(W * H), frames = []; let delay = 0, loop = null;
+    while (p < bytes.length) {
+      const b = u8();
+      if (b === 0x3B) break;
+      if (b === 0x21) {
+        const label = u8();
+        if (label === 0xF9) { u8(); u8(); delay = u16(); u8(); u8(); }
+        else { while (true) { const n = u8(); if (!n) break; if (label === 0xFF && n === 3) loop = bytes[p + 1] | (bytes[p + 2] << 8); p += n; } }
+        continue;
+      }
+      if (b !== 0x2C) throw new Error('blok tak dikenal ' + b);
+      const x = u16(), y = u16(), w = u16(), h = u16(); u8();
+      const minCode = u8(); const data = [];
+      while (true) { const n = u8(); if (!n) break; for (let i = 0; i < n; i++) data.push(bytes[p + i]); p += n; }
+      // dekoder LZW baku
+      const clear = 1 << minCode, eoi = clear + 1; let size = minCode + 1, next = eoi + 1, prev = -1;
+      const pre = new Int32Array(4096), suf = new Uint8Array(4096), len = new Int32Array(4096);
+      for (let i = 0; i < clear; i++) { pre[i] = -1; suf[i] = i; len[i] = 1; }
+      const out = []; let bit = 0;
+      const str = c => { const s = new Array(len[c]); for (let i = len[c] - 1; i >= 0; i--) { s[i] = suf[c]; c = pre[c]; } return s; };
+      while (true) {
+        let c = 0; for (let i = 0; i < size; i++, bit++) c |= ((data[bit >> 3] >> (bit & 7)) & 1) << i;
+        if (c === clear) { size = minCode + 1; next = eoi + 1; prev = -1; continue; }
+        if (c === eoi) break;
+        if (prev < 0) { out.push(...str(c)); prev = c; continue; }
+        let e;
+        if (c < next) { e = str(c); if (next < 4096) { pre[next] = prev; suf[next] = e[0]; len[next] = len[prev] + 1; next++; } }
+        else { const ps = str(prev); e = ps.concat([ps[0]]); pre[next] = prev; suf[next] = ps[0]; len[next] = len[prev] + 1; next++; }
+        out.push(...e); prev = c;
+        if (next === (1 << size) && size < 12) size++;
+      }
+      if (out.length !== w * h) throw new Error('jumlah piksel ' + out.length + ' ≠ ' + w * h);
+      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) canvas[(y + yy) * W + x + xx] = out[yy * w + xx];
+      frames.push({ idx: Uint8Array.from(canvas), delay });
+    }
+    return { sig, W, H, pal, frames, loop };
+  }
+  // bingkai uji: latar berpola + persegi bergerak + derau (memaksa tabel LZW penuh → kode clear)
+  const W = 97, H = 61, nCol = 200;
+  let sd = 3; const rnd = () => ((sd = (sd * 48271) % 2147483647) / 2147483647);
+  const frames = [];
+  for (let f = 0; f < 6; f++) {
+    const a = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) a[i] = ((i % W) >> 3) + ((i / W | 0) >> 3) * 13;
+    for (let y = 10; y < 30; y++) for (let x = 5 + f * 9; x < 25 + f * 9; x++) a[y * W + x] = 150 + f;
+    if (f === 3) for (let i = 0; i < W * H; i++) a[i] = Math.floor(rnd() * nCol);
+    frames.push(a);
+  }
+  frames.push(Uint8Array.from(frames[5]));   // bingkai sama persis → persegi 1×1
+  const pal = new Uint8Array(nCol * 3); for (let i = 0; i < pal.length; i++) pal[i] = (i * 37) & 255;
+  const GW = Geo.GifWriter(W, H, pal, nCol, { loop: true });
+  frames.forEach((a, i) => GW.frame(a, 10 + i));
+  const parts = GW.finish(), bytes = new Uint8Array(parts.reduce((s, a) => s + a.length, 0));
+  { let o = 0; for (const a of parts) { bytes.set(a, o); o += a.length; } }
+  const D = gifDecode(bytes);
+  ok(D.sig === 'GIF89a' && D.W === W && D.H === H && D.loop === 0, 'GIF: header/loop');
+  ok(D.frames.length === frames.length, 'GIF: jumlah bingkai ' + D.frames.length);
+  ok(D.frames.every((fr, i) => fr.delay === 10 + i && fr.idx.every((v, j) => v === frames[i][j])), 'GIF: semua piksel semua bingkai kembali persis');
+  ok(D.pal.length === 256 * 3 && pal.every((v, i) => D.pal[i] === v), 'GIF: palet');
+  // palet median cut: warna yang sedikit tetap persis; ≤ 256 warna
+  const px = new Uint8ClampedArray(4 * 1000);
+  const cols = [[255, 0, 0], [0, 128, 255], [20, 20, 20], [250, 250, 250], [255, 179, 64]];
+  for (let i = 0; i < 1000; i++) { const c = cols[i % cols.length]; px.set([c[0], c[1], c[2], 255], 4 * i); }
+  const P = Geo.gifPalette([px], 256);
+  ok(P.n === cols.length, 'palet: jumlah warna ' + P.n);
+  const ix = Geo.gifIndexer(P.pal, P.n)(px, new Uint8Array(1000));
+  let pe = 0; for (let i = 0; i < 1000; i++) { const c = cols[i % cols.length]; for (let k = 0; k < 3; k++) pe = Math.max(pe, Math.abs(P.pal[3 * ix[i] + k] - c[k])); }
+  ok(pe === 0, 'palet: warna sedikit dipetakan persis, galat ' + pe);
+  const grad = new Uint8ClampedArray(4 * 256 * 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) grad.set([x, y, (x + y) >> 1, 255], 4 * (y * 256 + x));
+  const P2 = Geo.gifPalette([grad], 256), ix2 = Geo.gifIndexer(P2.pal, P2.n)(grad, new Uint8Array(65536));
+  let err = 0; for (let i = 0; i < 65536; i++) for (let k = 0; k < 3; k++) err += Math.abs(P2.pal[3 * ix2[i] + k] - grad[4 * i + k]);
+  ok(P2.n === 256 && err / (65536 * 3) < 8, 'palet gradien: 256 warna, galat rata-rata ' + (err / 65536 / 3).toFixed(2));
+  console.log(`GIF: ${frames.length} bingkai, ${bytes.length} byte, dibaca ulang persis; palet gradien galat ${(err / 65536 / 3).toFixed(2)}`);
 }
 // ---------- statistik: distribusi χ², diagnostik regresi (laporan) ----------
 {

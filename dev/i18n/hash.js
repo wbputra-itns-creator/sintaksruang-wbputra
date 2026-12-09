@@ -22,6 +22,8 @@ const ID_WORDS = new Set(('yang dan di ke dari untuk dengan tidak atau ini itu a
   'kanan kiri tepi sisi sudut ujung pangkal persimpangan simpul sisi persegi lingkaran poligon titik garis bidang ruang luas keliling ' +
   'warna skema legenda balik otomatis label perbandingan pembanding latar kecerahan peta latar satelit ' +
   'atribut rentang terpilih transformasi penjelasan maks hasil validasi waktu pengaturan selesai jalankan isi kolom tabel gambar analisis kesimpulan metode rumus nilai ukuran uji hubungan tafsiran tutup').split(/\s+/));
+// kata tambahan (1.5.0): kalimat tooltip pendek yang sebelumnya lolos dari pendeteksi
+for (const w of 'tekan kapan saja hasilnya merah jalur utama seberapa pandangan orang mirip manusia rumah sekolah galeri sakit jelajah buat butuh'.split(' ')) ID_WORDS.add(w);
 const ID_MORPH = /^(meng|meny|mem|men|ber|ter|per|peng|pem|pen)[a-z]{4,}$|^[a-z]{3,}(kan|nya)$|^di[a-z]{3,}(kan|i)$/;
 function looksIndonesian(t) {
   if (!t || t.length < 2) return false;

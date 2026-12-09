@@ -1,17 +1,16 @@
 {
-  "version": "1.4.0",
-  "build": "bbc7986c82ea",
+  "version": "1.9.0",
+  "build": "c427f0a08f54",
   "date": "Desember 2026",
   "notes": [
-    "Pilihan bahasa antarmuka ID / EN; bahasa utama tetap Bahasa Indonesia",
-    "Menu Laporan → Cetak laporan (A4) untuk karya tulis ilmiah dan jurnal",
-    "Kesimpulan otomatis setiap analisis di panel kanan",
-    "Notifikasi pembaruan dengan tombol Refresh"
+    "Properti isovist VGA jauh lebih cepat untuk peta besar, hasilnya sama.",
+    "Validasi otomatis setiap kali VGA dijalankan.",
+    "Perkiraan waktu VGA kini diukur, bukan ditebak.",
+    "Kawasan kota dari OSM: centang Properti isovist dihilangkan otomatis."
   ],
   "notes_en": [
-    "Interface language switch ID / EN (Indonesian stays the main language)",
-    "New Report menu: A4 print-ready report with maps, formulas, algorithms, scatter plots, data, validation, method discussion and conclusions",
-    "Automatic conclusions for every analysis in the right panel",
-    "Update notification with a Refresh button"
+    "Isovist properties in VGA are much faster on large maps (about 6–15× on city-like maps), with identical results; 12 sample cells are re-checked automatically after every run",
+    "The VGA time estimate is now measured on your computer and includes the number of walls; long runs show a warning with the option to run without isovist properties or with larger cells",
+    "For urban areas from OSM, \"Isovist properties\" is unchecked automatically, and the tooltip and (i) explain why"
   ]
 }

@@ -40,7 +40,7 @@ const INFO = {
   vgaGlobal: ['Ukuran global', `<p>Dihitung dari jalur visual terpendek ke <b>semua</b> sel (atau sampai radius):</p><ul><li><b>Visual Mean Depth</b> (<i>L̄</i>): rata-rata langkah visual; rendah = mudah terlihat dari mana-mana.</li><li><b>Visual Integration [HH]</b>: kebalikan mean depth yang dinormalisasi; tinggi = terintegrasi.</li><li><b>Node Count</b>, <b>Entropy</b>, <b>Relativised Entropy</b>.</li></ul>`],
   vgaRadius: ['Radius VGA', RADIUS_TXT.vga],
   vgaLocal: ['Ukuran lokal', `<ul><li><b>Clustering coefficient</b> <i>C</i>: proporsi pasangan titik dalam isovist yang juga saling melihat. Tinggi di ruang cembung/tertutup; rendah di persimpangan — titik pengambilan keputusan saat bergerak (Turner dkk. 2001).</li><li><b>Control</b>: tinggi bila titik melihat banyak ruang yang masing-masing hanya melihat sedikit (contoh: pusat panopticon).</li><li><b>Controllability</b>: tinggi bila titik mudah "diawasi" dari sekitarnya.</li></ul><p>Lebih lambat untuk ruang terbuka yang luas.</p>`],
-  vgaIso: ['Properti isovist', `<p>Isovist = poligon area yang terlihat dari satu titik (Benedikt 1979). Diukur untuk setiap sel:</p><ul><li><b>Area</b>, <b>Perimeter</b>; <b>Compactness</b> = 4πA/P² (1 = lingkaran).</li><li><b>Occlusivity</b>: panjang tepi isovist yang bukan dinding — "tepi tersembunyi" yang mengundang eksplorasi.</li><li><b>Drift</b>: jarak & arah dari titik ke titik berat isovist — arah tarikan pandangan.</li><li><b>Max/Min Radial</b>: jarak pandang terjauh/terdekat.</li></ul>`],
+  vgaIso: ['Properti isovist', `<p>Isovist = poligon area yang terlihat dari satu titik (Benedikt 1979). Diukur untuk setiap sel:</p><ul><li><b>Area</b>, <b>Perimeter</b>; <b>Compactness</b> = 4πA/P² (1 = lingkaran).</li><li><b>Occlusivity</b>: panjang tepi isovist yang bukan dinding — "tepi tersembunyi" yang mengundang eksplorasi.</li><li><b>Drift</b>: jarak & arah dari titik ke titik berat isovist — arah tarikan pandangan.</li><li><b>Max/Min Radial</b>: jarak pandang terjauh/terdekat.</li></ul><p class="rad"><b>Kawasan kota dari OSM: hilangkan centang ini.</b> Waktu hitung isovist bergantung pada banyaknya garis dinding, bukan hanya jumlah sel. Denah bangunan punya puluhan–ratusan dinding; satu kawasan kota bisa puluhan ribu, sehingga tahap ini bisa memakan puluhan menit. Integrasi, connectivity, dan ukuran lokal tetap dihitung tanpa centang ini. Untuk melihat isovist kota, pakai alat <b>Isovist</b> di titik-titik yang menarik saja. Saat OSM disisipkan, centang ini dihilangkan otomatis.</p><p><b>Perkiraan waktu</b> diukur langsung di komputer Anda: sebelum VGA berjalan, graf visibilitas dihitung untuk ≤ 16 sel asal contoh dan isovist untuk ≤ 24 sel contoh (keduanya bergantung pada banyaknya dinding). Bila perkiraan lebih dari 30 detik, aplikasi menawarkan ukuran sel lebih besar atau — bila isovist cukup berat — menjalankan VGA tanpa properti isovist.</p><p><b>Validasi otomatis</b>: setelah tahap ini, 12 sel contoh dihitung ulang dengan metode lengkap (sinar ke semua ujung dinding) dan dibandingkan; hasilnya muncul sebagai pesan dan di laporan. Metode cepat hanya melewati ujung dinding yang pasti tertutup dinding lain, jadi hasilnya sama — lihat <code>docs/KESESUAIAN_DEPTHMAPX.md</code>.</p>`],
   vgaStep: ['Step depth dari sel terpilih', `<ul><li><b>Visual</b>: jumlah langkah visual dari sel asal (1 = terlihat langsung).</li><li><b>Metric</b>: jarak terpendek (m) melalui graf visibilitas, ditambah sudut belokan total dan jarak garis lurus.</li><li><b>Angular</b>: total belokan (90° = 1).</li></ul><p>Pilih sel asal dengan alat Pilih (klik, Shift+seret untuk area).</p>`],
   axTol: ['Toleransi sambungan', `<p>Jarak maksimum agar dua garis yang hampir bersentuhan dianggap terhubung. Biarkan <b>0</b> bila garis axial digambar saling memotong (gunakan <em>snap</em> di CAD). Isi nilai kecil (mis. 0,05) bila ada celah gambar.</p>`],
   axRadii: ['Radius axial (n, R2, R3 …)', RADIUS_TXT.axial],
@@ -50,6 +50,20 @@ const INFO = {
   axCompat: ['Samakan dengan depthmapX 0.8.0', `<p>Rilis Windows depthmapX 0.8.0 mengisi <em>Integration [P-value]</em> dengan nilai [HH] dan memakai kedalaman maksimum berbeda untuk <em>RA [Penn]</em>. Bawaan aplikasi mengikuti kode sumber terbaru; centang ini bila ingin angka persis sama dengan program desktop 0.8.0.</p>`],
   link: ['Link / Unlink', `<p><b>Unlink</b>: dua garis yang berpotongan di gambar tetapi tidak tersambung di kenyataan (jalan layang, terowongan) — klik garis 1 lalu garis 2; muncul lingkaran merah. <b>Link</b>: sambungan tanpa perpotongan (tangga/lift antar lantai) — garis hijau. Unlink juga berlaku saat membuat peta segmen.</p>`],
   segSrc: ['Sumber segmen', `<p><b>Garis axial</b>: dipotong di setiap perpotongan (tutorial UCL). <b>As jalan</b>: garis tengah jalan dari GIS/OpenStreetMap, sambungan di ujung garis (simpul).</p>`],
+  segMerge: ['Gabungkan potongan jalan segaris', `<p>Data jalan OpenStreetMap sering memotong <b>satu jalan lurus menjadi beberapa potongan</b>, misalnya di tempat jembatan kecil, nama jalan berubah, atau ada titik bantu. Tanpa persimpangan pun, setiap potongan menjadi segmen sendiri. Akibatnya satu jalan tampil dengan beberapa warna: potongan dekat persimpangan mendapat <i>choice</i> tinggi, sisanya rendah.</p>
+<p><b>Cara kerja</b> (bisa diperiksa, kode <code>Geo.mergeChains</code> di <code>geom.js</code>):</p>
+<ol><li>Cari <b>titik sambung semu</b>: titik tempat tepat 2 ujung potongan bertemu dan tidak ada garis lain. Persimpangan (3 ujung atau lebih) dan ujung buntu tidak pernah diubah.</li>
+<li>Potongan yang tersambung lewat titik semu dirangkai menjadi satu garis berbelok-belok.</li>
+<li>Garis itu disederhanakan dengan algoritma <b>Douglas–Peucker</b> (1973): titik belok yang menyimpang kurang dari <b>simpangan maks.</b> dibuang. Belokan nyata yang lebih besar tetap menjadi batas segmen.</li></ol>
+<p><b>Simpangan maks. 1 m</b> cocok untuk OSM (ketelitian posisi OSM sendiri beberapa meter). Isi 0 bila hanya potongan yang benar-benar lurus yang boleh digabung.</p>
+<p><b>Validasi:</b> setiap titik asli berjarak paling jauh sebesar simpangan maks. dari segmen gabungan (diuji otomatis). Hasil analisis jalan yang digabung sama dengan bila jalan itu digambar sebagai satu garis utuh. Garis peta segmen bisa diunduh (<i>File → Ekspor → Garis denah, axial &amp; peta segmen (DXF)</i>, layer PETA_SEGMEN) untuk dibandingkan di depthmapX.</p>
+<p>Tanpa centang, hasilnya sama persis dengan depthmapX tanpa perapian. Setelah analisis tanpa centang, aplikasi memberi tahu bila ada potongan yang bisa digabung.</p>`],
+  anLayers: ['Layer analisis', `<p>Seperti panel <i>Index</i> di depthmapX: setiap hasil analisis muncul di sini sebagai <b>layer</b>.</p>
+<ul><li><b>Centang</b> = tampilkan hasil itu di peta. <b>Hilangkan centang</b> = sembunyikan; yang tampil hanya gambar denah/OSM. Hasilnya tetap tersimpan.</li>
+<li>Peta VGA, axial, dan segmen tampil <b>satu per satu</b> (sama dengan tab Denah | VGA | Axial | Segmen di atas peta). Isovist dan jalur isovist bisa ditumpuk di atasnya.</li>
+<li><b>×</b> = hapus hasil analisis itu saja. Gambar di panel 1 (denah, layer OSM) <b>tidak ikut terhapus</b>.</li></ul>
+<p><b>Alur analisis berikutnya:</b> hilangkan centang layer analisis sebelumnya → pilih analisis berikutnya di panel kiri (2 VGA, 3 Axial, 4 Segmen) → jalankan. Gambar yang sama dipakai lagi, tidak perlu mengunduh OSM ulang.</p>
+<p>Menjalankan ulang analisis yang sama dengan pengaturan lain akan <b>mengganti</b> layer lama (satu layer per jenis). Bila hasil lama masih diperlukan, simpan proyek atau ekspor CSV dulu.</p>`],
   segStub: ['Hapus stub', `<p>Stub = ujung garis axial yang sedikit melewati persimpangan (digambar agar sambungan pasti). Stub menambah belokan semu. Tutorial UCL: centang dan hapus stub &lt; <b>40%</b> panjang garis.</p>`],
   segType: ['Jenis analisis segmen', `<ul><li><b>Tulip</b> (tutorial UCL): sudut dibulatkan ke "bin"; 1024 bin ≈ sudut penuh, jauh lebih cepat.</li><li><b>Sudut penuh</b>: tanpa pembulatan (Angular Mean Depth, Node Count, Total Depth).</li><li><b>Topologis</b>: kedalaman = jumlah pergantian garis axial.</li><li><b>Metrik</b>: kedalaman = jarak jalan.</li></ul>`],
   segBins: ['Tulip bins', `<p>Banyaknya pembagian lingkaran untuk membulatkan sudut belokan (4–1024). 1024 = hampir sama dengan sudut sebenarnya (bawaan). 8 bin = belokan dibulatkan ke kelipatan 45°.</p>`],
@@ -205,13 +219,13 @@ const INFO_PLACES = [
   ['#stepPlan', 'p_plan'], ['#stepVGA', 'p_vga'], ['#stepAxial', 'p_axial'], ['#stepSeg', 'p_seg'], ['#stepAgent', 'p_agent'], ['#stepUpm', 'p_upm'],
   ['#gridSize', 'gridSize'], ['[data-tool="fill"]', 'fill'], ['#vgaGlobal', 'vgaGlobal'], ['#vgaRadius', 'vgaRadius'], ['#vgaLocal', 'vgaLocal'], ['#vgaIso', 'vgaIso'], ['#btnAngStep', 'vgaStep'],
   ['#axTol', 'axTol'], ['#axRadii', 'axRadii'], ['#axChoice', 'axChoice'], ['#axLocal', 'axLocal'], ['#axFull', 'axFull'], ['#axCompat', 'axCompat'], ['#btnLinkClear', 'link'],
-  ['#segSrc', 'segSrc'], ['#segStubOn', 'segStub'], ['#segType', 'segType'], ['#segBins', 'segBins'], ['#segRadType', 'segRadType'], ['#segRadii', 'segRadii'], ['#segChoice', 'segChoice'], ['#segWeighted', 'segWeighted'], ['#btnSegMet', 'segStep'],
+  ['#segSrc', 'segSrc'], ['#segStubOn', 'segStub'], ['#segMergeOn', 'segMerge'], ['#anCard h3', 'anLayers'], ['#segType', 'segType'], ['#segBins', 'segBins'], ['#segRadType', 'segRadType'], ['#segRadii', 'segRadii'], ['#segChoice', 'segChoice'], ['#segWeighted', 'segWeighted'], ['#btnSegMet', 'segStep'],
   ['#agRate', 'agRate'], ['#agSteps', 'agSteps'], ['#agLife', 'agLife'], ['#agFov', 'agFov'], ['#agTurn', 'agTurn'], ['#agSpeed', 'agSpeed'],
   ['#attrSel', 'attr'], ['#schemeSel', 'scheme'], ['#modeSel', 'mode'], ['#rangeAuto', 'range'], ['#cmpAttr', 'labels'], ['#basemapOp', 'basemap'], ['#btnQuery', 'attrTools'],
   ['#mdY', 'mdY'], ['#mdXcount', 'mdX'], ['#tbTitle', 'table'], ['#osmTitle', 'osm'], ['#osmW', 'osmArea'],
   ['#segChoiceMode', 'segChoiceMode'], ['#axChoiceMode', 'segChoiceMode'], ['#segWeightBy', 'segWeight'], ['#layerList + p.tip', 'layers'], ['#scaleSel', 'scale'], ['#tbHourly', 'tbHourly'], ['#tbImport', 'tbImport'], ['#osmCats', 'osmCats'], ['#mdYtr', 'mdTr'], ['#mdFit', 'mdFit']
 ];
-function infoButton(key) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ib'; b.dataset.info = key; b.textContent = 'i'; b.setAttribute('aria-label', 'Penjelasan'); return b; }
+function infoButton(key) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ib'; b.dataset.info = key; b.textContent = 'i'; b.setAttribute('aria-label', tr('Penjelasan')); if (typeof I18N !== 'undefined' && I18N.orig) I18N.orig.push({ el: b, a: 'aria-label', v: 'Penjelasan' }); return b; }
 const INFO_AFTER = new Set(['attr', 'scheme', 'mode', 'labels', 'mdTr']);
 /* tombol (i) "menempel" ke kata terakhir agar tidak terpisah sendirian di baris baru */
 function gluedSpan(textNode, btn) {
@@ -265,6 +279,7 @@ function infoShow(btn) {
   let title, html;
   if (key === 'attr') { title = 'Arti atribut'; const M = activeModel(); html = attrInfoHTML(S.active !== 'plan' && M ? S.disp[S.active].attr : null); }
   else if (key && key.startsWith('a:')) { title = 'Arti atribut'; html = attrInfoHTML(key.slice(2)); }
+  else if (key && key.startsWith('hw') && typeof hwInfo === 'function') { const r = hwInfo(key); if (!r) return; [title, html] = r; }
   else { const I = INFO[key]; if (!I) return; [title, html] = I; }
   const p = $('#infoPop');
   $('#infoTitle').textContent = title; $('#infoBody').innerHTML = html;
@@ -313,6 +328,7 @@ function stepDone(id) {
   return false;
 }
 function coachTargets() {
+  if (typeof goalCoach === 'function') { const g = goalCoach(); if (g) return g; }
   const t = coachTargetsFor(COACH.ctx);
   /* konteks saat ini sudah selesai → lanjut ke panel UPM bila mahasiswa sedang mengerjakannya */
   if (!t.el.length && COACH.ctx !== 'stepUpm' && $('#stepUpm') && $('#stepUpm').open && S.layers.length) return coachTargetsFor('stepUpm');
@@ -378,6 +394,7 @@ function upmNextControl(k) {
   return null;
 }
 function coachApply() {
+  if (typeof goalRender === 'function') goalRender();
   const t = COACH.on ? coachTargets() : { step: null, el: [] };
   const els = t.el.map(x => typeof x === 'string' ? $$(x) : [x]).flat().filter(Boolean);
   const steps = ['stepPlan', 'stepVGA', 'stepAxial', 'stepSeg', 'stepAgent', 'stepUpm'];

@@ -151,9 +151,13 @@ function i18nSyncSwitch() {
 function i18nRerender() {
   const call = (name, ...a) => { try { const f = window[name]; if (typeof f === 'function') f(...a); } catch (e) { console.warn('i18n', name, e); } };
   try { if (typeof Menu !== 'undefined') Menu.init(); } catch (e) { console.warn(e); }
-  call('refreshAll'); call('syncCoresLabel'); call('upmRender'); call('drawLegend'); call('drawScatter'); call('refreshScatterSelects');
+  call('refreshAll'); call('syncCoresLabel'); call('iaSpeedOptions'); call('iaUI'); call('goalRender', true); call('goalGridRender'); call('upmRender'); call('drawLegend'); call('drawScatter'); call('refreshScatterSelects');
   if (typeof COACH !== 'undefined') { COACH.sig = ''; call('coachApply'); }
   call('infoHide');
+  // teks yang dibuat sekali saat mulai: petunjuk alat di bawah peta dan nama skema warna
+  try { if (typeof HINTS !== 'undefined') $('#hint').textContent = HINTS[S.tool] || ''; } catch (e) { console.warn(e); }
+  try { for (const o of document.querySelectorAll('#schemeSel option')) if (Geo.SCHEMES[o.value]) o.textContent = Geo.SCHEMES[o.value].name; } catch (e) { console.warn(e); }
+  if (typeof jgRerender === 'function') call('jgRerender');
   const open = id => { const e = document.getElementById(id); return e && !e.hidden; };
   if (open('helpModal') && typeof HELP_CUR !== 'undefined') call('showHelp', HELP_CUR);
   if (open('modelModal')) { if (typeof MD !== 'undefined' && MD.last) call('modelShow', MD.last); call('modelRenderXs'); call('modelRenderSaved'); }

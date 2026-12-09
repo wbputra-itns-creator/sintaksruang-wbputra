@@ -33,9 +33,11 @@
 <div class="app" id="app">
   <!-- ================= PANEL KIRI: LANGKAH ================= -->
   <aside class="left" id="leftPanel">
+    <section class="goalcard" id="goalCard" hidden></section>
     <details class="step" open id="stepPlan">
       <summary><i>1</i>Denah &amp; layer</summary>
       <div class="body">
+        <p class="why"><b>Untuk apa?</b> Masukkan gambar yang akan dianalisis: denah bangunan (garis dinding) atau jaringan jalan (garis axial / garis tengah jalan).</p>
         <div class="drop" id="dropZone">Seret file <b>DXF</b> / GeoJSON ke sini<br><small>atau klik <u>Buka file</u></small></div>
         <button class="btn osmbtn" id="btnOsm" type="button" title="Unduh jalan, bangunan, dan sungai dari OpenStreetMap">🗺 Sisipkan peta dari OpenStreetMap</button>
         <div class="kv" id="planInfo"><span>Belum ada denah.</span></div>
@@ -63,6 +65,7 @@
     <details class="step" id="stepVGA">
       <summary><i>2</i>VGA — graf visibilitas</summary>
       <div class="body">
+        <p class="why"><b>Untuk apa?</b> Untuk bangunan atau ruang luar: dari titik mana ruang paling mudah terlihat dan dijangkau? Merah = paling terlihat, biasanya tempat orang berkumpul atau lalu-lalang.</p>
         <div class="row"><label>Ukuran sel grid</label><input type="text" inputmode="decimal" id="gridSize" value="0,5" title="Boleh memakai koma, mis. 0,5"><span class="unit" id="gridUnit">satuan</span><button class="btn sm" id="btnGrid">Terapkan</button></div>
         <div class="kv" id="gridInfo"></div>
         <div class="btnrow">
@@ -84,12 +87,45 @@
           <button class="btn sm" id="btnAngStep">Angular</button>
           <small style="align-self:center">step depth</small>
         </div>
+        <div class="nextbox" id="vgaNext" hidden>
+          <div class="sub">Saran langkah berikutnya <small>— VGA sudah selesai</small></div>
+          <div class="nxrow"><span>🔍 <b>Isovist titik</b>: bidang pandang dari satu titik, mis. pintu masuk atau sel merah.</span><button class="btn sm" id="nxIso" type="button">Coba isovist</button></div>
+          <div class="nxrow"><span>🚶 <b>Animasi isovist</b>: gambar rute orang bergerak di dalam ruang, putar, simpan GIF.</span><button class="btn sm" id="nxPath" type="button">Buat jalur</button></div>
+          <div class="nxrow"><span>🕸 <b>J-graph</b>: kenali ruang, pilih ruang nomor 1, lihat kedalaman setiap ruang.</span><button class="btn sm" id="nxJg" type="button">Kenali ruang</button></div>
+        </div>
+        <div class="iabox" id="iaBox">
+          <div class="sub iahead">Animasi isovist <small>— bidang pandang sambil berjalan</small> <button type="button" class="ib" data-info="isoAnim" aria-label="Penjelasan">i</button></div>
+          <ol class="iasteps">
+            <li><div class="btnrow"><button class="btn sm" id="iaMake" type="button">✎ Buat jalur</button><button class="btn sm" id="iaDone" type="button" disabled>✔ Titik akhir</button></div>
+              <small>Klik titik awal, lalu titik-titik jelajah, lalu klik ganda / Enter di titik akhir.</small>
+              <div class="iaedit" id="iaEdit" hidden><div class="btnrow"><button class="btn sm" id="iaFix" type="button">🔧 Perbaiki otomatis</button><button class="btn sm" id="iaUndoEdit" type="button">↶ Urungkan</button></div>
+                <small>Ubah jalur di peta: <b>seret</b> titik untuk memindahkannya · <b>klik ganda</b> pada garis = sisipkan titik · <b>klik kanan</b> pada titik = hapus.</small></div></li>
+            <li><div class="btnrow"><button class="btn sm" id="iaPlay" type="button" disabled>▶ Putar</button><button class="btn sm" id="iaRewind" type="button" disabled title="Kembali ke awal">⏮</button><select id="iaSpeed" aria-label="Kecepatan"></select></div>
+              <input type="range" id="iaScrub" min="0" max="0" value="0" step="1" disabled aria-label="Bingkai"></li>
+            <li><div class="btnrow"><button class="btn sm" id="iaGif" type="button" disabled>💾 Simpan GIF</button><button class="btn sm" id="iaCsv" type="button" disabled>📄 Data CSV</button><button class="btn sm" id="iaClear" type="button" disabled>Hapus jalur</button></div></li>
+          </ol>
+          <div class="kv small" id="iaInfo"></div>
+          <canvas id="iaChart" height="84" hidden></canvas>
+        </div>
+        <div class="iabox" id="jgBox">
+          <div class="sub iahead">J-graph <small>— kedalaman ruang (Hillier &amp; Hanson)</small> <button type="button" class="ib" data-info="jgraph" aria-label="Penjelasan">i</button></div>
+          <ol class="iasteps">
+            <li><div class="row"><label>Lebar pintu maks.</label><input type="text" inputmode="decimal" id="jgDoor" value="1,2" style="width:56px"><span class="unit">m</span><button type="button" class="ib" data-info="jgDoor" aria-label="Penjelasan">i</button><button class="btn sm" id="jgDetect" type="button">🔎 Kenali ruang</button></div>
+              <small>Bukaan yang lebih sempit dianggap pintu (batas ruang); yang lebih lebar dianggap bagian ruang yang sama.</small>
+              <div class="btnrow"><button class="btn sm" id="jgMerge" type="button">🔗 Gabungkan dua ruang</button><button class="btn sm" id="jgUnmerge" type="button">↺ Batalkan gabungan</button></div></li>
+            <li><div class="btnrow"><button class="btn sm" id="jgPickRoot" type="button">🎯 Pilih ruang 1</button><select id="jgRootSel" aria-label="Ruang nomor 1"></select></div>
+              <small>Ruang nomor 1 = awal kedalaman (biasanya ruang masuk). Klik tombol, lalu klik ruangnya di peta.</small></li>
+            <li><div class="btnrow"><button class="btn sm" id="jgOpen" type="button">🕸 Lihat J-graph</button><button class="btn sm" id="jgCsv" type="button">📄 CSV</button></div></li>
+          </ol>
+          <div class="kv small" id="jgInfo"></div>
+        </div>
       </div>
     </details>
 
     <details class="step" id="stepAxial">
       <summary><i>3</i>Analisis axial</summary>
       <div class="body">
+        <p class="why"><b>Untuk apa?</b> Untuk jaringan jalan atau koridor: garis mana yang paling terhubung dengan semua garis lain? Merah = jalan/koridor paling "pusat".</p>
         <div class="kv" id="axialInfo"></div>
         <div class="row"><label>Toleransi sambungan</label><input type="text" inputmode="decimal" id="axTol" value="0"><span class="unit">satuan</span></div>
         <div class="row"><label>Radius (langkah)</label><input type="text" id="axRadii" value="n,3"><small>pisahkan koma</small></div>
@@ -108,6 +144,7 @@
     <details class="step" id="stepSeg">
       <summary><i>4</i>Analisis segmen</summary>
       <div class="body">
+        <p class="why"><b>Untuk apa?</b> Untuk kawasan kota: jalan mana yang paling mudah dicapai dan paling mungkin dilewati orang? Hasil utama: NACH (jalur lewat) dan NAIN (tujuan).</p>
         <div class="row"><label>Sumber</label>
           <select id="segSrc">
             <option value="axial">Garis axial → pecah di perpotongan</option>
@@ -115,6 +152,7 @@
           </select></div>
         <div class="row" id="stubRow"><label class="chk" style="margin:0"><input type="checkbox" id="segStubOn"> Hapus stub &lt;</label><input type="text" inputmode="decimal" id="segStub" value="40" style="width:60px" disabled><span class="unit">% panjang garis</span></div>
         <label class="chk" id="splitRow" hidden><input type="checkbox" id="segSplit" checked> Pecah juga di perpotongan tanpa titik sambung</label>
+        <div class="row" id="mergeRow" hidden><label class="chk" style="margin:0"><input type="checkbox" id="segMergeOn"> Gabungkan potongan jalan segaris, simpangan maks.</label><input type="text" inputmode="decimal" id="segMerge" value="1" style="width:52px"><span class="unit" id="segMergeUnit">satuan</span></div>
         <div class="row"><label>Jenis analisis</label><select id="segType"><option value="tulip">Tulip (cepat)</option><option value="angular">Sudut penuh (lambat)</option><option value="topological">Topologis</option><option value="metric">Metrik</option></select></div>
         <div class="row" id="segBinsRow"><label>Tulip bins</label><input type="text" inputmode="numeric" id="segBins" value="1024" style="width:70px"><small>4–1024; 1024 ≈ sudut penuh</small></div>
         <div class="row" id="segRadTypeRow"><label>Jenis radius</label><select id="segRadType"><option value="metric">Metrik (jarak)</option><option value="steps">Langkah segmen</option><option value="angular">Sudut (90° = 1)</option></select></div>
@@ -131,6 +169,7 @@
     <details class="step" id="stepAgent">
       <summary><i>5</i>Simulasi agen (gate count)</summary>
       <div class="body">
+        <p class="why"><b>Untuk apa?</b> Orang virtual berjalan sambil memilih arah dari apa yang mereka lihat. Hasilnya: titik mana yang paling sering dilewati.</p>
         <p class="tip small">Aturan "standard" depthmapX: agen dilepas di sel acak (atau sel terpilih), memilih satu sel terlihat secara acak dalam medan pandangnya, lalu berjalan ke arahnya; setiap langkah ada peluang 1/(langkah sebelum belok) untuk memilih arah baru. Nilai bawaan = bawaan depthmapX.</p>
         <div class="grid2">
           <label>Laju pelepasan agen<input type="text" inputmode="decimal" id="agRate" value="0,1"></label>
@@ -147,12 +186,13 @@
     <details class="step" id="stepUpm">
       <summary><i>6</i>Model kinerja urban (UPM)</summary>
       <div class="body">
+        <p class="why"><b>Untuk apa?</b> Lanjutan untuk penelitian: menguji apakah hasil analisis bisa menjelaskan jumlah pejalan kaki yang dihitung di lapangan.</p>
         <p class="tip small">Tutorial UCL <em>Urban Performance Model</em>: model regresi yang menjelaskan dan memprediksi kinerja kota (mis. jumlah pejalan kaki) dari tata ruang, transportasi, guna lahan, dan desain. Kerjakan 10 tahap berurutan; ✔ muncul otomatis bila tahap selesai.</p>
         <div class="btnrow"><button class="btn sm primary" id="upmTour" data-tip="Pemandu menyorot tombol yang harus diklik, tahap demi tahap.">▶ Pemandu langkah demi langkah</button><button class="btn sm" id="upmSample" data-tip="Membuat contoh lengkap: jaringan jalan, gate, dan data pengamatan tiruan — untuk latihan sebelum memakai data sendiri.">Contoh latihan</button></div>
         <ol class="upm" id="upmList"></ol>
       </div>
     </details>
-    <div class="credit">Mengikuti algoritma <b>depthmapX</b> (UCL Space Syntax) · GPL-3.0. Semua perhitungan berjalan di komputer Anda — file tidak diunggah ke mana pun.</div>
+    <div class="credit">Dikembangkan oleh <b>wbputra</b> untuk pendidikan, penelitian, dan pengabdian, berdasarkan algoritma <b>depthmapX</b> (UCL Space Syntax) · GPL-3.0. Semua perhitungan berjalan di komputer Anda — file tidak diunggah ke mana pun.</div>
   </aside>
 
   <!-- ================= KANVAS ================= -->
@@ -168,6 +208,7 @@
       <button data-tool="pan" title="Geser peta (H)"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
       <button data-tool="fill" title="Isi ruang VGA (F)"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></button>
       <button data-tool="isovist" title="Isovist dari titik (I)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 12L3 6v12zM12 12l9-8v16z"/></svg></button>
+      <button data-tool="isopath" title="Animasi isovist: buat jalur (J)"><svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17l4-6 3 3 4-6" stroke-dasharray="2.5 2"/></svg></button>
       <button data-tool="drawWall" title="Gambar dinding (W)"><svg viewBox="0 0 24 24"><path d="M4 20V8l8-4 8 4v12"/></svg></button>
       <button data-tool="drawAxial" title="Gambar garis axial (A)"><svg viewBox="0 0 24 24"><path d="M3 18L21 6M7 3l3 18"/></svg></button>
       <span class="sep"></span>
@@ -179,24 +220,24 @@
     <div class="hint" id="hint"></div>
     <div class="empty" id="empty">
       <h2>Selamat datang di SintaksRuang</h2>
-      <p>Analisis space syntax (VGA, isovist, axial, segmen, agen) langsung di browser — tanpa instalasi.</p>
+      <p>Mau menganalisis apa? Pilih satu — aplikasi menunjukkan gambar yang dibutuhkan dan langkah-langkahnya.</p>
+      <div class="goalgrid" id="goalGrid"></div>
       <div class="emptybtns">
-        <button class="btn primary" id="emptyOpen">Buka file DXF</button>
+        <button class="btn primary" id="emptyOpen">Saya sudah punya gambar DXF →</button>
         <button class="btn" data-sample="gallery">Coba contoh denah</button>
         <button class="btn" data-sample="town">Coba contoh jalan</button>
       </div>
-      <ol>
-        <li><b>Denah</b> — impor DXF, atur peran layer (dinding / axial / abaikan).</li>
-        <li><b>VGA</b> — atur grid, klik <em>Isi ruang</em> di dalam denah, lalu <em>Jalankan VGA</em>.</li>
-        <li><b>Axial &amp; segmen</b> — dari layer garis axial atau as jalan.</li>
-        <li>Pilih atribut di panel kanan, lalu ekspor PNG/CSV untuk laporan.</li>
-      </ol>
+      <p class="emptynote">Belum yakin? Klik salah satu kartu di atas untuk membaca penjelasannya dulu — tidak ada yang berubah sampai Anda memilih tindakan.</p>
     </div>
     <div class="agentpill" id="agentPill" hidden><span class="spin sm"></span><span id="agentTxt">Simulasi agen…</span><button class="btn xs" id="agentStop">Hentikan</button></div>
   </main>
 
   <!-- ================= PANEL KANAN ================= -->
   <aside class="right" id="rightPanel">
+    <section class="card" id="anCard">
+      <h3>Layer analisis</h3>
+      <div class="anlist" id="anList"></div>
+    </section>
     <section class="card">
       <h3>Tampilan</h3>
       <div class="row"><label>Atribut</label><select id="attrSel"></select></div>
@@ -288,6 +329,23 @@
   </div>
 </div>
 
+<div class="modal" id="jgModal" hidden>
+  <div class="osmbox jgbox" role="dialog" aria-labelledby="jgTitle">
+    <div class="osmhead"><h3 id="jgTitle">J-graph — kedalaman ruang dari ruang 1 <button type="button" class="ib" data-info="jgraph" aria-label="Penjelasan">i</button></h3><button class="iconbtn" id="jgClose" title="Tutup">✕</button></div>
+    <div class="jgbody">
+      <div class="jgleft">
+        <div class="jgfig" id="jgFig"></div>
+        <p class="small muted">Ruang 1 di bawah (lingkaran hijau tebal); setiap baris ke atas = satu langkah lebih dalam. Garis = pintu/bukaan. Huruf kecil = tipe ruang (a, b, c, d). Warna = kedalaman, sama dengan peta "J-graph Depth".</p>
+        <div class="btnrow"><button class="btn sm" id="jgPng" type="button">⬇ PNG</button><button class="btn sm" id="jgSvg" type="button">⬇ SVG</button><button class="btn sm" id="jgCsv2" type="button">📄 CSV ruang &amp; hubungan</button></div>
+        <div class="jgconcl" id="jgConcl"></div>
+      </div>
+      <div class="jgright">
+        <div class="jgsum" id="jgSum"></div>
+        <div class="jgtab" id="jgTab"></div>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="modal" id="tableModal" hidden>
   <div class="osmbox tbbox" role="dialog" aria-labelledby="tbTitle">
     <div class="osmhead"><h3 id="tbTitle">Tabel data</h3><button class="iconbtn" id="tbClose" title="Tutup">✕</button></div>

@@ -2,13 +2,18 @@
 
 SintaksRuang dibuat untuk **pendidikan**. Mahasiswa dipandu di setiap tahap analisis oleh empat alat bantu yang saling melengkapi. Dokumen ini menjelaskan alat bantu tersebut dan arti notasi yang paling sering membingungkan (n, R1, R2, R3, R800 metric, R1.00, dan sebagainya).
 
-## 1. Empat alat bantu belajar
+## 1. Alat bantu belajar
 
 | Alat bantu | Tampilannya | Kegunaan |
 |---|---|---|
+| **Mulai di sini** | layar sambutan *Mau menganalisis apa?* dengan 5 kartu (VGA, isovist, axial, segmen, UPM); juga di *Bantuan → Mulai di sini* | Mahasiswa memilih **tujuan** dulu. Aplikasi menjelaskan **gambar yang dibutuhkan** (contoh: VGA butuh denah dengan garis dinding; segmen butuh garis jalan, bisa dari OpenStreetMap) lalu menawarkan tindakan. Bila sudah punya DXF, pilih *Saya sudah punya gambar DXF*: setelah dibuka, aplikasi menandai analisis yang cocok. |
+| **Kartu Tujuan Anda** | kartu berbingkai hijau di atas panel kiri | Daftar langkah untuk tujuan yang dipilih: ✔ = selesai, ▶ = langkah sekarang (dengan penjelasan singkat dan tombol *Tunjukkan*). Bisa diganti atau ditutup kapan saja. |
+| **Untuk apa?** | kotak kecil di awal setiap panel langkah | Satu kalimat sederhana tentang kegunaan panel itu, tanpa istilah teknis. |
+| **Saran langkah berikutnya** | kotak oranye di panel 2 setelah VGA selesai | Menyarankan tiga analisis lanjutan dengan satu klik: isovist titik, animasi isovist pergerakan orang di dalam ruang, dan J-graph kedalaman ruang. Ketiganya juga muncul sebagai langkah opsional di kartu *Tujuan Anda*. |
+| **Layer analisis** | kartu paling atas di panel kanan | Seperti panel *Index* di depthmapX: setiap hasil (peta VGA, axial, segmen, isovist, jalur isovist) menjadi layer. Centang = tampilkan, hilangkan centang = sembunyikan (hasil tetap tersimpan), × = hapus hasil itu saja tanpa menghapus gambar. Alur untuk mahasiswa: matikan layer analisis sebelumnya → pilih analisis berikutnya → jalankan. |
 | **Tombol (i)** | lingkaran biru kecil berhuruf *i* di samping judul panel, kontrol, kolom atribut, dan tabel hasil | Klik untuk membuka penjelasan: apa artinya, bagaimana dihitung, dan kapan dipakai. Klik lagi, tekan Esc, atau klik di luar untuk menutup. |
 | **Sorotan oranye** | tombol berikutnya berbingkai oranye berdenyut; nomor panel tahap berikutnya berwarna oranye; tahap yang selesai menjadi ✔ hijau | Menunjukkan **langkah atau perintah berikutnya** yang perlu diklik. Matikan atau nyalakan lewat *Bantuan → Sorot langkah berikutnya (oranye)*. Pilihan ini diingat browser. |
-| **Tooltip** | kotak gelap saat kursor diam di atas tombol atau kontrol | Keterangan singkat, termasuk padanannya di depthmapX/JMP (mis. "JMP: Analyze → Fit Model"). |
+| **Tooltip** | kotak gelap saat kursor diam di atas tombol atau kontrol | Dua tingkat: **kalimat sederhana** (apa gunanya, dalam bahasa sehari-hari) dan contoh/tips, lalu di baris kecil bertanda ⚙ **istilah teknis** dan padanannya di depthmapX/JMP (mis. "Tools → Visibility → Set Grid"). |
 | **Pemandu langkah demi langkah** | kartu yang menunjuk ke tombol, dengan tombol *Lanjut* | Tiga tur: analisis spasial **kota** (tutorial UCL urban), analisis spasial **bangunan** (VGA), dan **model kinerja urban** (UPM). Buka dari *Bantuan* atau tombol *Panduan*. Setiap kartu tahap UPM juga punya tombol *Pandu*. |
 
 ### Di mana saja ada (i)
@@ -79,6 +84,7 @@ Ukuran yang dihasilkan:
   - Occlusivity: panjang tepi yang bukan dinding, yaitu "ruang tersembunyi";
   - Drift: arah tarikan pandangan;
   - Max/Min Radial.
+  - **Kawasan kota dari OSM:** hilangkan centang *Properti isovist*. Waktu hitungnya bergantung pada banyaknya dinding (ribuan pada peta kota), sedangkan integrasi dan ukuran lokal tetap dihitung tanpa centang ini. Untuk isovist di kota, pakai alat **Isovist** di titik-titik yang menarik. Sebelum VGA berjalan, aplikasi menampilkan perkiraan waktu yang diukur di komputer Anda.
 
 ### Axial dan segmen
 
@@ -101,6 +107,9 @@ Rincian setiap tahap ada di [SOP_UPM.md](SOP_UPM.md).
 
 - Minta mahasiswa membuka **(i)** sebelum menjalankan setiap analisis, lalu menuliskan arti kolom yang dipakai di laporan dengan kata-kata sendiri.
 - Gunakan **Contoh latihan** UPM untuk satu sesi kelas: kesepuluh tahap bisa dicoba dalam satu sesi, sebelum mahasiswa mengumpulkan data lapangan sendiri.
+- Untuk mahasiswa yang benar-benar baru, minta mereka mulai dari layar *Mau menganalisis apa?* dan mengikuti kartu *Tujuan Anda* sampai semua langkah bertanda ✔.
+- **Animasi isovist** cocok untuk mengenalkan konsep isovist dan *serial vision*: mahasiswa menggambar rute pengunjung (mis. dari pintu masuk ke ruang utama), memutar animasinya, lalu membahas grafik luas bidang pandang — di mana pandangan tiba-tiba terbuka atau tertutup. GIF-nya bisa langsung dipakai di presentasi. Titik yang salah (menembus dinding, di dalam kolom) cukup **diseret** di peta, disisipi titik di pintu dengan **klik ganda**, atau diperbaiki dengan **🔧 Perbaiki otomatis**. Lihat [ANIMASI_ISOVIST.md](ANIMASI_ISOVIST.md).
+- **J-graph** cocok untuk mengenalkan kedalaman ruang (Hillier & Hanson): setelah VGA, minta mahasiswa mengenali ruang, memeriksa nomor ruang di peta, memilih ruang masuk sebagai ruang 1, lalu membandingkan J-graph dengan peta Visual Integration (kesimpulan memuat korelasinya). Diskusikan pengaruh *lebar pintu maks.* terhadap pembagian ruang. Lihat [J_GRAPH.md](J_GRAPH.md).
 - Tur pemandu bisa diulang kapan saja. Sorotan oranye bisa dimatikan untuk ujian atau tugas mandiri.
 - Minta mahasiswa mengumpulkan **laporan A4** (*Laporan → Cetak laporan (A4)*) bersama file proyek. Laporan memuat pengaturan, rumus, peta, validasi, dan kesimpulan otomatis. Tugas mahasiswa adalah menyunting tafsirannya dan mengaitkannya dengan kondisi lapangan. Lihat [LAPORAN.md](LAPORAN.md).
 
