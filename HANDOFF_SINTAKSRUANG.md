@@ -1,0 +1,157 @@
+# Handoff — SintaksRuang (aplikasi space syntax di browser)
+
+Status per 9 Desember 2026: **versi 1.10.0** dikirim sebagai `sintaksruang.zip` (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`).
+
+## Isi aplikasi
+
+- **Analisis:** VGA, isovist, axial, dan segmen (angkanya identik dengan depthmapXcli 0.8.0), simulasi agen.
+- **Peta OSM:**
+  - Sejak 1.3.1, area impor berupa kotak tetap L × L m di sekitar titik pusat, seperti cad.iclass.id. Titik pusat dipilih lewat pencarian, koordinat, Lokasi saya, atau klik peta. Lebar area 50–2.000 m.
+  - Sejak 1.3.2, unduhan memakai 6 server Overpass dengan pindah server otomatis, hedging 20 detik, pemecahan petak (bangunan ≤ 700 m, pecah ulang bila gagal), tunggu-ulang bila semua sibuk, dan cadangan API utama OSM untuk petak ≤ 600 m.
+  - Daftar server: `OSM_OVERPASS` di `app7_osm.js`; waktu tunggu: objek `OVP`.
+- **Data:** atribut dan rumus, gate pengamatan, tabel data, impor CSV.
+- **UPM:** model kinerja urban 10 tahap (tutorial UCL), dengan regresi ala JMP di dalam aplikasi.
+- **Belajar:** tombol (i) di setiap bagian, sorotan oranye pada langkah berikutnya, tooltip, tiga tur pemandu.
+- **1.4.0:**
+  - **Bahasa ID/EN.** Tombol ID | EN di kanan atas header, juga *Tampilan → Bahasa antarmuka*. Bahasa utama ID.
+    - Penerjemah di `app0_i18n.js` (kamus sidik teks + templat `{0}`, dipasang pada setter DOM dan teks kanvas). Kamus di `dev/i18n/en.tsv`. Alur kerja di `dev/i18n/README.md`.
+  - **Laporan A4** (`app12_report.js`, panduan `docs/LAPORAN.md`): pratinjau A4 yang bisa diedit, ID atau EN, berisi rumus, algoritma, peta, scatter, data, validasi, kesimpulan, pustaka.
+  - **Notifikasi pembaruan** (`app13_update.js`): `build.js` menulis `public/version.json` (versi, build hash, catatan rilis ID/EN dari CHANGELOG bagian *Baru* + blok `<!-- notes-en -->`).
+- **1.5.0:**
+  - **Mulai di sini** (`app15_start.js`):
+    - layar sambutan *Mau menganalisis apa?* dengan 5 kartu: VGA, isovist, axial, segmen, UPM;
+    - dialog *Gambar yang dibutuhkan* (buka DXF / contoh / OSM / gambar sendiri);
+    - jalan lain *Saya sudah punya gambar DXF* → setelah impor muncul lencana ✔/✖ analisis yang cocok;
+    - kartu **Tujuan Anda** di panel kiri (objek `GOALS`, langkah `{t, d, done, p, el, opt}`), disimpan di localStorage `sr_goal`; `goalCoach` mengarahkan sorotan oranye;
+    - baris *Untuk apa?* di setiap panel.
+  - **Tooltip dua tingkat** (`TIPS_SIMPLE` di `app10_guide.js`, harus ditambah di sana karena `tipInit` jalan saat app10 dimuat): kalimat sederhana + contoh, lalu baris ⚙ teknis. Diterjemahkan saat tampil.
+  - **Animasi isovist sepanjang jalur** (`app14_isoanim.js`, objek `IA`, panduan `docs/ANIMASI_ISOVIST.md`): GIF (batas 400 bingkai, 160 juta piksel, 48 MB) dan CSV; jalur tersimpan di proyek dan masuk laporan.
+  - **Tentang** (`showAbout` di `app15_start.js`): kredit wbputra, lisensi utama merujuk depthmapX UCL (GPL-3.0), tabel perangkat dengan (i).
+- **1.6.0:**
+  - **Layer analisis** (`app16_anlayers.js`, kartu `#anCard` di panel kanan, seperti Index depthmapX): VGA/axial/segmen (satu tampil = `S.active`), isovist titik, jalur isovist, J-graph; × = `anRemove(k)` (hapus hasil saja).
+  - **Gabungkan potongan jalan segaris** (panel 4, `Geo.mergeChains` + Douglas–Peucker `Geo.dpKeep`; otomatis untuk OSM). Ekspor DXF menambah layer `PETA_SEGMEN`.
+- **1.7.0:**
+  - **J-graph** (`app17_jgraph.js`, objek `JG`, panduan `docs/J_GRAPH.md`):
+    - `Geo.detectRooms` (geom.js): jarak bebas sel ke dinding/tepi isian, sel inti > ½ lebar pintu maks. (bawaan 1,2 m), komponen inti (dibuang bila < 2 sel atau terdalam < r + ½ sel), BFS ke inti terdekat, hubungan = sel bertetangga beda nomor. `Geo.linkBlocked` = aturan sambungan sel isian VGA.
+    - `Geo.jgraph`: depth, TD, MD, RA, RRA (`dValue`), Integration [HH] (∞ bila RA = 0), control, tipe a/b/c/d (blok dwi-terhubung Tarjan), cincin = E − k + C. `Geo.jgraphLayout`: baris per kedalaman, barycenter.
+    - Ruang 1 dipilih dengan klik peta (`JG.pick`) atau daftar; ruang dinomori ulang menurut kedalaman. Koreksi *Gabungkan dua ruang* (union-find). Ruang 1 dan gabungan disimpan sebagai titik koordinat.
+    - Atribut VGA `J-graph Room/Depth/Connectivity/Integration [HH]/Control` (tidak disimpan di proyek; `P.jgraph = {doorW, root, merges}` dihitung ulang saat dibuka). Validitas: `JG.V === S.vga` + sidik isian; dipasang ulang setelah VGA dijalankan ulang (`jgAfterVGA`).
+    - Dialog J-graph (SVG, PNG, CSV), kartu Kesimpulan, bab laporan (`rpSecJgraph`), layer di kartu Layer analisis.
+  - **Saran setelah VGA**: kotak `#vgaNext` di panel 2 (Coba isovist / Buat jalur / Kenali ruang) + langkah opsional di `GOALS.vga`.
+  - Perbaikan: `i18nRerender` memperbarui `#hint` dan nama skema warna `#schemeSel`.
+- **1.8.0:**
+  - Permintaan: menggeser titik jalur isovist yang salah (menembus dinding/obstacle) langsung di peta.
+  - **Ubah jalur** (app14):
+    - `iaPointAt`/`iaLegAt` (toleransi 10/7 px), `iaDragStart/Move/End`, `iaInsertAt` (klik ganda pada garis), `iaDeletePoint` (klik kanan / Delete), `iaUndoEdit` (`IA.hist`, maks. 100), `iaCommitEdit` (iaPrepare dengan posisi bingkai relatif).
+    - Kait di app2: pointerdown/move/up, dblclick, Delete. Aktif di alat select/isovist/isopath/pan (`iaEditable`).
+    - `IA.bad` = titik di luar sel terisi VGA (lingkaran merah); `iaWarnIssues`.
+  - **Perbaiki otomatis** `Geo.fixPath` (geom.js):
+    - `Geo.nearestFilled` (maks. max(2, 4·sel));
+    - `Geo.gridRoute` (A* 8 tetangga, `Geo.linkBlocked`);
+    - `Geo.pullString` (string pulling dengan `Geo.segHitsWalls`; menyentuh dinding = terhalang).
+    - Ruas tanpa rute dilaporkan.
+- **1.9.0:**
+  - Permintaan: VGA kawasan kota OSM 11.855 sel (sel 4 m) butuh 27 menit, padahal perkiraannya ±19 dtk. Pengguna meminta: kerjakan dua perbaikan (perkiraan waktu yang memperhitungkan dinding + isovist cepat); setiap proses divalidasi.
+  - **Isovist cepat eksak** (`worker.js`):
+    - `isoPrep(walls, bb)`: dinding dipecah di silangan (`isoSplitWalls`) + 4 sisi kotak batas, `buildSegGrid(all, bb, 2)`, indeks ujung per sel (CSR).
+    - `isoFast`: BFS sel telusur K = 3×3 sel grid dari titik pandang. Sel dilewati bila `blockHidden`: rentang sudutnya (`isoRectSpan`, +3ε) tertutup baji dinding-sama dan semua titik kena lebih dekat dari sel. Ujung diuji `hidden`. Sinar baru disisipkan per batch (urut + gabung; flush bila nb ≥ 24 + m/4).
+    - `isoAutoMeasures`: < 2000 ujung dinding (`ISO_FAST_MIN_ENDS`) → metode lengkap `isoRefMeasures` (isoPoly + isoMeasures); selainnya `isoFastMeasures`. Dipakai worker `IsoTask` dan `Geo.isovist`.
+    - `isoPolyMeasures(xs, ys, ds, m, ox, oy, ks, segs)`: oklusivitas tidak menghitung tepi yang titik tengahnya pada dinding yang dikenai (definisi depthmapX, `salalib/isovist.cpp`). Pada galeri turun rata-rata 2,3 mm (maks. 12,8 mm).
+    - Bug diperbaiki: `buildSegGrid` `cellsOf` dulu tidak membatasi a/c ≤ gw−1/gh−1, sehingga dinding tepi kanan/atas tak terdaftar.
+    - Kecepatan per sel (1 utas): kota 1,8 km (54.400 dinding) 88 → 10 md; kota 1 km 6–7×; bangunan bertumpuk 13–15×; aula 3.000 kolom 3×.
+  - **Perkiraan waktu terukur** (`app3_analysis.js`):
+    - `isoCostSample` (≤ 24 sel, pemanasan 8, ≤ 0,6 s; cache `ISO_COST` per sidik dinding+isian) dan `visCostSample` (VisTask ≤ 16 sel asal, indeks lokal tanpa menyentuh status VGA; `VIS_COST`).
+    - `visSeconds` (skala n^1,5 untuk n lain), `isoSeconds`; `estimateVGA` → `{t, tIso, tVis, …}`. `VGA_K.vis` hanya cadangan; `targetCells` dihapus.
+    - `checkVgaBudget` (kini juga untuk VGA isovist-saja): dialog bila > 30 s menawarkan sel lebih besar (`suggestCellSize` = ukuran bulat terkecil dengan perkiraan ≤ 40 s), **Tanpa properti isovist** (bila tIso > 25% atau > 20 s), Tetap jalankan (tombol utama), Batal.
+    - `runVGA` mencatat `secs, estSecs, graphSecs, graphEstSecs, isoSecs, isoEstSecs, isoCheck` di `logRun`; toast selesai menyebut waktu nyata dan perkiraan.
+  - **Validasi di aplikasi:** `isoValidate` menghitung ulang 12 sel dengan `isoRefMeasures` (batas 10⁻⁴) → toast, `S.vga.isoCheck`, baris *Isovist cepat vs lengkap* di tabel Validasi laporan.
+  - Uji di browser pada kota sintetis 0,55 km (4.900 dinding, 10.341 sel): perkiraan isovist 12 dtk vs nyata 11 dtk; total 1 mnt 26 dtk vs nyata 57 dtk (graf diperkirakan ±1,5× lebih tinggi, konservatif).
+  - Validasi depthmapX: definisi oklusivitas dicek dari kode sumber. **Perbandingan angka ulang dengan depthmapXcli belum dijalankan.** Membangun depthmapXcli dari sumber ditolak oleh pemeriksaan keamanan sesi; perlu izin pengguna atau biner resmi.
+- **1.9.1:**
+  - Permintaan: jangan hilangkan centang *Properti isovist* otomatis untuk OSM; serahkan keputusan ke mahasiswa (mis. studi jalur evakuasi membutuhkan isovist kawasan; waktu lama adalah konsekuensi pilihan).
+  - `osmInsert` (`app7_osm.js`): centang `#vgaIso` tidak diubah. Bila tercentang, toast menambahkan informasi bahwa perhitungan bisa lama dan perkiraan ditampilkan sebelum VGA. Listener di `osmInit`: saat dicentang pada peta OSM → toast informasi (tipe `ok`, menyebut jalur evakuasi).
+  - Teks netral: `TIPS`/`TIPS_SIMPLE['#vgaIso']` ("Anda yang memutuskan"), `INFO.vgaIso` (arti Max Radial, Area, Min Radial, Occlusivity, Drift untuk jalur evakuasi), dialog perkiraan ("Tetap jalankan bila bidang pandang penting…").
+  - e2e *Peta OSM*: centang harus tetap tercentang setelah OSM disisipkan; uji mutasi (memasang lagi penghilangan otomatis) membuat skenario gagal.
+- **Baru di 1.10.0 — validasi independen di laporan:**
+  - Permintaan: metode validasi dan perhitungannya harus dilampirkan di setiap laporan analisis — tabel pembanding hasil analisis vs hasil validasi, % selisih, mean error, regresi, akurasi; semua data, algoritma, dan rumus dilampirkan agar bisa diperiksa ulang. Mahasiswa tidak boleh langsung percaya hasil aplikasi.
+  - `dev/src/validate.js` (objek `Val`, modul murni, ekspor Node). Modul ini TIDAK memanggil fungsi analisis aplikasi.
+    - `Val.compare`: ME, MAE, RMSE, maks |e| + id, MAPE, % identik (≤ 1e-9·max(1,|v|)), sesuai (≤ 0,01 %), OLS app = a + b·val → b, a, R². NaN di kedua sisi dihitung sama.
+    - `Val.sample`: urut menurut kunci, ambil kuantil (j+½)/K.
+    - `Val.wallIndex` + `Val.losBlocked`: grid + DDA, hanya sel yang dilewati garis.
+    - `Val.vgaGraph`, `Val.vgaMeasures`: BFS pada daftar tetangga atau pada bit-baris (`row`/`W`).
+    - `Val.isoPrepare`/`Val.isovist`/`Val.isoMeasures`: *brute force* (ujung + silangan dinding); dinding segaris → sinar berhenti di ujung terdekat; uji oklusivitas memakai indeks.
+    - `Val.axialGraph`/`edgeDiff`/`axialMeasures`/`axialChoiceExact` (menghitung jalur)/`axialChoiceTotal` (kekekalan Σ(d−1)).
+    - `Val.segAngles`; `segTulip` (TD dalam satuan sudut: bin ÷ ((TB−1)/2)); `segAngular` (definisi segmangular, fround, FIFO); `segExact` (definisi eksak); `segChoiceExact` (urutan Kahn pada DAG, aman untuk bobot 0).
+    - `Val.jgraph`, `Val.ols` (Gauss–Jordan).
+  - `dev/src/app18_validate.js`:
+    - `valRunAll(K)` → `VAL.last`; cache per analisis (sidik + K + dinding + bahasa laporan).
+    - `valVGA`: pemeriksaan graf semua pasangan bila n²·min(W,40) ≤ 1,5e8, selain itu baris sampel. Tanpa matriks → validator membangun graf sendiri bila ≤ 4e8.
+    - `valAxial`: semua garis bila ≤ 2.000. `valSeg`: semua segmen bila ≤ max(300, K); choice eksak bila ≤ 800.
+    - `valIsoPoint`, `valIsoPath` (lewat `valIsoOne`: > 1.500 dinding → poligon `isoRefMeasures` + rumus validator), `valJgraph`, `valModel`.
+  - Laporan:
+    - `rpValSection(key, o)` di setiap bab (`rpSecMap`, `rpSecIsoPath`, `rpSecJgraph`, `rpSecModel`);
+    - `rpSecValSummary`: bab "Validasi independen" + isovist titik;
+    - `rpSecValAppendix`: Lampiran D;
+    - `valWorked`: contoh hitung manual VGA/axial/J-graph;
+    - opsi `rpSecRecheck` dan `rpValK` (dengan `INFO.rpValK`), tombol `#rpValCsv` → `valCSV()`;
+    - CSS `.vok/.vbad/.vexp`; perbandingan dengan pendekatan depthmapX memakai `group: 'exact'` (ditandai <sup>e</sup>).
+  - **Temuan validator:**
+    - Sel galeri yang segaris dengan dinding (64 dari 3.896): aplikasi sudah mengikuti depthmapX ("duri" ke ujung dinding terdekat); validator awal yang menyimpang, dan sudah diperbaiki.
+    - Aturan oklusivitas di `isoPolyMeasures` dipertegas: dinding yang garisnya melewati titik pandang bukan bidang terlihat. Sebelumnya hasil bergantung pada hitK di sudut. Galeri tidak berubah; 1 dari 620 titik uji acak berubah 0,65 m.
+  - Pendekatan depthmapX vs definisi eksak (dilaporkan sebagai pendekatan, bukan bug):
+    - choice axial resmi: Σ identik; R² per garis 0,95 (peta acak) / 0,22 (grid UPM) → laporan menyarankan mode eksak untuk penelitian;
+    - choice tulip: R² 0,94–0,99;
+    - sudut penuh: MAPE 0,6 %;
+    - metrik 512 bin: maks. 0,01 %.
+  - Kinerja: kota 10.341 sel / 4.900 dinding → validasi 1,2 s (semula 89 s; hambatannya uji tepi isovist tanpa indeks).
+  - Uji:
+    - `dev/test/validate.test.js` (ikut `npm test`);
+    - e2e `sc_recheck`: isi laporan, CSV (lewat `window.__dl`), laporan EN, uji mutasi (Visual Entropy +1 % di satu sel tertangkap tepat; bias +1 % → b = 1,01);
+    - `sc_report` juga memeriksa axial/segmen/model;
+    - semua 20 skenario lulus 2×.
+  - Dokumen: `docs/VALIDASI.md` (baru), LAPORAN, README, KESESUAIAN (titik segaris dinding), CHANGELOG.
+
+## Struktur repo
+
+- `public/index.html` adalah hasil build dari `dev/src` (app0–app18, validate.js, worker.js, geom.js) + kamus EN.
+- Variabel tingkat atas di modul baru memakai `var`, dan fungsinya harus tahan dipanggil sebelum variabel diisi (mis. `if (!JG) return`). Modul awal memanggil `refreshAll`/`renderPane` saat dimuat.
+- Build: `node dev/build.js`. Hasilnya reprodusibel.
+- Uji rumus: `node dev/test/algo.test.js` (GIF, isovist, isovist cepat vs lengkap + brute force + analitik + regresi dinding tepi + rentang sudut, penggabungan potongan, J-graph, perbaikan jalur/A*).
+- Uji validator: `node dev/test/validate.test.js` (atau `npm test` untuk keduanya).
+- Uji browser: `python dev/test/serve.py 8770 1 public &`, lalu `python dev/test/e2e_all.py URL 2`.
+  - Ada 20 skenario, termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
+  - Halaman uji mengganti `window.download` dengan penangkap `window.__dl` (jangan pakai `expect_download`).
+  - `LANG_UI=en` mendaftar teks yang belum diterjemahkan; beberapa skenario wajar gagal di mode ini.
+- Ekstraksi teks (`npm run i18n:extract`) butuh `acorn` dan `acorn-walk`. Pendeteksi teks Indonesia (`looksIndonesian` di `dev/i18n/hash.js`) bisa melewatkan kalimat pendek. Cek dengan membandingkan teks halaman mode ID vs EN, dan pakai entri templat `=teks` bila perlu. Pesan yang hanya diterjemahkan per kata (mis. "sel" → "cells") tidak terdeteksi sebagai belum diterjemahkan; periksa dengan `trtest`.
+
+## Dokumen di repo
+
+README, CHANGELOG, LICENSE (GPL-3.0), `dev/i18n/README.md`, dan di `docs/`: SOP_UPM, PANDUAN_BELAJAR, LAPORAN, VALIDASI, J_GRAPH, ANIMASI_ISOVIST, TUTORIAL_UCL, SISIPKAN_PETA_OSM, KESESUAIAN_DEPTHMAPX (bagian 2.2a: metode isovist cepat + validasi), CAKUPAN_TUTORIAL.
+
+## Preferensi pengguna
+
+- Selalu sertakan file MD.
+- Kirim zip berisi semua file untuk GitHub.
+- Bahasa Indonesia.
+- Tujuan aplikasi adalah edukasi mahasiswa (pemula sekali): bahasa sederhana.
+- Keputusan analisis diserahkan ke mahasiswa: aplikasi memberi informasi (waktu, kegunaan, contoh kasus), bukan mengubah pilihan mereka secara otomatis.
+- Uji berulang, tanpa bug; metode dan algoritma harus terbuka dan bisa divalidasi; setiap proses dilengkapi validasi.
+- Semangat akademik: hasil aplikasi tidak boleh dipercaya begitu saja. Setiap analisis baru WAJIB punya validator independen di `validate.js` dan bagian verifikasi di laporan (tabel pembanding, statistik, contoh hitung manual, lampiran data).
+- Pertahankan penjelasan (i).
+- Konsistenkan perilaku dengan aplikasi iclass lain (cad.iclass.id, 3d.iclass.id) dan depthmapX bila relevan.
+
+## Belum dikerjakan / perlu dicek
+
+- Graf visibilitas VGA (`VisTask`) masih O(sel × dinding × baris): pada kawasan kota inilah bagian terberat (mis. kota 1 km, sel 4 m ±10 mnt). Kandidat percepatan berikutnya: per sel asal, lewati dinding yang tertutup dinding lain (ide sama dengan isovist cepat).
+- Perbandingan angka properti isovist (terutama oklusivitas aturan baru) dengan depthmapXcli perlu diulang bila biner/izin tersedia.
+- Validator belum ada untuk: ukuran segmen berbobot (… Wgt), choice topologis/metrik, ukuran berradius topologis/metrik, RA [Penn], choice segmen berradius; agen (stokastik).
+- Ubah jalur: belum bisa di layar sentuh (seret pakai mouse/pointer, klik kanan untuk hapus); perbaikan otomatis butuh isian grid VGA.
+- J-graph: ruang = ruang yang dibatasi pintu, bukan convex space; belum ada node "luar/carrier" (ruang 1 harus ruang di dalam isian).
+- Satu layer per jenis analisis: menjalankan ulang dengan pengaturan lain mengganti layer lama.
+- Penggabungan potongan as jalan belum diuji pada data OSM sungguhan dari lokasi mahasiswa.
+- Server cadangan Overpass dan pemeriksaan `version.json` belum diuji ke server sungguhan.
+- Pengguna yang masih memakai 1.3.x perlu memuat ulang sekali (Ctrl+F5); notifikasi otomatis bekerja mulai 1.4.0.
+- Saat menambah teks UI baru, jalankan `i18n:extract` dan lengkapi `en.tsv`.
+- Tutorial QGIS (di luar cakupan).
+- *Getting started in depthmapX* dan *Open Space Map Visualisation*: isinya belum diterima.
+- Push values antar peta, all-line/fewest-line map, VGA metrik/sudut penuh.
