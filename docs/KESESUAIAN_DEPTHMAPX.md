@@ -202,7 +202,7 @@ Tanda: ✅ ada dan sudah dicocokkan · 🟡 ada dengan cara berbeda atau sebagia
 | Convert Drawing Map → Axial Map | 🟡 | Peran layer *Axial / As jalan* |
 | Convert Active Map → Segment Map (hapus stub %) | ✅ | Panel Segmen; stub opsional, bawaan tidak dicentang seperti depthmapX |
 | Export data (teks/MIF) | 🟡 | CSV dan GeoJSON (MIF belum) |
-| Export/Copy screen | ✅ | PNG dengan legenda dan skala |
+| Export/Copy screen | ✅ | PNG dengan legenda, skala, dan parameter; SVG vektor seluruh peta (sejak 1.11.0) |
 | Line layer chooser (tampil/sembunyi layer) | ✅ | Panel layer |
 | File properties | ❌ | |
 

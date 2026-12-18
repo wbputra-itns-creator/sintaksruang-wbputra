@@ -122,7 +122,7 @@ async function gateSheets() {
     ${gates.map(i => `<tr><td>G${ga[i]}</td><td>${i}</td>${hours.map(() => '<td></td>').join('')}</tr>`).join('')}</table>
     <div style="page-break-after:always"></div>
     ${gates.map(sheet).join('')}
-    <p class="note">Peta dasar: ${S.layers.some(l => l.osm) || basemapReady() ? '© kontributor OpenStreetMap' : e(S.fileName || '')}</p></body></html>`;
+    <p class="note">Peta dasar: ${(S.layers.some(l => l.osm) || basemapReady()) && basemapAttribution() ? e(basemapAttribution()) : e(S.fileName || '')}</p></body></html>`;
   html = tr(html);   // EN: terjemahkan seluruh dokumen lembar pengamatan
   const blob = new Blob([html], { type: 'text/html' }), url = URL.createObjectURL(blob);
   const w = window.open(url, '_blank');
@@ -154,7 +154,7 @@ function tableOpen() {
   const M = activeModel();
   if (!M || S.active === 'plan' || !M.attrNames) { toast('Buka peta Segmen (atau Axial/VGA) untuk mengisi tabel datanya.', 'warn'); return; }
   TB.map = M;
-  if (!TB.cols.length || TB.cols.some(c => !M.attrs.has(c))) TB.cols = M.attrNames.filter(n => n === GATE_COL || !/^(T\d+|Angular|Topological|Metric|NAIN|NACH|Connectivity|Axial Line Ref|Segment Length|Visual|Isovist|Point|Integration|Choice|Entropy|Relativised|Harmonic|Intensity|Mean Depth|Node Count|Total Depth|RA|RRA|Control|Line Length)/.test(n)).slice(0, 8);
+  if (!TB.cols.length || TB.cols.some(c => !M.attrs.has(c))) TB.cols = M.attrNames.filter(n => n === GATE_COL || !/^(T\d+|Angular|Topological|Metric|NAIN|NACH|Connectivity|Axial Line Ref|Added Line|Segment Length|Visual|Isovist|Point|Integration|Choice|Entropy|Relativised|Harmonic|Intensity|Mean Depth|Node Count|Total Depth|RA|RRA|Control|Line Length)/.test(n)).slice(0, 8);
   if (!M.attrs.has(GATE_COL) && TB.rows === 'gates') TB.rows = S.sel.size ? 'sel' : 'all';
   $('#tbRows').value = TB.rows;
   $('#tableModal').hidden = false;
@@ -260,6 +260,8 @@ function tableInit() {
 /* ---------- impor tabel CSV (join) ---------- */
 function parseCSVText(text) {
   text = text.replace(/^﻿/, '');
+  // lewati baris komentar '# …' di awal (parameter analisis dari ekspor CSV SintaksRuang)
+  text = text.replace(/^(?:[ \t]*#[^\n]*(?:\r?\n|$))+/, '');
   const first = text.split(/\r?\n/, 1)[0];
   const delim = (first.match(/\t/g) || []).length ? '\t' : (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
   const rows = []; let row = [], cur = '', q = false;

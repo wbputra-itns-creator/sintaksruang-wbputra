@@ -1,15 +1,16 @@
 {
-  "version": "1.10.0",
-  "build": "1f3ccd68a207",
+  "version": "1.14.0",
+  "build": "63ccc5b7aa4e",
   "date": "Desember 2026",
   "notes": [
-    "Verifikasi ulang perhitungan di setiap laporan: hasil aplikasi tidak untuk dipercaya begitu saja.",
-    "Unduhan data validasi (CSV) dan opsi Sampel validasi (bawaan 30) di jendela laporan.",
-    "Dokumen baru docs/VALIDASI.md."
+    "Peta latar satelit (panel kanan Tampilan → Peta latar, atau menu Tampilan → Peta latar): Peta jalan (OSM), Satelit, atau Satelit + label (nama jalan & tempat). Citra dari Esri World Imagery; atribusi \"Citra © Esri, Maxar, Earthstar Geographics\" otomatis tertulis di pojok peta, PNG ekspor, lembar pengamatan, dan laporan. Garis jalan diberi tepi gelap agar terbaca di atas foto.",
+    "Gambar garis sirkulasi (tombol ✎ di panel 1, ikon di toolbar, menu Edit, tombol G) untuk gang, jalan setapak, jalan lingkungan, jalan kendaraan, atau sirkulasi lain yang belum ada di OSM/DXF.",
+    "Dokumen baru docs/PETA_SATELIT_SIRKULASI.md."
   ],
   "notes_en": [
-    "Every report now includes an independent re-computation of every analysis: a separately written validator recomputes each measure and the report shows the comparison tables, accuracy statistics (ME, MAE, RMSE, MAPE, regression b, a, R²), worked examples and per-element data",
-    "Validation data can be downloaded as CSV for checking in Excel or other software",
-    "Isovist occlusivity: walls seen exactly edge-on are no longer counted as visible wall faces (as in depthmapX); found by the new validator"
+    "New: Satellite base map — choose Street map (OSM), Satellite, or Satellite + labels (Esri World Imagery) in the right panel or View → Base map, to check streets against real conditions",
+    "New: Draw circulation line tool (G) for alleys, footpaths and other routes missing from OSM — click point by point; ends snap to streets and the street is split so the line is really connected",
+    "Added lines are included in axial and segment analysis; untick \"Include added lines\" to compare results with and without them (the original data are restored exactly)",
+    "New \"Added Line\" column (1 = added) and a report paragraph with the number and length of added lines per type and the imagery source"
   ]
 }

@@ -21,7 +21,7 @@
     <button class="btn" id="btnOpen" title="Buka DXF, GeoJSON, TXT/CSV garis, atau file proyek">
       <svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Buka file</button>
     <button class="btn" id="btnSave" title="Simpan semua layer dan hasil analisis (.srproj.json)"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg>Simpan proyek</button>
-    <button class="btn" id="btnExportPng" title="Ekspor gambar peta (PNG). Ekspor lain ada di menu File → Ekspor"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>PNG</button>
+    <button class="btn" id="btnExportPng" title="Ekspor gambar peta (PNG) dengan legenda, skala, dan parameter analisis. Ekspor lain (SVG, CSV, scatter) ada di menu File → Ekspor"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>PNG</button>
     <button class="btn primary" id="btnHelp"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.01"/></svg>Panduan</button>
     <input type="file" id="fileInput" accept=".dxf,.geojson,.json,.txt,.csv" hidden>
     <input type="file" id="tableFile" accept=".csv,.tsv,.txt" hidden>
@@ -57,6 +57,12 @@
         <div class="btnrow">
           <button class="btn sm" data-tool="drawWall">✎ Gambar dinding</button>
           <button class="btn sm" data-tool="drawAxial">✎ Gambar garis axial</button>
+        </div>
+        <div class="pathbox" id="pathBox">
+          <div class="btnrow"><button class="btn sm" data-tool="drawPath">✎ Gambar garis sirkulasi</button><select id="pathKind" title="Jenis sirkulasi yang digambar"></select></div>
+          <label class="chk small"><input type="checkbox" id="pathCross" checked> Sambungkan di persilangan dengan jalan lain</label>
+          <p class="tip small">Untuk gang, jalan setapak, atau jalan yang belum ada di data OSM/DXF. Nyalakan <em>Peta latar → Satelit</em> (panel kanan) untuk menelusuri kondisi nyata. Ujung garis menempel otomatis ke jalan.</p>
+          <div class="pathinfo small" id="pathInfo" hidden></div>
         </div>
         <p class="tip small">Klik untuk menambah titik, klik ganda/Enter untuk selesai. <kbd>Shift</kbd> = kunci sudut 45°. Pilih garis lalu tekan <kbd>Delete</kbd> untuk menghapus, <kbd>Ctrl</kbd>+<kbd>Z</kbd> untuk batal.</p>
       </div>
@@ -136,6 +142,7 @@
         <label class="chk" title="depthmapX 0.8.0 (rilis Windows) mengisi Integration [P-value] dengan nilai [HH] dan memakai kedalaman maksimum lain untuk RA [Penn]. Centang bila ingin angkanya persis sama dengan program desktop 0.8.0."><input type="checkbox" id="axCompat"> Samakan dengan depthmapX 0.8.0 (P-value, RA [Penn])</label>
         <div class="row"><label>Link / Unlink</label><button class="btn sm" id="btnLinkTool" title="Seperti alat Join/Unlink depthmapX">✂ Pilih 2 garis</button><button class="btn sm" id="btnLinkClear">Hapus semua</button></div>
         <p class="tip small" id="linkInfo">Unlink = dua garis yang berpotongan di gambar tetapi tidak tersambung di kenyataan (mis. jalan layang). Link = sambungan tanpa perpotongan (mis. tangga antar lantai). Berlaku juga untuk peta segmen.</p>
+        <div class="row"><label>Kesiapan data</label><button class="btn sm" id="btnNetAx" data-tip="Cari celah, garis ganda, jembatan, dan kelompok terpisah sebelum analisis; bisa dirapikan otomatis.">🔍 Periksa jaringan</button><button type="button" class="ib" data-info="netcheck" aria-label="Penjelasan">i</button></div>
         <button class="btn run" id="btnRunAxial">▶ Jalankan analisis axial</button>
         <div class="btnrow"><button class="btn sm" id="btnAxStep">Step depth dari garis terpilih</button></div>
       </div>
@@ -161,6 +168,7 @@
         <div class="row ind" id="segChoiceModeRow"><label>Cara Choice</label><select id="segChoiceMode"><option value="official">Seperti depthmapX</option><option value="exact">Eksak (semua jalur)</option></select></div>
         <label class="chk" id="segWRow"><input type="checkbox" id="segWeighted"> Ukuran berbobot (weighted measures)</label>
         <div class="row ind" id="segWByRow"><label>Bobot</label><select id="segWeightBy" disabled><option value="Segment Length">Segment Length</option></select></div>
+        <div class="row"><label>Kesiapan data</label><button class="btn sm" id="btnNetSeg" data-tip="Cari celah, persilangan tanpa titik sambung, garis ganda, dan kelompok terpisah sebelum analisis; bisa dirapikan otomatis.">🔍 Periksa jaringan</button><button type="button" class="ib" data-info="netcheck" aria-label="Penjelasan">i</button></div>
         <button class="btn run" id="btnRunSeg">▶ Jalankan analisis segmen</button>
         <div class="btnrow"><button class="btn sm" id="btnSegStep">Angular</button><button class="btn sm" id="btnSegTopo">Topologis</button><button class="btn sm" id="btnSegMet">Metrik</button><small style="align-self:center">step depth</small></div>
       </div>
@@ -211,6 +219,7 @@
       <button data-tool="isopath" title="Animasi isovist: buat jalur (J)"><svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17l4-6 3 3 4-6" stroke-dasharray="2.5 2"/></svg></button>
       <button data-tool="drawWall" title="Gambar dinding (W)"><svg viewBox="0 0 24 24"><path d="M4 20V8l8-4 8 4v12"/></svg></button>
       <button data-tool="drawAxial" title="Gambar garis axial (A)"><svg viewBox="0 0 24 24"><path d="M3 18L21 6M7 3l3 18"/></svg></button>
+      <button data-tool="drawPath" title="Gambar garis sirkulasi tambahan: gang, jalan setapak (G)"><svg viewBox="0 0 24 24"><path d="M3 20c3-1 4-5 7-6s5 1 7-2 2-6 4-8" stroke-dasharray="3 2"/><circle cx="3" cy="20" r="1.6"/><circle cx="21" cy="4" r="1.6"/></svg></button>
       <span class="sep"></span>
       <button id="btnFit" title="Paskan ke layar (Z)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button id="btnBg" title="Latar gelap/terang"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg></button>
@@ -251,7 +260,8 @@
       <div class="row rng"><input type="text" inputmode="decimal" id="rangeMin" disabled title="Minimum"><span class="unit">s/d</span><input type="text" inputmode="decimal" id="rangeMax" disabled title="Maksimum"></div>
       <div class="row chkrow"><label class="chk inline" data-tip="Tulis nilai atribut di tengah tiap garis/sel (seperti label tematik MapInfo). Perbesar peta bila terlalu rapat."><input type="checkbox" id="lblChk"> Label nilai</label><label class="chk inline" data-tip="Sembunyikan elemen tanpa nilai, mis. untuk peta pergerakan yang hanya berisi gate."><input type="checkbox" id="hideNanChk"> Sembunyikan tanpa nilai</label></div>
       <div class="row chkrow"><label class="chk inline" data-tip="Dua peta berdampingan dengan tampilan yang sama: kiri = atribut di atas, kanan = atribut pilihan. Untuk membandingkan bentuk kota dan kinerja kota (observasi vs prediksi)."><input type="checkbox" id="cmpChk"> Bandingkan</label><select id="cmpAttr" disabled></select></div>
-      <div class="row" id="basemapRow"><label class="chk" style="margin:0"><input type="checkbox" id="basemapChk" disabled> Peta latar OSM</label><input type="range" id="basemapOp" min="0.1" max="1" step="0.05" value="0.6" title="Kecerahan peta latar" disabled></div>
+      <div class="row" id="basemapRow"><label class="chk" style="margin:0"><input type="checkbox" id="basemapChk" disabled> Peta latar</label><select id="basemapSrc" title="Jenis peta latar: peta jalan OSM atau citra satelit" disabled></select></div>
+      <div class="row"><label>Terang</label><input type="range" id="basemapOp" min="0.1" max="1" step="0.05" value="0.6" title="Kecerahan peta latar" disabled></div>
       <div class="row" id="lwRow"><label>Tebal</label><input type="range" id="lineW" min="0.5" max="8" step="0.5" value="2"></div>
       <canvas id="legend" width="260" height="62"></canvas>
       <div class="stats" id="stats"></div>
@@ -270,6 +280,7 @@
       <div class="row"><label>X</label><select id="scX"></select></div>
       <div class="row"><label>Y</label><select id="scY"></select></div>
       <canvas id="scatter" width="260" height="210"></canvas>
+      <div class="btnrow scexp"><span class="small">Unduh:</span><button class="btn sm" id="scPng" type="button" title="Scatter plot sebagai gambar PNG, lengkap dengan R², persamaan regresi, dan parameter analisis">PNG</button><button class="btn sm" id="scSvg" type="button" title="Scatter plot sebagai gambar vektor SVG (untuk artikel)">SVG</button><button class="btn sm" id="scCsv" type="button" title="Data X dan Y setiap elemen + R², kemiringan, konstanta, dan parameter analisis">CSV</button></div>
       <p class="tip small">Intelligibility = R² antara Connectivity (X) dan Integration [HH] global (Y) pada peta axial.</p>
     </section>
   </aside>
@@ -280,6 +291,7 @@
   <span id="statusMsg">Siap.</span>
   <span class="prog" id="prog" hidden><span class="bar"><i id="progBar"></i></span><span id="progTxt"></span><button class="btn xs" id="btnCancel">Batal</button></span>
   <button class="updpill" id="updPill" type="button" hidden title="Ada versi baru SintaksRuang">🔔 Pembaruan tersedia</button>
+  <button class="logpill" id="btnLog" type="button" title="Log aplikasi">🕒 Log</button>
   <span class="cores" id="cores"></span>
 </footer>
 
@@ -363,6 +375,29 @@
   </div>
 </div>
 
+<div class="netpanel" id="netPanel" hidden role="dialog" aria-labelledby="netTitle">
+  <div class="osmhead"><h3 id="netTitle">Periksa &amp; rapikan jaringan <button type="button" class="ib" data-info="netcheck" aria-label="Penjelasan">i</button></h3><button class="iconbtn" id="netClose" title="Tutup">✕</button></div>
+  <div class="netbody">
+    <div class="row"><label>Model sambungan</label><select id="netModel"><option value="axial">Axial: tersambung bila bersilangan</option><option value="node">As jalan: tersambung di titik simpul</option></select></div>
+    <div class="row"><label>Jarak cari celah</label><input type="text" inputmode="decimal" id="netSnap" value="5" style="width:64px"><span class="unit">satuan</span><button class="btn sm" id="netRun">🔍 Periksa</button></div>
+    <div id="netStatus"></div>
+    <div id="netSummary"></div>
+    <div id="netList"></div>
+    <div id="netFix" hidden>
+      <h4>Rapikan otomatis</h4>
+      <label class="chk"><input type="checkbox" id="netFixGap" checked> Tutup celah (perpanjang garis / sambung ke titik terdekat)</label>
+      <label class="chk" id="netFixCrossRow"><input type="checkbox" id="netFixCross" checked> Beri titik sambung pada persilangan selevel</label>
+      <label class="chk" id="netFixBridgeRow"><input type="checkbox" id="netFixBridge" checked> Unlink jembatan/terowongan</label>
+      <label class="chk"><input type="checkbox" id="netFixDup" checked> Hapus garis ganda, pangkas tumpang tindih</label>
+      <label class="chk"><input type="checkbox" id="netFixTiny" checked> Hapus garis sepanjang ≈ 0</label>
+      <div class="row"><label>Kelompok terpisah</label><select id="netComps"><option value="keep">Biarkan (hanya dilaporkan)</option><option value="connect">Sambungkan bila celah ≤ jarak cari</option><option value="remove">Hapus semua selain kelompok utama</option></select></div>
+      <div class="row" id="netMergeRow"><label class="chk" style="margin:0"><input type="checkbox" id="netFixMerge"> Gabungkan potongan segaris, simpangan maks.</label><input type="text" inputmode="decimal" id="netMergeEps" value="1" style="width:52px" disabled><span class="unit">satuan</span></div>
+      <div class="btnrow"><button class="btn sm" id="netPreview">👁 Pratinjau</button><button class="btn primary sm" id="netApply">✔ Terapkan</button><button class="btn sm" id="netUndo" hidden>↶ Batalkan perapian</button><button class="btn sm" id="netCsv">📄 CSV temuan</button></div>
+      <div id="netPrevInfo"></div>
+      <p class="muted small">Hasil = layer baru "… (rapi)"; layer asli disembunyikan (peran Abaikan). Ctrl+Z membatalkan.</p>
+    </div>
+  </div>
+</div>
 <div class="modal" id="osmModal" hidden>
   <div class="osmbox" role="dialog" aria-labelledby="osmTitle">
     <div class="osmhead"><h3 id="osmTitle">Sisipkan peta dari OpenStreetMap</h3><button class="iconbtn" id="osmClose" title="Tutup" aria-label="Tutup">✕</button></div>
@@ -435,6 +470,7 @@
           <label class="chk"><input type="checkbox" id="rpSecConcl" checked> Kesimpulan</label>
           <label class="chk"><input type="checkbox" id="rpSecRef" checked> Daftar pustaka</label>
           <label class="chk"><input type="checkbox" id="rpSecData" checked> Data hasil &amp; lampiran</label>
+          <label class="chk"><input type="checkbox" id="rpSecLog"> Log eksekusi sesi ini (perintah, durasi, perangkat)</label>
         </div>
         <div class="row"><label for="rpValK">Sampel validasi</label><input type="number" id="rpValK" min="5" max="500" step="1" value="30" style="width:64px"><button type="button" class="ib" data-info="rpValK" aria-label="Penjelasan">i</button></div>
         <div class="btnrow"><button class="btn sm" id="rpValCsv" type="button">⬇ Data validasi (CSV)</button></div>
@@ -443,6 +479,36 @@
         <div class="btnrow"><button class="btn sm" id="rpRefresh" type="button">↻ Perbarui pratinjau</button></div>
         <div class="askbtns"><button class="btn" id="rpHtml" type="button">Unduh HTML</button><button class="btn primary" id="rpPrint" type="button">🖨 Cetak / PDF (A4)</button></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- log aplikasi (app22_log.js) -->
+<div class="modal" id="logModal" hidden>
+  <div class="osmbox logbox" role="dialog" aria-labelledby="logTitle">
+    <div class="osmhead"><h3 id="logTitle">Log aplikasi — perintah yang dijalankan dan durasinya</h3><button class="iconbtn" id="logClose" title="Tutup" aria-label="Tutup">✕</button></div>
+    <div class="logtools">
+      <label>Tampilkan <select id="logRange"><option value="session">Sesi ini</option><option value="today">Hari ini</option><option value="all">Semua</option></select></label>
+      <label>Jenis <select id="logKind"><option value="all">Semua perintah</option><option value="analysis">Analisis</option><option value="file">File &amp; data</option><option value="export">Ekspor &amp; laporan</option><option value="problem">Gagal / dibatalkan / ditolak</option></select></label>
+      <span class="logsp"></span>
+      <button class="btn sm" id="logCsv" type="button" title="Untuk Excel, SPSS, R: satu baris per perintah, durasi dalam HH:MM:SS dan detik">⬇ Ekspor CSV</button>
+      <button class="btn sm" id="logJson" type="button" title="Lengkap dengan pengaturan analisis dan info perangkat, bisa diperiksa ulang">⬇ Ekspor JSON</button>
+      <button class="btn sm" id="logClear" type="button">Kosongkan log</button>
+    </div>
+    <div class="logsum" id="logSum"></div>
+    <div class="logtab" id="logTab"></div>
+    <div class="logfoot">
+      <div class="small muted" id="logDev"></div>
+      <details class="small"><summary>Arti setiap kolom</summary>
+        <ul>
+          <li><b>Mulai / Selesai</b>: jam di komputer Anda saat perintah dimulai dan selesai.</li>
+          <li><b>Durasi</b>: lama perintah berjalan, ditulis jam:menit:detik (HH:MM:SS). Kolom <b>Detik</b> memberi angka yang sama dengan 3 desimal untuk diolah statistik. Perintah cepat yang tidak diukur ditulis "–".</li>
+          <li><b>Ukuran data</b>: jumlah sel, garis, atau segmen yang dihitung. Arahkan kursor ke nama perintah untuk melihat pengaturannya (radius, ukuran sel, dan lain-lain).</li>
+          <li><b>Status</b>: selesai, gagal (arahkan kursor ke ⓘ untuk pesan galat), dibatalkan (tombol Batal), atau <b>ditolak</b> (perintah diklik saat proses lain masih berjalan; aplikasi menolak menjalankan dua proses berat sekaligus supaya browser tidak macet).</li>
+          <li><b>Jeda layar</b>: selang terpanjang tampilan tidak bisa merespons selama perintah berjalan. Di bawah ± 0,1 detik tidak terasa; di atas 1 detik terasa macet. Perhitungan berat berjalan di Web Worker, jadi angka ini biasanya kecil walau analisisnya lama. Waktu saat tab disembunyikan tidak dihitung.</li>
+        </ul>
+        <p>Log disimpan di browser ini saja (maks. 2.000 baris) dan tidak dikirim ke server. Panduan lengkap dan protokol uji kinerja: <code>docs/LOG_APLIKASI.md</code>.</p>
+      </details>
     </div>
   </div>
 </div>

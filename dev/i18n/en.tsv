@@ -2033,3 +2033,281 @@ elrgmalqqgp3	Validation sample
 1wv857gsguqup	⬇ Validation data (CSV)
 1s0elfqdw0qi3	<p>The application's results are <b>not to be taken on trust</b>. When the report is made, every measure is recomputed by an <b>independent validator</b> (<code>validate.js</code>): separate code with deliberately simple algorithms — direct line-of-sight tests, plain BFS/Dijkstra, formulas rewritten from the literature — without calling the application's analysis functions.</p><ul><li><b>Validation sample</b> = the number of elements (cells, lines, segments, frames) checked per analysis. Elements are sorted by the main measure and taken evenly across the whole value range, so the result is the same every time. Small maps (≤ sample) are checked completely; axial graphs ≤ 2,000 lines and segment maps ≤ 300 segments are also checked completely.</li><li>For every measure the report gives: % identical, <b>ME</b> (mean error), <b>MAE</b>, <b>RMSE</b>, the maximum difference, <b>MAPE</b> (mean % difference), and the regression of application on validator (<b>b</b>, <b>a</b>, <b>R²</b>; perfect = 1, 0, 1).</li><li>Measures that depthmapX approximates (choice with one random route, angle/metric bins) are also compared with the <b>exact definition</b>; those differences are marked <sup>e</sup> and explained — they measure the approximation, not an error.</li><li>The report contains <b>worked examples</b> and <b>Appendix D</b> (per-element data). The <b>Validation data (CSV)</b> button downloads every number for checking in Excel.</li></ul><p>A larger sample = a wider check but a slower report. See <code>docs/VALIDASI.md</code>.</p>
 1xnbham18j7v81	<p>The application's results are <b>not to be taken on trust</b>. When the report is made, every measure is recomputed by an <b>independent validator</b> (<code>validate.js</code>): separate code with deliberately simple algorithms — direct line-of-sight tests, plain BFS/Dijkstra, formulas rewritten from the literature — without calling the application's analysis functions.</p><ul><li><b>Validation sample</b> = the number of elements (cells, lines, segments, frames) checked per analysis. Elements are sorted by the main measure and taken evenly across the whole value range, so the result is the same every time. Small maps (≤ sample) are checked completely; axial graphs ≤ 2,000 lines and segment maps ≤ 300 segments are also checked completely.</li><li>For every measure the report gives: % identical, <b>ME</b> (mean error), <b>MAE</b>, <b>RMSE</b>, the maximum difference, <b>MAPE</b> (mean % difference), and the regression of application on validator (<b>b</b>, <b>a</b>, <b>R²</b>; perfect = 1, 0, 1).</li><li>Measures that depthmapX approximates (choice with one random route, angle/metric bins) are also compared with the <b>exact definition</b>; those differences are marked <sup>e</sup> and explained — they measure the approximation, not an error.</li><li>The report contains <b>worked examples</b> and <b>Appendix D</b> (per-element data). The <b>Validation data (CSV)</b> button downloads every number for checking in Excel.</li></ul><p>A larger sample = a wider check but a slower report. See <code>docs/VALIDASI.md</code>.</p>
+19l05buy5ijuw	(drawn in the app)
+1n12lo1p99avm	Creating SVG image
+yw98w240i57m	Image downloaded: 
+shtxv57gvw7d	 · 1 in {0} points drawn
+1dwbipesppkg4	Image could not be created.
+1i5mtsc1atbojl	No scatter plot yet. Run an analysis, then choose the X and Y attributes.
+hgvt0v1hlloro	Preparing scatter plot
+1nibtbjn0570g	Scatter plot downloaded: 
+ywjrk7107m33r	Map image (PNG, with legend, scale & parameters)
+1e42qbxn7tu12	Map image without parameter text (PNG)
+i49wsps7b5es	For article figures whose parameters are given in the figure caption
+1lozudv1w5k9hw	Vector map image (SVG, whole map + parameters)
+10wvea2nkw4iw	Stays sharp when enlarged; editable in Inkscape/Illustrator
+dc04q11sn20dm	Attribute table + analysis parameters (CSV)
+1r6kg9f1raphbv	First lines "# …" hold the parameters (grid, radius, version)
+35xlng5xclhj	Attribute table only (CSV, no parameter lines)
+1osuprv1go4lnl	For programs that cannot skip comment lines
+utn81x10gvmmi	Scatter data + R² (CSV)
+ievm4v1tbp52p	Download:
+yydwbr1izg8au	Export the map image (PNG) with legend, scale and analysis parameters. Other exports (SVG, CSV, scatter) are in File → Export
+mkor5r1cbfswj	Scatter plot as a PNG image, with R², regression equation and analysis parameters
+1l6lw3t4s8rx3	Scatter plot as an SVG vector image (for articles)
+1dbujqaks9w9q	X and Y data for every element + R², slope, intercept and analysis parameters
+1079riij1jziw	Check & repair
+10g246yhl0yre	📄 Issues CSV
+12jqyjj10igikb	Automatic repair
+13jgalc14blc3x	OSM network check: ready, with notes (Tools → Check & repair line network).
+14fyb881fehory	No lines with the role "Axial / Road centre" yet. Change the layer role in the left panel.
+15am1q5qbhkfx	<table class="kvt">{0}</table><p class="muted small">Check time {1} ms.</p>
+16vhgju141vfkp	Preview: {0} changes. Check them on the map, then click "Apply".
+17iq67j1vunlyr	Link if gap ≤ search distance
+17nlm1n1jv5nyq	Merge collinear pieces, max. deviation
+188qyn1p5ch0c	bridges/tunnels unlinked
+18oyshqc6bpou	extended along the line
+19cefjptlzq8z	<p class="muted small">… and {0} more (still repaired if their type is ticked below).</p>
+19h2kwxsq3i2y	Gaps, duplicates, bridges, separate components
+1c7nwy22jcult	Result = new layer "… (rapi)"; original layers hidden (role Ignore). Ctrl+Z undoes.
+1cbyfpq1isf0i3	Axial — connected where lines cross
+1e0beib81knfp	<li class="note">{0} of joints are pseudo-nodes (pieces of curving streets): these are <b>road-centre lines</b>, not axial lines. For such data use <b>Segment</b> analysis (source "Road centre line"), or tick "Merge collinear pieces" before axial analysis.</li>
+1f5yha11lfhyc6	overlapping lines trimmed
+1g8yzup1j11lyb	overshoot, trimmed at the crossing
+1gjizjt1kv7c85	These small components are usually fragments at the edge of the area.
+1h2bxbtkh4xlb	Unlink bridges/tunnels
+1h6anfmqly9nx	✖ No lines
+1hhchr91xtpz6t	<p>The automatic check found:</p><ul>{0}</ul><p>If the drawing is wrong, the results are wrong even with correct formulas. Check and repair first, or run anyway if you are sure the data are meant to be this way (the decision is recorded in the report).</p><label class="chk small"><input type="checkbox" id="netGuardOff"> Do not check automatically again on this device (the "Check network" button stays available)</label>
+1j23zqt8q1b14	Add junction nodes at same-level crossings
+1jlm1zvy9r0bt	 ({0} on the area boundary)
+1k9tz7113h1n9t	Road centre: connected at shared nodes
+1l9lbkyw5ogkr	Global values (e.g. Integration Rn, NACH) are not comparable between components.
+1n0xockp8q6l	🔍 Check
+1nz9yc814dgekr	<li>the network is split into {0} components that are not connected to each other</li>
+1o1kjkm9h6zuq	✖ Not ready for analysis
+1o8pb4t16kax1d	Overlapping lines
+1qlkiif1xskre	<li data-c="{0}"><span class="netdot" style="background:{1}"></span><span>{2}: {3} lines, {4}{5}{6}</span></li>
+1rey3e53hnldh	Data readiness
+1rz443d1blu62a	Road centre — connected at shared nodes
+1sa60xj1xy1hbs	# {0} {1} — network check; model {2}; gap search distance {3}; tolerance {4}; status {5}; {6}
+1te925ok9u104	Remove duplicate lines, trim overlaps
+1tram011sd75u3	<p class="small">No gaps, crossings without nodes, duplicate lines or separate components.</p>
+1uclcgyzqmpnm	Check & repair network
+1uwhpkg9rz74c	 · links separate components
+1wntskc1r5b62n	🔍 Check network
+1wtfdr1ekxj3h	Run anyway
+1xgehaz1mhvmv	Lines checked
+1y4yg86ce265	Check & repair line network…
+36u08qvxefmp	Nothing to repair with these options.
+3hcdxmzt5xr4	OSM street data are not ready for analysis: see the "Check & repair network" panel on the right.
+5co2cnxhrqxn	Network repair undone; original layers restored.
+5ug7lf1iarhzj	↶ Undo repair
+6gamso1xk86yu	Axial: connected where lines cross
+6obw31s1brc5	zero-length lines removed
+76yjbq71x2gg	<li class="bad">No lines with the role Axial / Road centre yet.</li>
+7a3tvqojvyou	Network repaired: {0}. Original layers hidden (role Ignore); Ctrl+Z to undo.
+8fra95rglw4r	same-level streets cross without a node
+8m8n0evuxbut	Close gaps (extend line / snap to nearest point)
+9dwltbjyzm8h	small components removed
+9y98mb1ejik1e	Not ready
+a7tast1o0ksvy	✔ Apply
+alpf7l312epm	Gap: line end almost touches another line
+bho0j71040ibp	<li class="{0}">The network is split into {1} components that are not connected to each other; {2} of the line length lies outside the main component. {3}</li>
+blhebfzb00tr	Dead ends (not gaps)
+bvo8vi25nxu3	crossings given a junction node
+c6fotrcad67q	Find gaps, crossings without junction nodes, duplicate lines and separate components before analysis; can be repaired automatically.
+cokc7l1vpb0ov	⚠ Ready, with notes
+d6rzsu1hbaoba	<p class="muted small">… and {0} more components.</p>
+e0bphz12c9q6d	shorter line {0}{1}
+g12mvb1r6bx4r	<li>Nothing needs to change.</li>
+ifmezn43yav	Remove all but the main component
+ih5iw0119yu73	Zero-length line
+j159i7r0kbzf	<li class="info">{0} dead ends lie on the download boundary (edge effect, not a drawing error).</li>
+jl9nl01by7p2l	Keep (report only)
+lflfzs1uhsyj6	Network data not ready for analysis
+miufxdhh4m15	Main component
+nh0zr1iyq7o1	Remove zero-length lines
+oyye3rudrk3i	👁 Preview
+p1wmyb1derndc	The repair is not the last step; press Ctrl+Z several times.
+p79uylq7tzbz	<li>{0} drawing problems ({1})</li>
+p97kio6y335p	Duplicate line
+pm1na0vpl5z4	snapped to the nearest point
+q5o5ic19jh5in	<h5>Separate components ({0})</h5><ol class="netlist comps">
+r80pa4177qz51	Connection model
+r9cqpvt6k3r1	{0} lines, length {1}
+rkf0zvl1rvqb	Crossing without a junction node
+rt7j841yua799	touches mid-line without a junction node
+rygxgd1yuju8h	Bridge/tunnel treated as connected
+tbiou81cvmtnn	components linked (new line)
+trulgd3swoeb	Find gaps, duplicate lines, bridges and separate components before analysis; can be repaired automatically.
+uaa0luleh2ji	 · far from the main component
+uz6fye1kz8055	 · distance to main {0}{1}
+vesd8i1l9687u	needs unlink
+vguugqd9osih	Gap search distance
+vl05u81g4vrzq	duplicate lines removed
+w1qk7s1jwr1xf	<p class="muted small">Click "Check" to check the Axial / Road-centre lines.</p>
+wf7kwrzktg11	length {0}{1}
+y6b8iuhp13qr	<div class="netprev"><b>Preview</b> (green lines = result, red = removed/moved):<ul>{0}</ul>\n    <p>After repair: <b>{1}</b> · {2} lines · {3} components{4}.</p></div>
+ya4nqlfhvzqq	Separate components
+yvhpsv13w25lg	<li class="bad">{0} drawing problems that can be repaired automatically (list below).</li>
+zbc20p1rribur	Ready, with notes
+cyjjmc1qllt62	<p>Axial/segment analysis is only correct if the <b>drawing</b> is correct. depthmapX does not check the drawing; this application checks the line topology before analysis.</p>\n<p><b>Connection model</b> (must match the analysis you will run):</p><ul><li><b>Axial</b> — two lines are connected if they cross or touch anywhere (axial maps, segments from axial lines).</li><li><b>Road centre</b> — connected only at shared nodes (GIS/OpenStreetMap data, "Road centre line" segments). Streets crossing without a node = flyover/tunnel, or a drawing error.</li></ul>\n<p><b>What is checked:</b></p><ul><li><b>Gaps</b> — line ends that touch nothing but lie within the <i>gap search distance</i> of another line that is far away through the network. Almost certainly a drawing error (line too short, or an overshoot in the Road-centre model). Dead ends far from other lines are treated as real dead ends.</li><li><b>Crossings without a junction node</b> (Road-centre model) — two same-level streets cross without a node.</li><li><b>Bridges/tunnels</b> (Axial model) — from the OSM tags <code>bridge</code>/<code>tunnel</code>/<code>layer</code> (layers …_JEMBATAN / …_TEROWONGAN): their crossings are not junctions and need an unlink.</li><li><b>Duplicate / overlapping / zero-length lines</b>.</li><li><b>Separate components</b> — parts of the network with no connection at all. Global values are not comparable between components.</li></ul>\n<p><b>Status:</b> <i>Ready</i> = no issues; <i>Ready with notes</i> = only small components (&lt; 5% of length) or road-centre data in the axial model; <i>Not ready</i> = drawing problems or large separate components.</p>\n<p><b>Automatic repair</b> can always be previewed first and undone (Ctrl+Z). The result is a new layer "… (rapi)"; the original layers are hidden with role Ignore. Gaps are closed by extending the line along its direction (or to the nearest point) only when shorter than the gap search distance. <b>The application never invents streets</b>: larger gaps are only reported — download other street types (footpaths), enlarge the area, or draw the line yourself.</p>\n<p>Default <b>gap search distance</b>: 5 m for OSM (OSM positional accuracy is a few metres); for CAD plans 2% of the median line length. Too large → real dead ends get connected; too small → gaps slip through.</p>\n<p>Before axial/segment analysis the application checks automatically and asks if the data are not ready. This automatic check can be switched off from that dialog (stored on the device); the "Check network" button remains available.</p>\n<p>All settings and changes are recorded in the <b>Network data readiness</b> chapter of the report, with a brute-force re-check of the number of components and free ends.</p>
+1aw9ur61rmm8ec	on the area boundary
+1mj01u27lgl18	Nothing needs to change.
+iur58q1efqw31	shorter line
+ycelt5yd13ge	 · distance to main
+=celah disambung	gaps closed
+=Siap dianalisis	Ready for analysis
+=✔ Siap dianalisis	✔ Ready for analysis
+=Kelompok (komponen)	Components
+=menempel	touching
+=panjang	length
+# --- 1.13.0: peta latar satelit & garis sirkulasi (app21_sirkulasi.js) ---
+=Peta jalan (OSM)	Street map (OSM)
+=Satelit	Satellite
+=Satelit + label	Satellite + labels
+=Peta latar	Base map
+=Peta latar 	Base map 
+=Kecerahan	Brightness
+=Tampilkan peta latar	Show base map
+=Peta latar: {0}.	Base map: {0}.
+=Peta latar ditampilkan.	Base map shown.
+=Peta latar disembunyikan.	Base map hidden.
+=Peta latar → Satelit	Base map → Satellite
+=Citra © Esri, Maxar, Earthstar Geographics	Imagery © Esri, Maxar, Earthstar Geographics
+=Citra & label © Esri, Maxar, Earthstar Geographics	Imagery & labels © Esri, Maxar, Earthstar Geographics
+=Peta latar: peta jalan OpenStreetMap atau citra satelit	Base map: OpenStreetMap street map or satellite imagery
+=Jenis peta latar: peta jalan OSM atau citra satelit	Base map type: OSM street map or satellite imagery
+=Jenis peta latar: peta jalan OSM, satelit, atau satelit + label.	Base map type: OSM street map, satellite, or satellite + labels.
+=Tampilkan peta latar (peta jalan OSM atau citra satelit) di bawah denah.	Show a base map (OSM street map or satellite imagery) under the plan.
+=Menampilkan peta latar di bawah gambar.	Shows a base map under the drawing.
+=Pilih Peta jalan (OSM) atau Satelit untuk melihat kondisi nyata.	Choose Street map (OSM) or Satellite to see real conditions.
+=Memilih peta latar: peta jalan, satelit, atau satelit dengan nama jalan.	Choose the base map: street map, satellite, or satellite with street names.
+=Satelit cocok untuk memeriksa gang dan jalan setapak yang belum ada di OSM.	Satellite is useful for checking alleys and footpaths that are not yet in OSM.
+=Peta latar hanya tersedia untuk denah yang punya posisi geografis (dari "Sisipkan peta OSM" atau GeoJSON lintang/bujur).	A base map is only available for plans with a geographic position (from "Insert OSM map" or lat/lon GeoJSON).
+=Posisi geografis dilepas karena koordinat diskalakan; peta latar dimatikan.	Geographic position removed because coordinates were rescaled; base map turned off.
+=Sebagian ubin citra satelit tidak bisa dimuat. Periksa koneksi internet; bila jaringan memblokir server.arcgisonline.com, pakai "Peta jalan (OSM)".	Some satellite image tiles could not be loaded. Check your internet connection; if your network blocks server.arcgisonline.com, use "Street map (OSM)".
+=Gang	Alley (gang)
+=Jalan setapak	Footpath
+=Jalan lingkungan	Neighbourhood street
+=Jalan kendaraan	Vehicular road
+=Sirkulasi lain	Other circulation
+=Gambar garis sirkulasi	Draw circulation line
+=✎ Gambar garis sirkulasi	✎ Draw circulation line
+=Gambar garis sirkulasi (gang, setapak)	Draw circulation line (alley, footpath)
+=Gambar garis sirkulasi tambahan	Draw additional circulation lines
+=Gambar garis sirkulasi tambahan di atas peta.	Draw additional circulation lines on the map.
+=Gambar garis sirkulasi tambahan: gang, jalan setapak (G)	Draw additional circulation lines: alleys, footpaths (G)
+=Gambar garis sirkulasi tambahan: gang, jalan setapak, jalan yang belum ada di OSM.	Draw additional circulation lines: alleys, footpaths, streets missing from OSM.
+=Gang, jalan setapak, dll. yang belum ada di OSM	Alleys, footpaths, etc. missing from OSM
+=Jenis sirkulasi yang digambar	Type of circulation to draw
+=Jenis garis sirkulasi yang akan digambar.	Type of circulation line to draw.
+=Sambungkan di persilangan dengan jalan lain	Join at crossings with other streets
+=Garis baru yang memotong jalan lain diberi titik sambung di persilangan.	A new line that crosses another street gets a junction node at the crossing.
+=Untuk gang, jalan setapak, atau jalan yang belum ada di data OSM/DXF. Nyalakan	For alleys, footpaths, or streets missing from the OSM/DXF data. Turn on
+=(panel kanan) untuk menelusuri kondisi nyata. Ujung garis menempel otomatis ke jalan.	(right panel) to trace real conditions. Line ends snap to streets automatically.
+=Paling mudah dengan peta latar Satelit. Garisnya ikut analisis axial dan segmen.	Easiest with the Satellite base map. The lines are included in axial and segment analysis.
+=Klik titik demi titik; ujung menempel otomatis ke jalan. Klik ganda untuk selesai.	Click point by point; ends snap to streets automatically. Double-click to finish.
+=Garis sirkulasi: klik titik demi titik mengikuti jalan/gang · ● = menempel di ujung jalan, ◆ = menempel di badan jalan · klik ganda/Enter = selesai · Backspace = hapus titik · Esc = batal	Circulation line: click point by point along the street/alley · ● = snapped to a street end, ◆ = snapped onto a street · double-click/Enter = finish · Backspace = remove point · Esc = cancel
+=Garis sirkulasi ditambahkan pada jaringan jalan yang sudah ada. Sisipkan peta OSM atau buka DXF jalan terlebih dahulu.	Circulation lines are added to an existing street network. Insert an OSM map or open a street DXF first.
+=Titik awal dipilih (menempel pada jalan). Klik titik berikutnya; klik ganda / Enter = selesai.	Start point chosen (snapped to a street). Click the next point; double-click / Enter = finish.
+=Titik awal dipilih. Klik titik berikutnya; klik ganda / Enter = selesai.	Start point chosen. Click the next point; double-click / Enter = finish.
+={0} titik · panjang {1}{2}. Klik ganda / Enter = selesai · Backspace = hapus titik terakhir · Esc = batal.	{0} points · length {1}{2}. Double-click / Enter = finish · Backspace = remove last point · Esc = cancel.
+=Gambar dibatalkan.	Drawing cancelled.
+=Titik terakhir dihapus ({0} titik).	Last point removed ({0} points).
+=Gambar garis sirkulasi dibatalkan.	Circulation line drawing cancelled.
+=Garis sirkulasi butuh minimal dua titik.	A circulation line needs at least two points.
+={0} ditambahkan: {1}{2}, {3} ruas	{0} added: {1}{2}, {3} pieces
+=, {0} titik sambung baru	, {0} new junction nodes
+=. Ctrl+Z = batal.	. Ctrl+Z = undo.
+=Kedua ujung garis tidak menempel pada jalan: garis ini terpisah dari jaringan. Bila memang tersambung di lapangan, gambar ulang dengan ujung di atas jalan (muncul tanda bulat/belah ketupat).	Neither end of the line touches a street: it is separate from the network. If it is connected on site, redraw it with the ends on a street (a circle/diamond marker appears).
+=Satu ujung garis tidak menempel pada jalan. Tidak masalah bila itu memang jalan buntu; bila tidak, perpanjang sampai menempel.	One end of the line does not touch a street. That is fine for a real dead end; otherwise extend it until it snaps.
+=Garis tambahan	Added lines
+=ruas	pieces
+=Ikutkan garis tambahan dalam analisis	Include added lines in the analysis
+=Garis sirkulasi tambahan ikut dianalisis.	Added circulation lines are included in the analysis.
+=Garis sirkulasi tambahan disembunyikan dan tidak ikut dianalisis — jalankan ulang analisis untuk membandingkan.	Added circulation lines are hidden and excluded from the analysis — re-run the analysis to compare.
+=Garis sirkulasi terakhir dibatalkan.	Last circulation line undone.
+=Penanda garis sirkulasi tambahan: 1 = digambar sendiri (gang, jalan setapak, dll.), 0 = data asli (OSM/DXF).	Marks added circulation lines: 1 = drawn by the user (alley, footpath, etc.), 0 = original data (OSM/DXF).
+=Gambar garis sirkulasi tambahan	Draw additional circulation lines
+175lb4a1bh4si3	<p>Map under the plan, only for plans with a geographic position (from "Insert OSM map" or lat/lon GeoJSON). Use the slider to set the brightness.</p><ul><li><b>Street map (OSM)</b>: © OpenStreetMap contributors.</li><li><b>Satellite</b>: Esri World Imagery (© Esri, Maxar, Earthstar Geographics). To check whether the streets in the data match real conditions, and to find alleys or footpaths that are not yet in OSM.</li><li><b>Satellite + labels</b>: satellite imagery with street and place names.</li></ul><p>Image capture dates differ per location and can be several years old, so check on site when in doubt. The map source attribution is written automatically in the map corner, in exported PNGs and in the report.</p>
+7qpnt41q7bjvc	<p>To complete the network with routes that OSM/DXF does not contain: alleys (gang), footpaths, neighbourhood streets, vehicular roads, or other circulation.</p><ol><li>Turn on <b>Base map → Satellite</b> in the right panel so that real routes are visible.</li><li>Choose the circulation type, click <b>✎ Draw circulation line</b> (or press <kbd>G</kbd>).</li><li>Click point by point along the route. <b>●</b> = snapped to a street end, <b>◆</b> = snapped onto a street (that street is split so it connects). Double-click / Enter = finish, Backspace = remove last point, Esc = cancel, drag = pan the map.</li></ol><p>Lines go to a layer <i>Tambahan – …</i> with the Axial/Road-centre role, so they are included in axial and segment analysis. <b>Join at crossings</b>: a new line that crosses another street gets a junction node (except bridges/tunnels). Untick <b>Include added lines</b> and re-run the analysis to compare results with and without added lines. The column <i>Added Line</i> (1/0) marks added lines in the table and CSV; the report records their number and length.</p><p>Only draw routes that really exist and can be used. Afterwards, run <b>Check network</b> to make sure all ends are connected.</p>
+=Terang	Brightness
+# 1.13.0 log aplikasi (app22_log.js, dialog #logModal)
+=garis axial	axial lines
+=titik asal	origins
+=sedang berjalan: 	running: 
+=Impor file	File import
+=Isovist sepanjang jalur	Isovist along a path
+=Periksa jaringan	Network check
+=Rapikan jaringan	Network repair
+=Log masih kosong untuk pilihan ini.	The log is empty for this selection.
+=Log diunduh (CSV, {0} baris).	Log downloaded (CSV, {0} rows).
+=Log diunduh (JSON, {0} baris).	Log downloaded (JSON, {0} rows).
+=Kosongkan log aplikasi?	Clear the application log?
+=Semua riwayat perintah di browser ini akan dihapus. Unduh CSV/JSON dulu bila masih diperlukan untuk laporan atau artikel.	The whole command history in this browser will be deleted. Download the CSV/JSON first if you still need it for a report or paper.
+=Kosongkan log	Clear log
+=Log aplikasi dikosongkan.	Application log cleared.
+=Log aplikasi	Application log
+=perintah di sesi ini	commands in this session
+=Perintah	Commands
+=Gagal / dibatalkan / ditolak	Failed / cancelled / refused
+=Total durasi (selesai)	Total duration (completed)
+=Perintah terlama	Longest command
+=Jeda layar terlama	Longest UI freeze
+=Selang terpanjang tampilan tidak merespons selama perintah berjalan. Di bawah 1 detik = tidak terasa macet.	Longest time the interface could not respond while the command ran. Under 1 second = no noticeable freeze.
+=Jeda ≥ 1 detik	Freezes ≥ 1 s
+=Belum ada perintah yang tercatat untuk pilihan ini.	No commands recorded for this selection yet.
+=Detik	Seconds
+=Ukuran data	Data size
+=Menampilkan 500 baris terbaru dari {0}. Semua baris ada di file CSV/JSON.	Showing the latest 500 of {0} rows. All rows are in the CSV/JSON file.
+=selesai	completed
+=gagal	failed
+=dibatalkan	cancelled
+=ditolak	refused
+=berjalan	running
+=Tanggal	Date
+=Mulai	Start
+=dtk	s
+=utas CPU	CPU threads
+=layar	screen
+=sel	cells
+=garis	lines
+=ruang	rooms
+=langkah	steps
+=luas	area
+=Uji macet	Freeze test
+=Uji tunggu	Wait test
+=Step depth VGA	VGA step depth
+=Step depth segmen	Segment step depth
+=Isovist titik	Point isovist
+=Simulasi agen	Agent simulation
+=Log aplikasi (perintah & durasi)…	Application log (commands & durations)…
+=Riwayat perintah: tanggal, jam mulai, durasi HH:MM:SS, status; ekspor CSV/JSON	Command history: date, start time, HH:MM:SS duration, status; CSV/JSON export
+=🕒 Log	🕒 Log
+=Log eksekusi sesi ini (perintah, durasi, perangkat)	Execution log of this session (commands, durations, device)
+=Log aplikasi — perintah yang dijalankan dan durasinya	Application log — commands run and their durations
+=Tampilkan	Show
+=Sesi ini	This session
+=Hari ini	Today
+=Semua	All
+=Jenis	Type
+=Semua perintah	All commands
+=File & data	Files & data
+=Ekspor & laporan	Exports & reports
+=⬇ Ekspor CSV	⬇ Export CSV
+=⬇ Ekspor JSON	⬇ Export JSON
+=Arti setiap kolom	What each column means
+=Mulai / Selesai	Start / End
+=: jam di komputer Anda saat perintah dimulai dan selesai.	: clock time on your computer when the command started and ended.
+=Durasi	Duration
+=: lama perintah berjalan, ditulis jam:menit:detik (HH:MM:SS). Kolom	: how long the command ran, written hours:minutes:seconds (HH:MM:SS). The
+=memberi angka yang sama dengan 3 desimal untuk diolah statistik. Perintah cepat yang tidak diukur ditulis "–".	column gives the same value with 3 decimals for statistics. Quick commands that are not timed show "–".
+=: jumlah sel, garis, atau segmen yang dihitung. Arahkan kursor ke nama perintah untuk melihat pengaturannya (radius, ukuran sel, dan lain-lain).	: number of cells, lines or segments processed. Hover over the command name to see its settings (radius, cell size, etc.).
+=: selesai, gagal (arahkan kursor ke ⓘ untuk pesan galat), dibatalkan (tombol Batal), atau	: completed, failed (hover over ⓘ for the error message), cancelled (Cancel button), or
+=(perintah diklik saat proses lain masih berjalan; aplikasi menolak menjalankan dua proses berat sekaligus supaya browser tidak macet).	(the command was clicked while another process was still running; the app refuses to run two heavy processes at once so the browser does not freeze).
+=Jeda layar	UI freeze
+=: selang terpanjang tampilan tidak bisa merespons selama perintah berjalan. Di bawah ± 0,1 detik tidak terasa; di atas 1 detik terasa macet. Perhitungan berat berjalan di Web Worker, jadi angka ini biasanya kecil walau analisisnya lama. Waktu saat tab disembunyikan tidak dihitung.	: longest time the interface could not respond while the command ran. Below about 0.1 s it is unnoticeable; above 1 s it feels frozen. Heavy computation runs in Web Workers, so this number is usually small even when the analysis takes long. Time while the tab is hidden is not counted.
+=Log disimpan di browser ini saja (maks. 2.000 baris) dan tidak dikirim ke server. Panduan lengkap dan protokol uji kinerja:	The log is stored in this browser only (max. 2,000 rows) and is never sent to a server. Full guide and performance-test protocol:
+=Untuk Excel, SPSS, R: satu baris per perintah, durasi dalam HH:MM:SS dan detik	For Excel, SPSS, R: one row per command, duration in HH:MM:SS and seconds
+=Lengkap dengan pengaturan analisis dan info perangkat, bisa diperiksa ulang	Complete with analysis settings and device info, can be re-checked

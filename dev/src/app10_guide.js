@@ -72,7 +72,10 @@ const TIPS = {
   '#scX': 'Sumbu X scatter plot.', '#scY': 'Sumbu Y scatter plot.',
   '#btnColRen': 'Ganti nama kolom yang sedang ditampilkan.',
   '#btnColDel': 'Hapus kolom yang sedang ditampilkan.',
-  '#basemapChk': 'Tampilkan peta OpenStreetMap di bawah denah.',
+  '#basemapChk': 'Tampilkan peta latar (peta jalan OSM atau citra satelit) di bawah denah.',
+  '#basemapSrc': 'Jenis peta latar: peta jalan OSM, satelit, atau satelit + label.',
+  '#pathKind': 'Jenis garis sirkulasi yang akan digambar.',
+  '#pathCross': 'Garis baru yang memotong jalan lain diberi titik sambung di persilangan.',
   '#basemapOp': 'Kecerahan peta latar.',
   '#scaleSel': 'Ubah satuan koordinat, mis. denah dalam milimeter → meter.',
   '#btnFit': 'Paskan seluruh denah ke layar (Z).',
@@ -149,7 +152,8 @@ const TIPS_SIMPLE = {
   '#scX': ['Kolom untuk sumbu X grafik di bawah.', null], '#scY': ['Kolom untuk sumbu Y grafik di bawah.', null],
   '#btnColRen': ['Mengganti nama kolom.', null],
   '#btnColDel': ['Menghapus kolom yang sedang tampil.', null],
-  '#basemapChk': ['Menampilkan peta OpenStreetMap di bawah gambar.', null],
+  '#basemapChk': ['Menampilkan peta latar di bawah gambar.', 'Pilih Peta jalan (OSM) atau Satelit untuk melihat kondisi nyata.'],
+  '#basemapSrc': ['Memilih peta latar: peta jalan, satelit, atau satelit dengan nama jalan.', 'Satelit cocok untuk memeriksa gang dan jalan setapak yang belum ada di OSM.'],
   '#basemapOp': ['Terang–redupnya peta latar.', null],
   '#scaleSel': ['Mengubah satuan gambar menjadi meter.', 'Pilih bila denah digambar dalam mm atau cm.'],
   '#btnFit': ['Menampilkan seluruh gambar di layar.', null],
@@ -165,6 +169,8 @@ const TIPS_SIMPLE = {
   '[data-tool="isopath"]': ['Animasi isovist: klik titik-titik jalur, lalu putar animasinya.', 'Melihat bagaimana bidang pandang berubah saat berjalan.'],
   '#toolbar [data-tool="drawWall"]': ['Gambar dinding langsung di layar.', null],
   '#toolbar [data-tool="drawAxial"]': ['Gambar garis axial langsung di layar.', null],
+  '#toolbar [data-tool="drawPath"]': ['Gambar garis sirkulasi tambahan: gang, jalan setapak, jalan yang belum ada di OSM.', 'Klik titik demi titik; ujung menempel otomatis ke jalan. Klik ganda untuk selesai.'],
+  '#stepPlan [data-tool="drawPath"]': ['Gambar garis sirkulasi tambahan di atas peta.', 'Paling mudah dengan peta latar Satelit. Garisnya ikut analisis axial dan segmen.'],
   '#mapTabs [data-map="plan"]': ['Gambar asli (denah).', null],
   '#mapTabs [data-map="vga"]': ['Hasil VGA: peta warna titik-titik.', null],
   '#mapTabs [data-map="axial"]': ['Hasil analisis axial.', null],
@@ -283,7 +289,7 @@ function upmExportTable() {
   if (S.active !== 'seg') setActive('seg');
   const a = M.attrs.get(y), rows = []; for (let i = 0; i < a.length; i++) if (isFinite(a[i])) rows.push(i);
   UPM.flags.exported = true;
-  exportCSV({ rows, suffix: '_pedmov' });
+  exportCSV({ rows, suffix: '_pedmov', plain: true });
 }
 function upmThematic(attr) {
   const M = S.seg; if (!M) return;

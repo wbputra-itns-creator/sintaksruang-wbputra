@@ -163,6 +163,7 @@ function i18nRerender() {
   if (open('modelModal')) { if (typeof MD !== 'undefined' && MD.last) call('modelShow', MD.last); call('modelRenderXs'); call('modelRenderSaved'); }
   if (open('tableModal')) call('tableRender');
   if (open('osmModal')) call('osmUpdateInfo');
+  if (open('netPanel')) call('netRender');
   if (open('updBox')) call('updShow');
   if (typeof conclSig !== 'undefined') { conclSig = ''; call('conclRefresh'); }
 }

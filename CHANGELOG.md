@@ -1,5 +1,128 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.14.0 — Desember 2026
+
+<!-- notes-en
+- New: Satellite base map — choose Street map (OSM), Satellite, or Satellite + labels (Esri World Imagery) in the right panel or View → Base map, to check streets against real conditions
+- New: Draw circulation line tool (G) for alleys, footpaths and other routes missing from OSM — click point by point; ends snap to streets and the street is split so the line is really connected
+- Added lines are included in axial and segment analysis; untick "Include added lines" to compare results with and without them (the original data are restored exactly)
+- New "Added Line" column (1 = added) and a report paragraph with the number and length of added lines per type and the imagery source
+-->
+
+### Baru
+
+- **Peta latar satelit** (panel kanan *Tampilan → Peta latar*, atau menu *Tampilan → Peta latar*): **Peta jalan (OSM)**, **Satelit**, atau **Satelit + label** (nama jalan & tempat). Citra dari Esri World Imagery; atribusi "Citra © Esri, Maxar, Earthstar Geographics" otomatis tertulis di pojok peta, PNG ekspor, lembar pengamatan, dan laporan. Garis jalan diberi tepi gelap agar terbaca di atas foto.
+- **Gambar garis sirkulasi** (tombol ✎ di panel 1, ikon di toolbar, menu *Edit*, tombol **G**) untuk gang, jalan setapak, jalan lingkungan, jalan kendaraan, atau sirkulasi lain yang belum ada di OSM/DXF.
+  - Klik titik demi titik (garis boleh berkelok); klik ganda / Enter = selesai, Backspace = hapus titik terakhir, Esc = batal, seret = geser peta. Panjang garis tampil saat menggambar.
+  - **Menempel otomatis** ke ujung jalan (●) atau badan jalan (◆). Bila menempel di badan jalan, jalan itu dibelah di titik tersebut sehingga terbentuk simpul bersama (syarat sambungan model *As jalan*).
+  - **Sambungkan di persilangan** (bawaan aktif): garis baru yang memotong jalan lain diberi titik sambung; jembatan/terowongan tidak disambungkan.
+  - Garis masuk layer **Tambahan – <jenis>** berperan *Axial / As jalan*, jadi ikut analisis axial dan segmen. Satu goresan = satu langkah Ctrl+Z. Peringatan bila ujung garis tidak menempel pada jalan.
+  - **Ikutkan garis tambahan dalam analisis** (centang di panel 1): matikan untuk membandingkan hasil dengan dan tanpa garis tambahan. Saat dimatikan, belahan pada jalan asli digabung kembali sehingga data identik dengan sebelum menggambar.
+  - Kolom baru **Added Line** (1 = garis/segmen tambahan, 0 = data asli) pada hasil axial dan segmen, ikut CSV/GeoJSON.
+  - **Laporan**: bagian *Data* dan *Metode* mencatat jumlah dan panjang garis tambahan per jenis serta sumber citra; Esri World Imagery masuk daftar pustaka bila garis digambar di atas citra satelit.
+  - Garis tambahan ikut **Periksa jaringan** dan tercatat di **Log aplikasi** (jenis, panjang, jumlah titik sambung).
+- Dokumen baru [`docs/PETA_SATELIT_SIRKULASI.md`](docs/PETA_SATELIT_SIRKULASI.md).
+
+### Diuji
+
+- e2e baru *Peta satelit + garis sirkulasi tambahan*: ubin Esri diminta untuk Satelit dan Satelit + label, ekspor kanvas tidak *tainted*; titik awal menempel di badan jalan; Backspace; jalan utama dibelah di (50, 0) dan jalan lingkungan di persilangan (0, 50); peta segmen 8 segmen dengan Connectivity yang dihitung tangan (3, 4, 3, 5, 2); kolom *Added Line* = 3 segmen; tanpa garis tambahan → garis jalan identik byte demi byte dengan data asli (3 segmen); dinyalakan lagi → 8 segmen; laporan ID/EN; Ctrl+Z; Esc; peringatan ujung lepas; simpan/muat proyek; Periksa jaringan menemukan garis yang lepas.
+
+## 1.13.0 — Desember 2026
+
+<!-- notes-en
+- New: Application log (Help → Application log, or the 🕒 Log button in the status bar) records every command with date, start and end time, duration in HH:MM:SS and seconds, status (completed / failed / cancelled / refused), file and data size
+- The log measures the longest UI freeze during each command as objective evidence that the browser stays responsive during heavy analyses
+- Commands clicked while another process is running are logged as "refused"
+- Export the log as CSV (Excel/SPSS/R) or JSON, or attach it to the A4 report; device info (browser, OS, CPU threads, workers) is included for reproducible performance reports
+- The log stays in your browser and is never sent to a server
+-->
+
+### Baru
+
+- **Log aplikasi** (*Bantuan → Log aplikasi (perintah & durasi)…* atau tombol **🕒 Log** di baris status). Setiap perintah dicatat: file yang sedang dibuka, tanggal, jam mulai dan selesai, **durasi HH:MM:SS** dan detik (3 desimal), status (*selesai / gagal / dibatalkan / ditolak*), ukuran data, dan pengaturan analisis.
+  - Semua proses berat (buka file, OSM, VGA, axial, segmen, step depth, isovist jalur/GIF, ekspor, laporan, simpan/muat proyek) dan perintah cepat (isovist titik, periksa/rapikan jaringan, J-graph, simulasi agen).
+  - **Jeda layar terlama** dan jumlah jeda ≥ 1 detik per perintah, sebagai bukti objektif bahwa tampilan tetap responsif (tidak *blank out*) selama perhitungan di Web Worker.
+  - Perintah yang diklik saat proses lain masih berjalan dicatat sebagai **ditolak**.
+  - Info perangkat per sesi: versi/build, browser, sistem operasi, utas CPU, jumlah worker, perkiraan RAM, layar.
+  - Filter sesi ini / hari ini / semua dan per jenis perintah; ringkasan jumlah, total durasi, perintah terlama.
+  - **Ekspor CSV** (untuk Excel/SPSS/R) dan **JSON** (lengkap). Disimpan di browser (maks. 2.000 baris), tidak dikirim ke server.
+- **Laporan A4**: pilihan baru *Log eksekusi sesi ini* → lampiran berisi tabel perintah, durasi, dan perangkat.
+- Dokumen baru [`docs/LOG_APLIKASI.md`](docs/LOG_APLIKASI.md): arti kolom, cara pengukuran, dan **protokol uji kinerja untuk artikel** (termasuk cara membandingkan dengan depthmapX secara adil).
+
+### Diuji
+
+- e2e baru *Log aplikasi* (23 skenario): durasi VGA di log sama dengan waktu terukur `runVGA` (selisih ≤ 0,15 dtk); penunda 1,5 dtk tercatat 1,5 ± 0,1 dtk dengan jeda layar < 0,5 dtk; utas utama yang sengaja dimacetkan 1,3 dtk terdeteksi (≥ 1,25 dtk); status gagal/dibatalkan/ditolak; axial contoh kota; filter; ekspor CSV/JSON; lampiran laporan ID/EN; log tetap ada setelah muat ulang; kosongkan log.
+
+## 1.12.0 — Desember 2026
+
+<!-- notes-en
+- New: Check & repair line network — finds gaps (line ends that almost touch another line), crossings without junction nodes, OSM bridges/tunnels treated as junctions, duplicate and zero-length lines, and separate components, then reports whether the data are ready for analysis
+- Automatic repair with preview and undo: closes gaps by extending lines, adds junction nodes, unlinks bridges, removes duplicates; results go to new "(rapi)" layers and the original layers are kept
+- Axial and segment analyses check the network automatically and ask before running on data that are not ready
+- New report chapter "Network data readiness" with before/after table, settings and a brute-force re-check
+- OpenStreetMap bridges and tunnels are now imported into their own layers
+-->
+
+### Baru
+
+- **Periksa & rapikan jaringan garis** (panel 3 dan 4 → *🔍 Periksa jaringan*, juga *Alat → Periksa & rapikan jaringan garis…*). Gambar yang salah menghasilkan analisis yang salah walau rumusnya benar; depthmapX tidak memeriksanya.
+  - Temuan: **celah** (ujung garis yang hampir menyentuh garis lain: kurang panjang, kebablasan, atau menempel tanpa titik sambung), **persilangan tanpa titik sambung** (model as jalan), **jembatan/terowongan** yang dianggap simpang (model axial), **garis ganda / tumpang tindih / ≈ 0**, dan **kelompok terpisah** beserta jaraknya ke kelompok utama.
+  - Dua model sambungan, sama dengan mesin analisis: *Axial* (tersambung bila bersilangan) dan *As jalan* (tersambung di titik simpul bersama).
+  - **Status kesiapan**: Siap / Siap dengan catatan / Belum siap, dengan alasannya. Data as jalan yang dianalisis sebagai axial diberi catatan (rasio titik semu).
+  - Daftar temuan: klik = zoom ke lokasi; centang = ikut dirapikan. Kelompok terpisah diberi warna di peta. Unduh **CSV temuan** (dengan lintang/bujur untuk data OSM).
+  - **Rapikan otomatis** dengan pratinjau: perpanjang garis searah (atau ke titik terdekat) bila celah ≤ jarak cari, pangkas kebablasan, beri titik sambung di persilangan selevel, unlink jembatan, hapus garis ganda/≈ 0, sambungkan atau hapus kelompok kecil (pilihan pengguna), gabungkan potongan segaris (opsional). Hasil = layer baru "… (rapi)"; layer asli disembunyikan dengan peran Abaikan. **Ctrl+Z** membatalkan. Aplikasi tidak mengarang jalan: celah yang lebih jauh dari jarak cari hanya dilaporkan.
+  - Jarak cari celah bawaan: 5 m untuk OSM; 2% panjang median garis untuk denah CAD.
+- **Pemeriksaan otomatis sebelum analisis axial/segmen.** Bila data belum siap, muncul dialog: *Periksa & rapikan*, *Tetap jalankan* (keputusan dicatat di laporan), atau *Batal*. Bisa dimatikan per perangkat. Setelah *Sisipkan peta OSM*, jaringan juga diperiksa; panel terbuka bila belum siap.
+- **Bab laporan "Kesiapan data jaringan"**: model, parameter, tabel sebelum/sesudah dirapikan, daftar perubahan, catatan bila analisis tetap dijalankan, dan **verifikasi ulang brute force** (`Val.netTopo`: jumlah kelompok dan ujung bebas dihitung ulang dari semua pasangan garis).
+- **Impor OSM menyimpan jembatan dan terowongan** (tag `bridge`, `tunnel`, `layer`) di layer sendiri: `…_JEMBATAN` dan `…_TEROWONGAN`.
+- Dokumen baru [`docs/PERIKSA_JARINGAN.md`](docs/PERIKSA_JARINGAN.md).
+
+### Temuan
+
+- Contoh bawaan *Jaringan jalan* ternyata punya **4 garis axial yang berhenti 0,17–1,6 m sebelum garis lain** sehingga tidak tersambung (di depthmapX juga). Contoh sengaja tidak diubah agar angka acuan depthmapX tetap berlaku; kini contoh ini sekaligus menjadi latihan memakai *Periksa jaringan*.
+
+### Diuji
+
+- `dev/test/netcheck.test.js` (baru, ikut `npm test`): jaringan uji dengan masalah yang diketahui (undershoot, ujung di tengah garis, kebablasan, persilangan, jembatan, ganda, ≈ 0, pulau, kait pendek yang bukan celah), perapian idempoten, pengecualian temuan, model axial & as jalan, dan 400 garis acak — jumlah kelompok dan ujung bebas selalu sama dengan validator brute force.
+- e2e baru *Periksa & rapikan jaringan* (22 skenario, semua lulus) (contoh kota: 4 celah → pratinjau → terapkan → graf tersambung → undo → dialog sebelum analisis → laporan ID/EN → jembatan OSM di-unlink). Dunia OSM tiruan di e2e kini memakai titik simpang bersama, seperti data OSM sungguhan.
+
+## 1.11.0 — Desember 2026
+
+<!-- notes-en
+- Every export now carries the analysis parameters (grid size, radius, analysis type, app version, plan source, colour settings) so results can be cited: "# …" comment lines at the top of CSV files, a parameter strip below PNG images
+- New vector map export (SVG) of the whole map, with legend, scale bar and parameters
+- Scatter plots can be downloaded as PNG, SVG or CSV (with R², r, slope and intercept)
+- Formula references (Hillier & Hanson 1984; Teklenburg et al. 1993; Turner et al. 2001; Turner 2004; Hillier, Yang & Turner 2012) added to the code comments
+- Repository tidied: duplicate and outdated files removed
+-->
+
+### Baru
+
+- **Parameter analisis di setiap file ekspor**, supaya hasil bisa dikutip di publikasi ilmiah (ketentuan proyek). Isinya:
+  - versi dan nomor build aplikasi, alamat aplikasi, sumber denah dan satuan, data OSM (bila ada);
+  - pengaturan analisis terakhir untuk peta itu (mis. ukuran grid, jumlah sel, ukuran global/lokal, radius, toleransi, mode choice, jumlah bin, stub, unlink) beserta waktu dijalankan, ditambah step depth/agen sesudahnya;
+  - pengaturan tampilan untuk gambar: atribut, skema warna, kelas, rentang;
+  - rujukan rumus dan waktu ekspor.
+  - **CSV:** parameter ditulis sebagai baris komentar `# …` di atas tabel. Data di bawahnya **sama persis byte demi byte** dengan CSV versi 1.10.0. Pilihan *Tabel atribut saja (CSV, tanpa baris parameter)* tersedia untuk program yang tidak bisa melewati baris komentar. Impor tabel data dan impor garis TXT/CSV kini melewati baris `#`.
+  - **PNG:** parameter dicetak di pita putih **di bawah** peta (tidak menutupi peta). Pilihan *Gambar peta tanpa teks parameter (PNG)* untuk gambar artikel yang parameternya ditulis di keterangan gambar.
+- **Ekspor SVG peta** (*File → Ekspor → Gambar peta vektor*): seluruh peta (bukan hanya bagian yang tampil), latar putih untuk cetak, sel VGA (sel sewarna dalam satu baris digabung), garis denah, garis axial/segmen berwarna, legenda, batang skala, judul, dan parameter (juga di `<desc>`). Tetap tajam saat diperbesar dan bisa diedit di Inkscape/Illustrator.
+- **Ekspor scatter plot**: tombol *Unduh: PNG · SVG · CSV* di bawah scatter plot panel kanan (juga di *File → Ekspor*).
+  - Gambar: sumbu berangka, semua titik (maks. 60.000), garis regresi, R², r, n, persamaan y = a + b·x, dan parameter.
+  - CSV: Ref, koordinat, X, Y setiap elemen + baris `#` berisi n, R², r, kemiringan b, konstanta a.
+- **Rujukan rumus di komentar kode** (`worker.js`, `app3_analysis.js`): RA, D-value, RRA, Integration [HH]/[P-value]/[Tekl], palmtree/RA [Penn], Visual Clustering Coefficient, Control, Controllability, Entropy, Point Moment, NAIN, NACH.
+- Modul baru `dev/src/app19_export.js`. Panduan baru [`docs/EKSPOR.md`](docs/EKSPOR.md).
+
+### Repo dirapikan
+
+- Dihapus dari akar repo: salinan `index.html` (sama dengan `public/index.html`), 9 file MD ganda (versi di `docs/` lebih baru; 3 di antaranya sudah berbeda isi), `README (1).md` (salinan `dev/i18n/README.md`), `_headers` lama (yang dipakai `public/_headers`), folder `contoh/` (sama dengan `public/contoh/`), dan `sintaksruang.zip`.
+- Dipindah: `HANDOFF_SINTAKSRUANG.md` → `docs/`, gambar PNG → `docs/gambar/`, contoh laporan HTML → `docs/contoh/`.
+- `.gitignore` baru (`node_modules/`, `.wrangler/`, `*.zip`).
+
+### Uji
+
+- Skenario e2e baru *Ekspor untuk publikasi*: baris parameter CSV, data CSV + parameter = CSV saja, impor ulang CSV, SVG valid, luas sel SVG = jumlah sel VGA, jumlah garis SVG = jumlah garis axial, PNG dengan/tanpa parameter, R² CSV scatter = hitung ulang, parameter berbahasa Inggris. Uji mutasi (sel SVG hilang, R² digeser 0,1 %) tertangkap.
+- 21/21 skenario e2e lulus; `npm test` lulus. CSV galeri (VGA grid 0,5 m), jaringan jalan (axial n,3) dan segmen dari versi 1.10.0 dan 1.11.0 identik byte demi byte.
+
 ## 1.10.0 — Desember 2026
 
 <!-- notes-en

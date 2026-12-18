@@ -81,6 +81,7 @@ function stepAttr(dir) {
 function toggleLayerVisible(id) {
   const L = S.layers.find(l => l.id === id); if (!L) return;
   L.visible = !L.visible;
+  if (L.added && typeof pathRefreshSplits === 'function') pathRefreshSplits();   // titik belah garis sirkulasi tambahan
   geometryChanged(L.role === 'wall' ? 'wall' : L.role === 'axial' ? 'axial' : 'none');
   refreshAll();
   status(`Layer "${L.name}" ${L.visible ? 'ditampilkan' : 'disembunyikan (tidak ikut dianalisis)'}.`);
@@ -133,8 +134,17 @@ const MENU_DEFS = [
     { label: 'Simpan proyek', key: 'Ctrl+S', act: saveProject, dim: !hasPlan() },
     '-',
     { label: 'Ekspor', dim: !hasPlan(), sub: () => [
-      { label: 'Gambar peta (PNG, dengan legenda & skala)', act: () => hasPlan() ? exportPNG() : toast('Belum ada yang bisa diekspor.') },
-      { label: 'Tabel atribut peta aktif (CSV)', act: () => hasPlan() ? exportCSV() : toast('Belum ada yang bisa diekspor.'), dim: !(activeModel() && activeModel().attrNames.length) },
+      { label: 'Gambar peta (PNG, dengan legenda, skala & parameter)', act: () => hasPlan() ? exportPNG() : toast('Belum ada yang bisa diekspor.') },
+      { label: 'Gambar peta tanpa teks parameter (PNG)', act: () => hasPlan() ? exportPNG({ noParams: true }) : toast('Belum ada yang bisa diekspor.'), hint: 'Untuk gambar artikel yang parameternya ditulis di keterangan gambar' },
+      { label: 'Gambar peta vektor (SVG, seluruh peta + parameter)', act: () => hasPlan() ? exportSVG() : toast('Belum ada yang bisa diekspor.'), hint: 'Tetap tajam saat diperbesar; bisa diedit di Inkscape/Illustrator' },
+      '-',
+      { label: 'Tabel atribut + parameter analisis (CSV)', act: () => hasPlan() ? exportCSV() : toast('Belum ada yang bisa diekspor.'), dim: !(activeModel() && activeModel().attrNames.length), hint: 'Baris awal "# …" berisi parameter (grid, radius, versi)' },
+      { label: 'Tabel atribut saja (CSV, tanpa baris parameter)', act: () => hasPlan() ? exportCSV({ plain: true }) : toast('Belum ada yang bisa diekspor.'), dim: !(activeModel() && activeModel().attrNames.length), hint: 'Untuk program yang tidak bisa melewati baris komentar' },
+      { label: 'Scatter plot (PNG / SVG / CSV)', dim: !(activeModel() && activeModel().attrNames.length), sub: [
+        { label: 'Scatter plot (PNG)', act: () => scatterExport('png') },
+        { label: 'Scatter plot (SVG)', act: () => scatterExport('svg') },
+        { label: 'Data scatter + R² (CSV)', act: () => scatterExport('csv') }] },
+      '-',
       { label: 'Peta aktif (GeoJSON, untuk QGIS)', act: () => hasPlan() ? exportGeoJSON() : toast('Belum ada yang bisa diekspor.') },
       { label: 'Garis denah, axial & peta segmen (DXF)', act: exportDXF }] },
     { label: 'Skala koordinat', dim: !hasPlan(), sub: [
@@ -152,6 +162,7 @@ const MENU_DEFS = [
     '-',
     { label: 'Gambar dinding', key: 'W', act: () => setTool('drawWall') },
     { label: 'Gambar garis axial', key: 'A', act: () => setTool('drawAxial') },
+    { label: 'Gambar garis sirkulasi (gang, setapak)', key: 'G', act: () => setTool('drawPath') },
     { label: 'Selesai menggambar', key: 'Enter', act: () => S.draft ? finishDraft() : toast('Tidak sedang menggambar.'), dim: !S.draft },
     '-',
     { label: 'Peran layer', dim: !hasPlan(), sub: () => S.layers.length ? S.layers.map(L => ({
@@ -184,7 +195,10 @@ const MENU_DEFS = [
       { label: 'Balik urutan warna', check: d.invert, dim: !res, act: () => setDisp('invert', !d.invert) },
       { label: 'Rentang warna otomatis (min–maks)', check: d.auto, dim: !res, act: () => setDisp('auto', !d.auto) },
       '-',
-      { label: 'Peta latar OSM', check: basemapReady(), dim: !S.geoRef, act: () => toggleBasemap() },
+      { label: 'Peta latar', dim: !S.geoRef, sub: () => [
+        { label: 'Tampilkan peta latar', check: basemapReady(), act: () => toggleBasemap() },
+        '-',
+        ...Object.entries(BASEMAPS).map(([k, v]) => ({ label: v.label, radio: basemapReady() && S.basemap.src === k, act: () => setBasemapSrc(k) }))] },
       { label: 'Label nilai', check: !!d.labels, dim: !res, act: () => toggleCheck('lblChk', 'Label nilai') },
       { label: 'Sembunyikan elemen tanpa nilai', check: !!d.hideNaN, dim: !res, act: () => toggleCheck('hideNanChk', 'Sembunyikan tanpa nilai') },
       { label: 'Bandingkan berdampingan', check: S.compare.on, dim: !res, act: () => toggleCheck('cmpChk', 'Bandingkan berdampingan') },
@@ -233,9 +247,11 @@ const MENU_DEFS = [
     { label: 'Isovist dari titik', key: 'I', radio: S.tool === 'isovist', act: () => setTool('isovist') },
     { label: 'Gambar dinding', key: 'W', radio: S.tool === 'drawWall', act: () => setTool('drawWall') },
     { label: 'Gambar garis axial', key: 'A', radio: S.tool === 'drawAxial', act: () => setTool('drawAxial') },
+    { label: 'Gambar garis sirkulasi', key: 'G', radio: S.tool === 'drawPath', act: () => setTool('drawPath'), hint: 'Gang, jalan setapak, dll. yang belum ada di OSM' },
     '-',
     { label: 'Link / Unlink garis axial', radio: S.tool === 'link', act: () => setTool('link'), hint: 'Seperti alat Join/Unlink depthmapX' },
     { label: 'Hapus semua link/unlink', act: clearLinks, dim: !S.links.length },
+    { label: 'Periksa & rapikan jaringan garis…', act: () => netOpen(S.active === 'seg' ? 'seg' : 'axial'), dim: !S.layers.length, hint: 'Celah, garis ganda, jembatan, kelompok terpisah' },
     { label: 'Pasang gate pengamatan', radio: S.tool === 'gate', act: () => setTool('gate'), dim: !S.seg }
   ] },
   { label: 'Analisis', items: () => {
@@ -344,6 +360,7 @@ const MENU_DEFS = [
     { label: 'Menyiapkan file DXF', act: () => showHelp('dxf') },
     { label: 'Pintasan papan ketik', act: () => showHelp('pintasan') },
     '-',
+    { label: 'Log aplikasi (perintah & durasi)…', act: () => ALOG.open(), hint: 'Riwayat perintah: tanggal, jam mulai, durasi HH:MM:SS, status; ekspor CSV/JSON' },
     { label: 'Periksa pembaruan', act: () => updCheck(true) },
     { label: 'Tentang ' + APP_NAME, act: showAbout }
   ] }

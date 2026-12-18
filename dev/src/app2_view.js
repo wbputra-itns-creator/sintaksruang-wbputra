@@ -142,6 +142,7 @@ function renderPane(g, W, H, view, exporting) {
   if (typeof jgDraw === 'function') jgDraw(g, T, exporting);
   if (typeof drawIsoPath === 'function') drawIsoPath(g, T, exporting);
   drawLinks(g, T);
+  if (typeof netDraw === 'function') netDraw(g, T, exporting);
   drawSelection(g, T);
   if (S.agents && A === 'vga') drawAgents(g, T);
   if (!exporting) { drawDraft(g, T); drawRubber(g); }
@@ -169,7 +170,8 @@ function drawLayers(g, T, mode) {
     if (mode === 'plan') {
       g.globalAlpha = L.role === 'ignore' ? 0.3 : 1;
       g.strokeStyle = layerStroke(L);
-      g.lineWidth = L.role === 'axial' ? 1.6 : 1.2;
+      g.lineWidth = L.role === 'axial' ? (L.added ? 2.6 : 1.6) : 1.2;
+      if (typeof drawPathHalo === 'function' && L.role === 'axial') { drawPathHalo(g, T, L); g.globalAlpha = 1; }
     } else {
       g.globalAlpha = mode === 'over' ? 0.95 : 0.25;
       g.strokeStyle = fgColor();
@@ -303,7 +305,8 @@ function drawSelection(g, T) {
   }
 }
 function drawDraft(g, T) {
-  if (S.draft && S.draft.pts.length) {
+  if (typeof drawPathDraft === 'function') drawPathDraft(g, T);   // garis sirkulasi tambahan (app21_sirkulasi.js)
+  if (S.draft && S.draft.kind !== 'path' && S.draft.pts.length) {
     const p = S.draft.pts;
     g.strokeStyle = S.draft.kind === 'wall' ? '#4cc9f0' : '#ff6b6b'; g.lineWidth = 2; g.setLineDash([6, 4]);
     g.beginPath(); g.moveTo(T.X(p[p.length - 1][0]), T.Y(p[p.length - 1][1]));
@@ -345,6 +348,7 @@ const HINTS = {
   isopath: 'Klik titik AWAL, lalu titik-titik JELAJAH. Klik ganda atau Enter = titik AKHIR · Backspace = hapus titik terakhir · Esc = batal.',
   drawWall: 'Klik untuk menambah titik dinding · klik ganda / Enter untuk selesai · Shift = kunci 45°',
   drawAxial: 'Klik titik awal lalu titik akhir garis axial · Shift = kunci 45° · garis harus saling bersentuhan/berpotongan',
+  drawPath: 'Garis sirkulasi: klik titik demi titik mengikuti jalan/gang · ● = menempel di ujung jalan, ◆ = menempel di badan jalan · klik ganda/Enter = selesai · Backspace = hapus titik · Esc = batal',
   gate: 'Pasang gate: klik segmen jalan tempat pengamatan (titik hitung). Nomor G1, G2, … diberikan otomatis. Klik gate yang ada untuk menghapusnya.',
   link: 'Link/Unlink: klik garis axial pertama, lalu garis kedua. Berpotongan → unlink (lingkaran merah); tidak berpotongan → link (garis hijau). Ulangi pada pasangan yang sama untuk membatalkan. Esc = batal.'
 };
@@ -354,10 +358,12 @@ function setTool(t) {
   if (prevTool === 'isopath' && t !== 'isopath' && typeof IA !== 'undefined' && IA.building) iaFinish(true);
   if (t === 'isopath' && (typeof iaReady !== 'function' || !iaReady())) t = 'select';
   if (t === 'isopath' && S.active !== 'plan' && S.active !== 'vga') setActive(S.vga ? 'vga' : 'plan');
+  if (t === 'drawPath' && !S.layers.some(L => L.role === 'axial')) { toast('Garis sirkulasi ditambahkan pada jaringan jalan yang sudah ada. Sisipkan peta OSM atau buka DXF jalan terlebih dahulu.', 'warn', 8000); t = 'select'; }
   if (t !== 'select' && t !== 'pan' && !S.layers.length && t !== 'drawWall' && t !== 'drawAxial' && t !== 'gate') { toast('Buka denah terlebih dahulu (tombol "Buka file" atau menu "Contoh").'); t = 'select'; }
   S.tool = t;
   if (t === 'fill') { if (!ensureGrid()) { S.tool = 'select'; } else { if (S.active !== 'vga') setActive('vga'); openStep('stepVGA'); } }
-  if ((t === 'drawWall' || t === 'drawAxial') && S.active !== 'plan') setActive('plan');
+  if ((t === 'drawWall' || t === 'drawAxial' || t === 'drawPath') && S.active !== 'plan') setActive('plan');
+  if (t !== 'drawPath' && prevTool === 'drawPath') mouse.snap = null;
   if (t === 'link' && prevTool !== 'link') { S.linkPick = null; if (S.active === 'vga') setActive(S.axial ? 'axial' : 'plan'); openStep('stepAxial'); }
   if (t !== 'link') S.linkPick = null;
   if (t === 'gate' && prevTool !== 'gate') { if (!S.seg) { toast('Gate dipasang pada peta Segmen. Buat peta segmen dulu (tahap 1 UPM).', 'warn', 7000); S.tool = 'select'; } else if (S.active !== 'seg' && S.active !== 'axial') setActive('seg'); }
@@ -454,6 +460,8 @@ function deleteSelectedPlan() {
 }
 function undo() {
   const u = S.undo.pop(); if (!u) { toast('Tidak ada yang bisa dibatalkan.'); return; }
+  if (u.type === 'path') { if (typeof pathUndo === 'function') pathUndo(u); toast('Garis sirkulasi terakhir dibatalkan.'); refreshAll(); return; }
+  if (u.type === 'netfix') { if (typeof netUndo === 'function') netUndo(u); toast('Perapian jaringan dibatalkan; layer asli dikembalikan.'); refreshAll(); return; }
   toast(u.type === 'add' ? 'Garis terakhir yang digambar dibatalkan.' : 'Penghapusan dibatalkan; garis dikembalikan.');
   if (u.type === 'add') {
     const L = S.layers.find(l => l.id === u.id); if (L) { L.segs.splice(L.segs.length - 4 * u.n, 4 * u.n); geometryChanged(L.role); }
@@ -507,7 +515,10 @@ function draftClick() {
   D.pts.push(p);
   refreshAll();
 }
-function finishDraft() { if (S.draft) status('Gambar selesai.'); S.draft = null; requestDraw(); }
+function finishDraft() {
+  if (S.draft && S.draft.kind === 'path' && typeof pathCommit === 'function') { pathCommit(); return; }
+  if (S.draft) status('Gambar selesai.'); S.draft = null; requestDraw();
+}
 
 /* ---------- event kanvas ---------- */
 const ptrs = new Map();
@@ -545,13 +556,14 @@ cv.addEventListener('pointermove', (e) => {
   }
   updateCoords();
   if (S.tool === 'drawWall' || S.tool === 'drawAxial') { mouse.snap = snapPoint(mouse.wx, mouse.wy); requestDraw(); }
+  else if (S.tool === 'drawPath' && !(drag && drag.moved)) { mouse.snap = pathSnap(mouse.wx, mouse.wy); requestDraw(); }
   if (drag && drag.isoPt != null) { if (Math.hypot(e.offsetX - drag.x0, e.offsetY - drag.y0) > 3) { drag.moved = true; iaDragMove(mouse.wx, mouse.wy); } return; }
   if (!drag && typeof iaHoverAt === 'function' && (IA.hover >= 0 || (S.isoPath && !IA.building))) iaHoverAt(mouse.wx, mouse.wy);
   if (!drag) return;
   const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
   if (Math.hypot(e.offsetX - drag.x0, e.offsetY - drag.y0) > 4) drag.moved = true;
   if (drag.rect && drag.moved) { rubber = { x0: drag.x0, y0: drag.y0, x1: e.offsetX, y1: e.offsetY }; requestDraw(); }
-  else if ((drag.pan || S.tool === 'select' || S.tool === 'isovist' || S.tool === 'isopath' || S.tool === 'fill') && drag.moved) {
+  else if ((drag.pan || S.tool === 'select' || S.tool === 'isovist' || S.tool === 'isopath' || S.tool === 'fill' || S.tool === 'drawPath') && drag.moved) {
     S.view.cx -= dx / S.view.k; S.view.cy += dy / S.view.k; requestDraw();
     cv.style.cursor = 'grabbing';
   }
@@ -570,7 +582,7 @@ cv.addEventListener('pointerup', (e) => {
     rubber = null; requestDraw(); return;
   }
   rubber = null;
-  if (d.moved || d.button !== 0 || d.pan) { if (d.button === 2 && S.draft) finishDraft(); return; }
+  if (d.moved || d.button !== 0 || d.pan) { if (d.button === 2 && S.draft && !(d.moved && S.draft.kind === 'path')) finishDraft(); return; }
   const wx = toWX(e.offsetX), wy = toWY(e.offsetY);
   if (typeof JG !== 'undefined' && JG && JG.pick && jgPickAt(wx, wy)) return;   // pilih ruang 1 / gabungkan ruang (J-graph)
   switch (S.tool) {
@@ -579,6 +591,7 @@ cv.addEventListener('pointerup', (e) => {
     case 'isovist': isovistAt(wx, wy); break;
     case 'isopath': iaClick(wx, wy); break;
     case 'drawWall': case 'drawAxial': draftClick(); break;
+    case 'drawPath': pathClick(); break;
     case 'link': linkClick(wx, wy); break;
     case 'gate': gateClick(wx, wy); break;
   }
@@ -622,9 +635,9 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'F1') { e.preventDefault(); showHelp('mulai'); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   switch (e.key) {
-    case 'Escape': if (IA.building) { iaCancel(); break; } if (typeof jgCancelPick === 'function' && jgCancelPick()) break; if (S.linkPick != null) { S.linkPick = null; status('Pilihan garis dibatalkan.'); requestDraw(); break; } if (S.draft) finishDraft(); else { S.sel.clear(); S.planSel.clear(); refreshSelection(); } if (!$('#helpModal').hidden) $('#helpModal').hidden = true; break;
+    case 'Escape': if (IA.building) { iaCancel(); break; } if (typeof jgCancelPick === 'function' && jgCancelPick()) break; if (S.linkPick != null) { S.linkPick = null; status('Pilihan garis dibatalkan.'); requestDraw(); break; } if (typeof pathCancel === 'function' && pathCancel()) break; if (S.draft) finishDraft(); else { S.sel.clear(); S.planSel.clear(); refreshSelection(); } if (!$('#helpModal').hidden) $('#helpModal').hidden = true; break;
     case 'Enter': if (S.draft) finishDraft(); else if (IA.building) iaFinish(); break;
-    case 'Delete': case 'Backspace': if (IA.building) { iaUndo(); break; } if (IA.hover >= 0 && S.isoPath && !IA.drag) { iaDeletePoint(IA.hover); break; } if (S.active === 'plan') deleteSelectedPlan(); else toast('Menghapus garis hanya bisa di tab Denah.'); break;
+    case 'Delete': case 'Backspace': if (IA.building) { iaUndo(); break; } if (e.key === 'Backspace' && typeof pathBackspace === 'function' && pathBackspace()) break; if (IA.hover >= 0 && S.isoPath && !IA.drag) { iaDeletePoint(IA.hover); break; } if (S.active === 'plan') deleteSelectedPlan(); else toast('Menghapus garis hanya bisa di tab Denah.'); break;
     case 'v': case 'V': setTool('select'); break;
     case 'h': case 'H': setTool('pan'); break;
     case 'f': case 'F': setTool('fill'); break;
@@ -632,6 +645,7 @@ window.addEventListener('keydown', (e) => {
     case 'j': case 'J': setTool('isopath'); break;
     case 'w': case 'W': setTool('drawWall'); break;
     case 'a': case 'A': setTool('drawAxial'); break;
+    case 'g': case 'G': setTool('drawPath'); break;
     case 'z': case 'Z': $('#btnFit').click(); break;
     case '1': setActive('plan'); break;
     case '2': setActive('vga'); break;

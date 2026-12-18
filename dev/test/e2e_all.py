@@ -48,7 +48,7 @@ def _world():
         pts = [node(la, C_LON - 0.02 + i * 0.0005) for i in range(81)]
         ways.append({'type': 'way', 'id': 100 + k + 9, 'tags': {'highway': 'primary' if k == 0 else 'residential'}, 'nodes': pts})
     for k in range(-8, 8):                         # jalan arah utara–selatan, tiap 0,0025°
-        lo = C_LON + 0.00125 + k * 0.0025
+        lo = C_LON + 0.0015 + k * 0.0025          # pada grid titik jalan barat–timur → simpang = titik bersama (seperti OSM)
         pts = [node(C_LAT - 0.02 + i * 0.0005, lo) for i in range(81)]
         ways.append({'type': 'way', 'id': 200 + k + 8, 'tags': {'highway': 'residential'}, 'nodes': pts})
     bid = 5000
@@ -102,7 +102,7 @@ class T:
         if not cond: self.fail.append(msg)
     def note(self, msg): self.notes.append(msg)
 
-async def new_page(b):
+async def new_page(b, netguard=False):
     page = await b.new_page(viewport={'width': VW, 'height': VH})
     page.errs = []
     page.on('pageerror', lambda e: page.errs.append('pageerror: ' + str(e)))
@@ -116,6 +116,7 @@ async def new_page(b):
     await page.route(is_overpass, h_over)
     await page.route(is_osm_api, h_api)
     await page.route(re.compile(r'https://nominatim.*'), h_nom)
+    if not netguard: await page.add_init_script("try { localStorage.setItem('sr_netguard', 'off'); } catch (e) {}")   # skenario lama: tanpa dialog kesiapan jaringan
     if LANG_UI: await page.add_init_script("try { localStorage.setItem('sr_lang', '%s'); } catch (e) {}" % LANG_UI)
     await page.goto(URL); await page.wait_for_timeout(500)
     if LANG_UI == 'en':
@@ -1323,6 +1324,301 @@ async def sc_recheck(b, t):
     await page.click('#rpClose'); await page.wait_for_timeout(200)
     t.fail += page.errs; await page.close()
 
+async def sc_export(b, t):
+    """Ekspor untuk publikasi (1.11.0): parameter di CSV/PNG/SVG, SVG peta, scatter PNG/SVG/CSV."""
+    page = await new_page(b)
+    await page.evaluate("""window.__full = []; window.download = (n, x) => { if (x instanceof Blob) window.__full.push([n, 'BLOB', x.size, x.type]); else window.__full.push([n, 'TEXT', String(x)]); }; 0""")
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(600)
+    await page.evaluate("openStep('stepVGA')"); await page.wait_for_timeout(300)
+    await page.fill('#gridSize', '1'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(600)
+    await page.check('#vgaGlobal'); await page.check('#vgaLocal'); await page.uncheck('#vgaIso')
+    await page.click('#btnRunVGA'); await idle(page); await page.evaluate("setActive('vga')")
+    await page.evaluate('exportCSV()'); await idle(page); await page.evaluate('exportCSV({ plain: true })'); await idle(page)
+    full = await page.evaluate('window.__full')
+    csvs = [x[2] for x in full if x[0].endswith('_vga.csv')]
+    t.check(len(csvs) == 2, f'CSV VGA tidak terunduh 2× ({len(csvs)})')
+    if len(csvs) == 2:
+        a, plain = csvs[0].lstrip('\ufeff'), csvs[1].lstrip('\ufeff')
+        com = [l for l in a.split('\n') if l.startswith('#')]
+        t.check(a.startswith('# SintaksRuang') and any('grid 1 ' in l for l in com) and any('radius n' in l for l in com), 'baris parameter CSV tidak lengkap: ' + ' | '.join(com)[:200])
+        t.check('\n'.join(l for l in a.split('\n') if not l.startswith('#')) == plain, 'data CSV + parameter ≠ CSV saja')
+        t.check(not plain.startswith('#') and plain.startswith('Ref,x,y'), 'CSV saja masih berisi baris parameter')
+        r = await page.evaluate('(t) => { const P = parseCSVText(t); return [P.head[0], P.rows.length, S.vga.n]; }', csvs[0])
+        t.check(r[0] == 'Ref' and r[1] == r[2], f'CSV + parameter tidak terbaca ulang oleh impor tabel: {r}')
+    # SVG peta
+    await page.evaluate('exportSVG()'); await idle(page)
+    svg = await page.evaluate("window.__full.filter(x => x[0].endsWith('_vga.svg')).map(x => x[2]).pop() || ''")
+    ok = await page.evaluate("(s) => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); return !d.querySelector('parsererror') && d.documentElement.tagName === 'svg'; }", svg)
+    t.check(ok, 'SVG peta VGA tidak valid')
+    t.check('<desc>' in svg and 'grid 1 ' in svg and 'vga-cells' in svg, 'SVG peta tanpa parameter/sel')
+    # luas sel di SVG = jumlah sel terisi × (ukuran sel)² (dihitung dari persegi gabungan "h…v…")
+    cells = await page.evaluate("""(s) => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); let a = 0;
+        for (const p of d.querySelectorAll('#vga-cells path')) for (const m of p.getAttribute('d').matchAll(/h([\\d.]+)v([\\d.]+)/g)) a += (+m[1]) * (+m[2]);
+        const G = S.vga.grid, W = 1400 - 60, bb = expBBox(), k = W / (bb.x1 - bb.x0); return [a / Math.pow(G.s * k, 2), S.vga.n]; }""", svg)
+    t.check(abs(cells[0] - cells[1]) < 0.5, f'SVG: luas sel {cells[0]:.2f} ≠ jumlah sel {cells[1]}')
+    # PNG dengan dan tanpa parameter
+    await page.evaluate('exportPNG()'); await idle(page); await page.evaluate('exportPNG({ noParams: true })'); await idle(page)
+    pngs = await page.evaluate("window.__full.filter(x => x[0].endsWith('_vga.png')).map(x => x[2])")
+    t.check(len(pngs) == 2 and pngs[0] > pngs[1] > 1000, f'PNG dengan/tanpa parameter: {pngs}')
+    # scatter
+    await page.select_option('#scX', 'Connectivity'); await page.select_option('#scY', 'Visual Integration [HH]'); await page.wait_for_timeout(200)
+    for k in ['png', 'svg', 'csv']: await page.click('#sc' + k.capitalize()); await idle(page)
+    sc = await page.evaluate("window.__full.filter(x => /_scatter_/.test(x[0]))")
+    t.check(len(sc) == 3, f'scatter: {len(sc)} file')
+    scsv = next((x[2] for x in sc if x[0].endswith('.csv')), '')
+    rows = [l.split(',') for l in scsv.lstrip('\ufeff').split('\n') if l and not l.startswith('#')][1:]
+    xs = [float(r[3]) for r in rows if r[3] and r[4]]; ys = [float(r[4]) for r in rows if r[3] and r[4]]
+    n = len(xs); mx = sum(xs) / n; my = sum(ys) / n
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys)); sxx = sum((x - mx) ** 2 for x in xs); syy = sum((y - my) ** 2 for y in ys)
+    m = re.search(r'R2 = ([\d.e+-]+)', scsv)
+    t.check(m and abs(float(m.group(1)) - sxy * sxy / sxx / syy) < 1e-6, f'R² scatter CSV ≠ hitung ulang ({m and m.group(1)} vs {sxy * sxy / sxx / syy:.8f})')
+    t.check(n == await page.evaluate('S.vga.n'), 'scatter CSV tidak memuat semua sel')
+    # axial: jumlah garis di SVG = jumlah garis axial
+    await later(page, "loadSample('town')"); await ask_ok(page, 500)
+    await page.evaluate("openStep('stepAxial')"); await page.fill('#axRadii', 'n,3'); await page.click('#btnRunAxial'); await idle(page)
+    await page.evaluate("setActive('axial')"); await page.evaluate('exportSVG()'); await idle(page)
+    svg = await page.evaluate("window.__full.filter(x => x[0].endsWith('_axial.svg')).map(x => x[2]).pop() || ''")
+    nl = await page.evaluate("(s) => { const d = new DOMParser().parseFromString(s, 'image/svg+xml'); let c = 0; for (const p of d.querySelectorAll('#axial path')) c += (p.getAttribute('d').match(/M/g) || []).length; return [c, S.axial.lines.length / 4]; }", svg)
+    t.check(nl[0] == nl[1], f'SVG axial: {nl[0]} garis, seharusnya {nl[1]}')
+    # bahasa Inggris: isi parameter ikut bahasa antarmuka
+    await page.click('#langSw button[data-lang=en]'); await page.wait_for_timeout(400)
+    await page.evaluate('exportCSV()'); await idle(page)
+    en = await page.evaluate("window.__full.filter(x => x[0].endsWith('_axial.csv')).map(x => x[2]).pop() || ''")
+    t.check('# Map: Axial map' in en and 'Axial analysis:' in en, 'parameter CSV tidak berbahasa Inggris')
+    await page.click('#langSw button[data-lang=id]'); await page.wait_for_timeout(300)
+    t.note(f'VGA {cells[1]} sel; SVG {len(svg) // 1024} KB; scatter R² cocok; {nl[0]} garis axial')
+    t.fail += page.errs; await page.close()
+
+async def sc_netcheck(b, t):
+    page = await new_page(b, netguard=True)
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(400)
+    # 1. periksa dari panel 3: contoh jaringan jalan punya 4 garis yang berhenti sebelum garis lain (0,2–1,6 m)
+    await page.evaluate("openStep('stepAxial')"); await page.click('#btnNetAx'); await page.wait_for_timeout(300)
+    r = await page.evaluate("[!$('#netPanel').hidden, NET.R.status, NET.R.counts.gap || 0, NET.R.comps.length, $('#netModel').value, +$('#netSnap').value.replace(',', '.')]")
+    t.check(r[0] and r[1] == 'bad' and r[2] == 4 and r[4] == 'axial' and r[5] == 2, f'pemeriksaan contoh: {r}')
+    t.check(await page.locator('#netList li[data-i]').count() == 4 and 'Belum siap' in await page.inner_text('#netStatus'), 'daftar temuan / status tidak tampil')
+    # 2. klik temuan → peta zoom ke lokasi
+    await page.click('#netList li[data-i="0"] span'); await page.wait_for_timeout(200)
+    z = await page.evaluate("(() => { const o = NET.R.issues[0]; return [NET.sel, Math.hypot(S.view.cx - (o.x + o.tx) / 2, S.view.cy - (o.y + o.ty) / 2), S.view.k]; })()")
+    t.check(z[0] == 0 and z[1] < 1e-6 and z[2] > 2, f'klik temuan tidak zoom {z}')
+    # 3. kecualikan satu temuan, pratinjau, terapkan
+    await page.click('#netList li[data-i="3"] input'); await page.wait_for_timeout(100)
+    await page.click('#netPreview'); await page.wait_for_timeout(300)
+    pv = await page.evaluate("[NET.prev && NET.prev.changes.length, NET.prev && NET.prev.after.counts.gap]")
+    t.check(pv == [3, 1], f'pratinjau: {pv}')
+    t.check('Pratinjau' in await page.inner_text('#netPrevInfo'), 'ringkasan pratinjau tidak tampil')
+    await page.click('#netApply'); await page.wait_for_timeout(400)
+    st = await page.evaluate("[S.layers.map(l => [l.name, l.role, l.visible]), NET.R.counts.gap || 0, S.undo.length && S.undo[S.undo.length - 1].type]")
+    t.check(st[0] == [['AXIAL', 'ignore', False], ['AXIAL (rapi)', 'axial', True]] and st[1] == 1 and st[2] == 'netfix', f'terapkan: {st}')
+    # garis yang dirapikan kini tersambung pada graf axial aplikasi
+    deg = await page.evaluate("(() => { const L = segsByRole('axial'), G = Geo.axialGraph(L, 0, resolveLinks(L)); let z = 0; for (let i = 0; i < L.length / 4; i++) if (G.st[i + 1] === G.st[i]) z++; return [L.length / 4, z]; })()")
+    t.check(deg == [25, 0], f'graf setelah dirapikan {deg}')
+    # 4. undo mengembalikan layer asli
+    await page.keyboard.press('Control+z'); await page.wait_for_timeout(300)
+    st = await page.evaluate("[S.layers.map(l => [l.name, l.role, l.visible]), NET.R.counts.gap || 0]")
+    t.check(st == [[['AXIAL', 'axial', True]], 4], f'undo: {st}')
+    # 5. analisis axial: dialog kesiapan → tetap jalankan; tercatat di laporan
+    await page.click('#netClose'); await page.click('#btnRunAxial')
+    await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    t.check('belum siap' in (await page.inner_text('#askModal')).lower(), 'dialog kesiapan tidak muncul')
+    await page.click('#askBtns .btn:has-text("Tetap jalankan")'); await idle(page)
+    t.check(await page.evaluate("!!S.axial && S.runs.some(r => r.type === 'netcheck' && r.ack)"), 'axial tidak berjalan / keputusan tidak dicatat')
+    # dijalankan lagi tanpa perubahan → tidak bertanya lagi
+    await page.click('#btnRunAxial'); await page.wait_for_timeout(400)
+    t.check(await page.evaluate("$('#askModal').hidden"), 'dialog muncul lagi untuk data yang sama')
+    await idle(page)
+    # 6. rapikan semua lalu jalankan: tanpa dialog
+    await page.click('#btnNetAx'); await page.wait_for_timeout(200)
+    t.check(await page.locator('#netList li[data-i] input:not(:checked)').count() == 1, 'temuan yang dikecualikan tidak diingat')
+    await page.click('#netList li[data-i] input:not(:checked)'); await page.wait_for_timeout(100)
+    await page.click('#netApply'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("NET.R.status") == 'ok', 'setelah semua dirapikan status bukan siap')
+    await page.click('#netCsv'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("window.__dl.some(d => /_periksa_jaringan\\.csv$/.test(d[0]))"), 'CSV temuan tidak diunduh')
+    await page.click('#netClose'); await page.click('#btnRunAxial'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("$('#askModal').hidden"), 'data sudah rapi tetapi dialog muncul'); await idle(page)
+    # 7. laporan: bab kesiapan data + verifikasi brute force
+    html = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
+    t.check('Kesiapan data jaringan' in html and 'Sebelum dirapikan' in html and 'Val.netTopo' in html and '✖' not in html.split('Kesiapan data jaringan')[1].split('<h1')[0], 'bab laporan kesiapan jaringan tidak lengkap')
+    html_en = await page.evaluate("reportBuild(rpOpts(), {}, 'en')")
+    t.check('Network data readiness' in html_en, 'bab laporan EN tidak ada')
+    # 8. jembatan OSM: layer …_JEMBATAN, model axial → unlink otomatis
+    await page.evaluate("""(() => { resetAll(); const o = [110.3658, -7.7926], d = 0.0009;
+      const W = (id, tags, pts) => ({ type: 'way', id, tags, geometry: pts.map(p => ({ lat: o[1] + p[1] * d, lon: o[0] + p[0] * d })) });
+      const json = { elements: [W(1, { highway: 'primary' }, [[-1, 0], [0, 0], [1, 0]]), W(2, { highway: 'residential' }, [[0, 0], [0, 1]]), W(3, { highway: 'residential', bridge: 'yes', layer: '1' }, [[0.5, -1], [0.5, 1]]), W(4, { highway: 'residential' }, [[0.5, 1], [1, 1]])] };
+      const res = Geo.parseOverpass(json, { origin: o, cats: new Set(['major', 'minor']), bbox: [o[1] - 2 * d, o[0] - 2 * d, o[1] + 2 * d, o[0] + 2 * d] });
+      return importLayers(res, 'OSM uji'); })()""")
+    await page.wait_for_timeout(300)
+    lay = await page.evaluate("S.layers.map(l => [l.name, l.level || 0])")
+    t.check(['OSM_JALAN_LINGKUNGAN_JEMBATAN', 1] in lay, f'layer jembatan OSM tidak dibuat {lay}')
+    await page.click('#btnNetAx'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("NET.R.counts.bridge || 0") == 1, 'jembatan tidak terdeteksi pada model axial')
+    await page.click('#netApply'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("S.links.filter(l => l.type === 'unlink').length") == 1 and await page.evaluate("NET.R.counts.bridge || 0") == 0, 'jembatan tidak di-unlink')
+    # model as jalan: jembatan bukan temuan
+    await page.select_option('#netModel', 'node'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("!(NET.R.counts.cross || 0) && !(NET.R.counts.bridge || 0)"), 'model as jalan: jembatan dilaporkan')
+    t.fail += page.errs; await page.close()
+
+async def sc_sirkulasi(b, t):
+    page = await new_page(b)
+    esri = []
+    async def h_esri(route): esri.append(route.request.url); await route.fulfill(status=200, body=PNG, headers={'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*'})
+    await page.route(re.compile(r'https://server\.arcgisonline\.com/.*'), h_esri)
+    # jaringan OSM kecil: jalan utama barat–timur (-100..100 m) dan jalan lingkungan ke utara dari (0,0) sampai (0,100)
+    await page.evaluate("""(() => { resetAll(); const o = [110.3658, -7.7926], d = 100 / 111320;
+      const W = (id, tags, pts) => ({ type: 'way', id, tags, geometry: pts.map(p => ({ lat: o[1] + p[1] * d, lon: o[0] + p[0] * d / Math.cos(o[1] * Math.PI / 180) })) });
+      const json = { elements: [W(1, { highway: 'primary' }, [[-1, 0], [0, 0], [1, 0]]), W(2, { highway: 'residential' }, [[0, 0], [0, 1]])] };
+      const res = Geo.parseOverpass(json, { origin: o, cats: new Set(['major', 'minor']), bbox: [o[1] - 2 * d, o[0] - 2 * d, o[1] + 2 * d, o[0] + 2 * d] });
+      return importLayers(res, 'OSM uji'); })()""")
+    await page.wait_for_timeout(400)
+    base = await page.evaluate("window.__orig = JSON.stringify(segsByRole('axial')); [!!S.geoRef, segsByRole('axial').length / 4]")
+    t.check(base[0] and base[1] >= 3, f'data OSM uji tidak termuat {base}')
+    # 1. peta latar satelit: pilihan di panel kanan → ubin Esri diminta, atribusi berganti
+    await page.select_option('#basemapSrc', 'sat'); await page.wait_for_timeout(700)
+    bm = await page.evaluate("[S.basemap.on, S.basemap.src, basemapAttribution(), $('#basemapChk').checked]")
+    t.check(bm[0] and bm[1] == 'sat' and 'Esri' in bm[2] and 'OpenStreetMap' in bm[2] and bm[3], f'peta latar satelit tidak aktif {bm}')
+    t.check(any('World_Imagery' in u for u in esri), 'ubin citra satelit tidak diminta')
+    n0 = len(esri)
+    await page.select_option('#basemapSrc', 'satlabel'); await page.wait_for_timeout(700)
+    t.check(any('World_Transportation' in u for u in esri[n0:]), 'lapisan label satelit tidak diminta')
+    png = await page.evaluate("(async () => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const g = c.getContext('2d'); await preloadBasemap(300, 200, S.view); renderScene(g, 300, 200, S.view, true); try { c.toDataURL(); return 'ok'; } catch (e) { return String(e); } })()")
+    t.check(png == 'ok', f'ekspor kanvas dengan citra satelit gagal (tainted?) {png}')
+    await page.select_option('#basemapSrc', 'sat'); await page.wait_for_timeout(200)
+    # 2. gambar gang: mulai di badan jalan utama (50, 0), belok ke (50, 50), lalu ke barat memotong jalan lingkungan di (0, 50)
+    await page.evaluate("S.view.cx = 0; S.view.cy = 40; S.view.k = 4; requestDraw()")
+    await page.keyboard.press('g'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("S.tool") == 'drawPath', 'tombol G tidak memilih alat garis sirkulasi')
+    await canvas_click(page, 50, 0.4)
+    t.check(await page.evaluate("S.draft && S.draft.snaps[0]") == 'line', 'titik awal tidak menempel di badan jalan')
+    await canvas_click(page, 50, 50)
+    await canvas_click(page, 70, 70); await page.keyboard.press('Backspace'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("S.draft.pts.length") == 2, 'Backspace tidak menghapus titik terakhir')
+    await canvas_click(page, -50, 50, dbl=True); await page.wait_for_timeout(200)
+    st = await page.evaluate("(() => { const L = S.layers.find(l => l.added); return L ? [L.name, L.role, L.segs.length / 4, L.segs.map(v => Math.round(v * 1000) / 1000)] : null; })()")
+    t.check(st and st[0] == 'Tambahan – Gang' and st[1] == 'axial' and st[2] == 3, f'layer garis tambahan salah {st}')
+    if st: t.check(st[3][:2] == [50, 0] and st[3][-2:] == [-50, 50] and [0, 50] in [st[3][i:i + 2] for i in range(0, len(st[3]), 2)], f'titik garis tambahan salah {st[3]}')
+    # jalan utama dibelah di (50, 0) dan jalan lingkungan di (0, 50) → simpul bersama
+    nodes = await page.evaluate("""(() => { const has = (x, y) => S.layers.filter(l => !l.added && l.role === 'axial').some(l => { for (let k = 0; k < l.segs.length; k += 2) if (Math.abs(l.segs[k] - x) < 1e-6 && Math.abs(l.segs[k + 1] - y) < 1e-6) return true; return false; }); return [has(50, 0), has(0, 50)]; })()""")
+    t.check(nodes == [True, True], f'jalan tidak dibelah di titik sambung {nodes}')
+    # 3. analisis segmen (as jalan): semua tersambung, Connectivity sesuai, kolom Added Line
+    await page.evaluate("openStep('stepSeg'); $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change')); $('#segMergeOn').checked = false; $('#segType').value = 'angular'; $('#segType').dispatchEvent(new Event('change'))")
+    await page.evaluate("runSeg()"); await idle(page)
+    sg = await page.evaluate("""(() => { const M = S.seg; if (!M) return null; const A = M.attrs.get('Added Line'), C = M.attrs.get('Connectivity'); let n = 0; const c = {};
+      for (let i = 0; i < M.N; i++) { if (A[i]) n++; const mx = (M.segs[4 * i] + M.segs[4 * i + 2]) / 2, my = (M.segs[4 * i + 1] + M.segs[4 * i + 3]) / 2; c[Math.round(mx) + ',' + Math.round(my)] = C[i]; }
+      return [M.N, n, c['50,25'], c['25,50'], c['-25,50'], c['0,25'], c['75,0']]; })()""")
+    # segmen: jalan utama 3 potong (dibelah di 0 dan 50), jalan lingkungan 2 (dibelah di 50), gang 3 = 8
+    # Connectivity (as jalan = jumlah segmen di kedua ujung): gang (50,0)-(50,50) = 2 + 1; (50,50)-(0,50) = 1 + 3;
+    # (0,50)-(-50,50) = 3 + 0; jalan lingkungan bawah = 2 + 3; jalan utama (50..100) = 2 + 0
+    t.check(sg == [8, 3, 3, 4, 3, 5, 2], f'peta segmen dengan garis tambahan salah [N, tambahan, conn…] {sg}')
+    # 4. tanpa garis tambahan: belahan jalan digabung kembali → identik dengan data asli
+    await page.evaluate("setActive('plan')"); await page.wait_for_timeout(100)
+    await page.click('#pathUse'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("S.layers.filter(l => l.added).every(l => !l.visible)"), 'centang "Ikutkan garis tambahan" tidak menyembunyikan layer')
+    await page.evaluate("runSeg()"); await idle(page)
+    t.check(await page.evaluate("[S.seg.N, S.seg.attrs.has('Added Line'), JSON.stringify(segsByRole('axial')) === window.__orig]") == [3, False, True], 'analisis tanpa garis tambahan tidak identik dengan data asli')
+    await page.evaluate("setActive('plan')"); await page.click('#pathUse'); await page.wait_for_timeout(200)
+    # 5. laporan mencatat garis tambahan + citra Esri (ID & EN)
+    await page.evaluate("runSeg()"); await idle(page)
+    t.check(await page.evaluate("[S.seg.N, Array.from(S.seg.attrs.get('Added Line')).filter(v => v).length]") == [8, 3], 'menyalakan lagi garis tambahan tidak memulihkan titik sambung')
+    html = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
+    t.check('garis sirkulasi tambahan' in html and 'Esri World Imagery' in html and 'World Imagery</i>' in html, 'laporan ID tidak mencatat garis tambahan / citra Esri')
+    html = await page.evaluate("reportBuild(rpOpts(), {}, 'en')")
+    t.check('additional circulation line' in html and 'alleys (gang)' in html, 'laporan EN tidak mencatat garis tambahan')
+    # 6. undo satu goresan → jalan asli kembali utuh
+    await page.evaluate("setActive('plan')"); await page.keyboard.press('Control+z'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("[S.layers.some(l => l.added), segsByRole('axial').length / 4]") == [False, base[1]], 'Ctrl+Z tidak membatalkan garis sirkulasi')
+    # 7. Esc membatalkan gambar; garis yang ujungnya bebas memberi peringatan
+    await page.keyboard.press('g'); await canvas_click(page, 30, 30); await page.keyboard.press('Escape'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("!S.draft && !S.layers.some(l => l.added)"), 'Esc tidak membatalkan gambar')
+    await page.select_option('#pathKind', 'setapak')
+    await canvas_click(page, 30, 30); await canvas_click(page, 30, 80, dbl=True); await page.wait_for_timeout(200)
+    t.check('tidak menempel' in (await toast_last(page)) and await page.evaluate("S.layers.some(l => l.added === 'setapak' && l.name === 'Tambahan – Jalan setapak')"), 'garis lepas tanpa peringatan / jenis salah')
+    # 8. proyek: penanda garis tambahan & sumber peta latar tersimpan
+    P = await page.evaluate("""(() => { const L = S.layers.find(l => l.added); return { app: PROJECT_ID, version: APP_VERSION, layers: S.layers.map(l => ({ name: l.name, role: l.role, visible: l.visible, color: l.color, osm: !!l.osm, added: l.added, addedSrc: l.addedSrc, segs: l.segs })), geoRef: S.geoRef, basemap: S.basemap, view: S.view }; })()""")
+    await page.evaluate("P => loadProject(P)", P); await idle(page)
+    t.check(await page.evaluate("[S.layers.some(l => l.added === 'setapak' && (l.addedSrc || []).includes('sat')), S.basemap.src]") == [True, 'sat'], 'proyek tidak menyimpan garis tambahan / peta satelit')
+    # 9. Periksa jaringan: garis tambahan yang lepas terdeteksi sebagai kelompok terpisah
+    await page.evaluate("openStep('stepSeg')"); await page.click('#btnNetSeg'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("NET.R.comps.length") >= 2, 'garis tambahan yang lepas tidak terdeteksi Periksa jaringan')
+    t.fail += page.errs; await page.close()
+async def sc_log(b, t):
+    page = await new_page(b)
+    await page.evaluate("localStorage.removeItem('sr_execlog_v1'); ALOG.entries = []; ALOG.sessions = ALOG.sessions.filter(s => s.id === ALOG.sid); ALOG.save(); 0")
+    dev = await page.evaluate("ALOG.session()")
+    t.check(dev['app'] == await page.evaluate('APP_VERSION') and dev['cpu'] and dev['workers'], f'info perangkat tidak lengkap {dev}')
+    # 1. VGA contoh galeri: durasi log = waktu yang diukur runVGA (secs) ± 0,15 dtk
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(500)
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(500)
+    await page.check('#vgaGlobal'); await page.uncheck('#vgaLocal'); await page.uncheck('#vgaIso')
+    await page.click('#btnRunVGA'); await idle(page); await page.wait_for_timeout(400)
+    e = await page.evaluate("ALOG.entries.filter(e => e.kind === 'vga').pop()")
+    t.check(e and e['status'] == 'ok' and e['cmd'] == 'Menjalankan VGA' and e['settings']['cells'] > 100, f'baris VGA {e and [e["status"], e["cmd"], e["kind"]]}')
+    t.check(abs(e['ms'] / 1000 - e['settings']['secs']) < 0.15, f"durasi log {e['ms']} ms vs runVGA {e['settings']['secs']} s")
+    t.check(re.match(r'^\d\d:\d\d:\d\d$', await page.evaluate("ALOG.hms(%f)" % e['ms'])) is not None, 'format HH:MM:SS')
+    t.check(await page.evaluate("[ALOG.hms(0), ALOG.hms(3725400), ALOG.hms(59600)]") == ['00:00:00', '01:02:05', '00:01:00'], 'pembulatan HH:MM:SS')
+    # 2. durasi terukur vs penunda 1,5 dtk; layar tidak macet selama menunggu
+    await page.evaluate("(withBusy('Uji tunggu', () => new Promise(r => setTimeout(r, 1500))), 0)"); await page.wait_for_timeout(300)
+    # 3. perintah kedua saat proses berjalan → ditolak
+    await page.evaluate("exportCSV()"); await idle(page); await page.wait_for_timeout(200)
+    r = await page.evaluate("ALOG.entries.slice(-2).map(e => [e.cmd, e.status, e.ms, e.freezeMax, e.err])")
+    t.check(r[0][0] == 'Menyiapkan CSV' and r[0][1] == 'rejected' and 'Uji tunggu' in r[0][4], f'perintah saat sibuk tidak ditolak {r[0]}')
+    t.check(r[1][0] == 'Uji tunggu' and r[1][1] == 'ok' and abs(r[1][2] - 1500) < 100, f'durasi penunda 1,5 dtk: {r[1]}')
+    ids = await page.evaluate("ALOG.entries.map(e => e.id)")
+    t.check(len(set(ids)) == len(ids) and r[0][2] is None, f'nomor log ganda / durasi ditolak tidak kosong {ids}')
+    t.check(r[1][3] < 500, f'jeda layar saat menunggu terlalu besar {r[1][3]} ms')
+    # 4. utas utama sengaja dibuat macet 1,3 dtk → pengukur jeda layar harus menangkapnya
+    await page.evaluate("withBusy('Uji macet', async () => { await nextPaint(); const t0 = performance.now(); while (performance.now() - t0 < 1300) {} await nextPaint(); })"); await idle(page)
+    fz = await page.evaluate("(e => [e.freezeMax, e.freeze1s])(ALOG.entries[ALOG.entries.length - 1])")
+    t.check(1250 <= fz[0] < 2500 and fz[1] >= 1, f'jeda layar tidak terukur {fz}')
+    # 5. gagal & dibatalkan
+    await page.evaluate("withBusy('Uji gagal', async () => { throw new Error('galat uji'); })"); await idle(page)
+    await page.evaluate("withBusy('Uji batal', async () => { throw new Error('dibatalkan'); })"); await idle(page)
+    r = await page.evaluate("ALOG.entries.slice(-2).map(e => [e.status, e.err])")
+    t.check(r[0][0] == 'error' and 'galat uji' in r[0][1] and r[1][0] == 'cancel', f'status gagal/batal {r}')
+    # 6. perintah cepat (isovist titik) & axial pada contoh kota
+    await page.evaluate("isovistAt(20, 12)")
+    t.check(await page.evaluate("(e => e.kind === 'iso' && e.ms >= 0 && e.status === 'ok')(ALOG.entries[ALOG.entries.length - 1])"), 'isovist titik tidak tercatat')
+    await page.evaluate("resetAll(); loadSample('town')"); await page.wait_for_timeout(400)
+    await page.evaluate("openStep('stepAxial')"); await page.click('#btnRunAxial'); await idle(page); await page.wait_for_timeout(200)
+    ax = await page.evaluate("ALOG.entries.filter(e => e.kind === 'axial').pop()")
+    t.check(ax and ax['status'] == 'ok' and ax['settings']['lines'] == 25 and '25' in await page.evaluate("ALOG.sizeText(ALOG.entries.filter(e => e.kind === 'axial').pop())"), f'baris axial {ax and ax["settings"]}')
+    # 7. dialog, filter, ekspor CSV/JSON
+    await page.click('#btnLog'); await page.wait_for_timeout(200)
+    n = await page.locator('#logTab tbody tr').count()
+    t.check(n == await page.evaluate("ALOG.entries.filter(e => e.sid === ALOG.sid).length") and n >= 8, f'tabel log {n} baris')
+    t.check('Jeda layar terlama' in await page.inner_text('#logSum'), 'ringkasan log')
+    await page.select_option('#logKind', 'problem'); await page.wait_for_timeout(100)
+    t.check(await page.locator('#logTab tbody tr').count() == 3, 'filter gagal/batal/ditolak')
+    await page.select_option('#logKind', 'all')
+    await page.click('#logCsv'); await page.click('#logJson'); await page.wait_for_timeout(200)
+    dl = await page.evaluate("window.__dl.filter(d => /sintaksruang_log_/.test(d[0]))")
+    t.check(len(dl) == 2 and dl[0][2].startswith('\ufeffno,session,date,start,end,duration_hms,duration_s,command'), 'ekspor log CSV/JSON')
+    csv = await page.evaluate("ALOG.csv(ALOG.rows())")
+    t.check(re.search(r',\d\d:\d\d:\d\d,\d+\.\d{3},Menjalankan VGA,vga,', csv) is not None, 'baris VGA di CSV')
+    # 8. laporan: lampiran log (ID & EN)
+    html = await page.evaluate("reportBuild(Object.assign(rpOpts(), { log: true }), {}, 'id')")
+    t.check('Lampiran — Log eksekusi' in html and 'Uji macet' in html, 'lampiran log di laporan ID')
+    html = await page.evaluate("reportBuild(Object.assign(rpOpts(), { log: true }), {}, 'en')")
+    t.check('Appendix — Execution log' in html, 'lampiran log di laporan EN')
+    t.check('Log eksekusi' not in await page.evaluate("reportBuild(rpOpts(), {}, 'id')"), 'lampiran log muncul padahal tidak dipilih')
+    # 9. bahasa Inggris
+    await page.evaluate("i18nSet('en')"); await page.wait_for_timeout(300)
+    await page.evaluate("ALOG.render()")
+    t.check('Longest UI freeze' in await page.inner_text('#logSum') and 'completed' in await page.inner_text('#logTab'), 'dialog log EN')
+    await page.evaluate("i18nSet('id')"); await page.wait_for_timeout(200)
+    # 10. log tetap ada setelah halaman dimuat ulang; sesi baru
+    total = await page.evaluate("ALOG.entries.length")
+    await page.reload(); await page.wait_for_timeout(600)
+    r = await page.evaluate("[ALOG.entries.length, ALOG.sessions.length, ALOG.rows().length]")
+    t.check(r[0] == total and r[1] == 2 and r[2] == 0, f'log setelah muat ulang {r} (sebelumnya {total})')
+    await page.evaluate("ALOG.open()"); await page.click('#logClear'); await ask_ok(page)
+    t.check(await page.evaluate("ALOG.entries.length") == 0 and json.loads(await page.evaluate("localStorage.getItem('sr_execlog_v1')"))['entries'] == [], 'kosongkan log')
+    t.note(f"VGA {e['settings']['cells']} sel {e['ms'] / 1000:.2f} dtk; jeda macet uji {fz[0]} ms")
+    t.fail += [x for x in page.errs if 'galat uji' not in x]; await page.close()   # galat uji memang disengaja
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -1333,7 +1629,11 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('J-graph kedalaman ruang + saran setelah VGA', sc_jgraph),
              ('Ubah jalur isovist (seret, sisip, hapus, perbaiki)', sc_isoedit),
              ('Properti isovist cepat: perkiraan, peringatan, validasi, OSM', sc_isospeed),
-             ('Verifikasi ulang perhitungan di laporan (validator independen)', sc_recheck)]
+             ('Verifikasi ulang perhitungan di laporan (validator independen)', sc_recheck),
+             ('Ekspor untuk publikasi (parameter, SVG, scatter)', sc_export),
+             ('Periksa & rapikan jaringan (celah, jembatan, undo, laporan)', sc_netcheck),
+             ('Peta satelit + garis sirkulasi tambahan (snap, belah, segmen, undo, laporan)', sc_sirkulasi),
+             ('Log aplikasi (durasi, jeda layar, ditolak, ekspor, laporan)', sc_log)]
 
 async def main():
     async with async_playwright() as p:

@@ -153,7 +153,39 @@ const VisTask = {
   }
 };
 
-/* ---------- ukuran rumus ---------- */
+/* ---------- ukuran rumus ----------
+ * Notasi: k = Node Count (jumlah simpul yang tercapai, termasuk simpul asal),
+ *         TD = Total Depth = Σ d(i,j), MD = Mean Depth = TD / (k − 1).
+ *
+ * (1) Relative Asymmetry      RA  = 2 (MD − 1) / (k − 2)
+ *     Hillier & Hanson (1984) The Social Logic of Space, Cambridge University Press, bab 3.
+ * (2) D-value (RA graf "berlian" ukuran k)
+ *     D_k = 2 { k [ log2((k + 2) / 3) − 1 ] + 1 } / ((k − 1)(k − 2))
+ *     Hillier & Hanson (1984), bab 3 (tabel D-value); depthmapX salalib `dvalue()`.
+ * (3) Real Relative Asymmetry RRA = RA / D_k;  Integration [HH] = 1 / RRA
+ *     Hillier & Hanson (1984), bab 3; depthmapX: kolom "Integration [HH]".
+ * (4) P-value (normalisasi pembanding versi depthmapX):
+ *     P_k = 2 (k − log2 k − 1) / ((k − 1)(k − 2));  Integration [P-value] = 1 / (RA / P_k)
+ *     depthmapX salalib `pvalue()`; Turner (2004) Depthmap 4: A Researcher's Handbook, UCL.
+ *     Catatan: biner depthmapX 0.8.0 mengisi kolom ini sama dengan [HH] (bug) — lihat opsi
+ *     "Samakan dengan depthmapX 0.8.0" dan docs/KESESUAIAN_DEPTHMAPX.md bagian 2.3.
+ * (5) Integration [Tekl] = ln((k − 2) / 2) / ln(TD − k + 1)
+ *     Teklenburg, Timmermans & van Wagenberg (1993) Space syntax: standardised integration
+ *     measures and some simulations. Environment and Planning B 20(3): 347–357.
+ * (6) palmtree(n, r): Total Depth graf "pohon palem" (dmax untuk RA [Penn]) — depthmapX salalib
+ *     `pafmath::palmtree`. RA [Penn] = (MD − dmin) / (dmax − dmin), dihitung di app3_analysis.js.
+ * Ukuran VGA lokal (lihat VgaTask.run di bawah):
+ *   Visual Clustering Coefficient = (jumlah hubungan di antara tetangga) / (k (k − 1))
+ *     Turner, Doxa, O'Sullivan & Penn (2001) From isovists to visibility graphs. EPB 28: 103–121.
+ *   Visual Control = Σ_{v ∈ N(s)} 1 / k_v   (control value Hillier & Hanson 1984,
+ *     diterapkan ke VGA oleh Turner dkk. 2001)
+ *   Visual Controllability = k / |N₂(s)|  (N₂ = sel terlihat dalam ≤ 2 langkah) — Turner (2004).
+ *   Visual Entropy / Relativised Entropy — Turner (2001) Depthmap: a program to perform
+ *     visibility graph analysis. Proc. 3rd Int. Space Syntax Symposium, Atlanta, 31.1–31.9.
+ *   Point First/Second Moment = Σ jarak / Σ jarak² ke sel terlihat — Turner (2004).
+ * Tolok ukur angka: depthmapXcli 0.8.0 (docs/KESESUAIAN_DEPTHMAPX.md); validator independen
+ * di validate.js (docs/VALIDASI.md).
+ */
 function dValue(k) {
   return 2 * (k * (Math.log2((k + 2) / 3) - 1) + 1) / ((k - 1) * (k - 2));
 }
@@ -266,7 +298,7 @@ const VgaTask = {
           const t = b & -b; const v = (w << 5) + 31 - Math.clz32(t); b ^= t;
           if (px) { const dd = Math.hypot(px[v] - px[s], py[v] - py[s]); fm += dd; sm += dd * dd; }
           if (!c.local) continue;
-          ctl += 1 / conn[v];
+          ctl += 1 / conn[v];   // Visual Control: Σ 1/k_v (Hillier & Hanson 1984; Turner dkk. 2001)
           const vb = v * W, vl = lo[v], vh = hi[v];
           const l = vl > l0 ? vl : l0, h = vh < h0 ? vh : h0;
           let cc = 0;
@@ -279,6 +311,7 @@ const VgaTask = {
       if (px) { R.fm[i] = fm; R.sm[i] = sm; }
       if (c.local && k > 1) {
         let tot = 0; for (let x = uLo; x <= uHi; x++) if (U[x]) tot += popcnt(U[x]);
+        // Clustering = hubungan antar-tetangga / k(k−1) (Turner dkk. 2001); Controllability = k / |N₂| (Turner 2004)
         R.clust[i] = clus / (k * (k - 1)); R.control[i] = ctl; R.ctrlab[i] = tot > 0 ? k / tot : NaN;
       }
       if (c.global) {

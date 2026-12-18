@@ -14,6 +14,7 @@ function refreshAll() {
   refreshTabs(); refreshLayers(); refreshInfo(); refreshDisplay(); refreshSelection();
   if (typeof anRefresh === 'function') anRefresh();
   if (typeof jgUI === 'function') jgUI();
+  if (typeof pathSyncUI === 'function') pathSyncUI();
   requestDraw();
   if (typeof conclRefresh === 'function' && !S.busy) setTimeout(conclRefresh, 0);
 }
@@ -48,6 +49,7 @@ $('#layerList').addEventListener('change', (e) => {
   const before = L.role;
   if (e.target.type === 'checkbox') { L.visible = e.target.checked; status(`Layer "${L.name}" ${L.visible ? 'ditampilkan' : 'disembunyikan (tidak ikut dianalisis)'}.`); }
   if (e.target.tagName === 'SELECT') { L.role = e.target.value; status(`Peran layer "${L.name}": ${ROLE_LABEL[L.role]}.`); }
+  if (L.added && typeof pathRefreshSplits === 'function') pathRefreshSplits();   // garis sirkulasi tambahan: pasang/lepas titik belah
   if (before === 'wall' || L.role === 'wall') geometryChanged('wall');
   if (before === 'axial' || L.role === 'axial') geometryChanged('axial');
   refreshAll();
@@ -300,7 +302,8 @@ function baseName() {
   const b = (S.fileName || 'sintaksruang').replace(/\.[^.]+$/, '').replace(/[^\w\- ]+/g, '').trim() || 'sintaksruang';
   return b + '_' + S.active;
 }
-async function exportPNG() {
+async function exportPNG(opt) {
+  opt = opt || {};
   let fname = baseName() + '.png';
   const ok = await withBusy('Membuat gambar PNG', async () => {
   const scale = 2, W = Math.round(CW * scale), H = Math.round(CH * scale);
@@ -329,7 +332,9 @@ async function exportPNG() {
   g.textAlign = 'right'; g.textBaseline = 'top'; g.font = `18px ${font}`;
   g.fillStyle = S.bgDark ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.5)';
   g.fillText(`${APP_NAME} · ${({ plan: 'Denah', vga: 'VGA', axial: 'Axial', seg: 'Segmen' })[S.active]} · ${new Date().toLocaleDateString(LOC())}`, W - 20, 16);
-  const blob = await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Gambar gagal dibuat (ukuran kanvas terlalu besar?).')), 'image/png'));
+  // parameter analisis di pita bawah (ketentuan: hasil ekspor bisa dikutip) — lihat app19_export.js
+  const cOut = !opt.noParams && typeof exportPNGAddFooter === 'function' ? exportPNGAddFooter(c, scale) : c;
+  const blob = await new Promise((res, rej) => cOut.toBlob(b => b ? res(b) : rej(new Error('Gambar gagal dibuat (ukuran kanvas terlalu besar?).')), 'image/png'));
   download(fname, blob);
   });
   if (ok) toast('Gambar diunduh: ' + fname, 'ok');
@@ -342,7 +347,9 @@ async function exportCSV(opt) {
   if (!M || !M.attrNames.length) { toast('Peta aktif (' + ({ plan: 'Denah', vga: 'VGA', axial: 'Axial', seg: 'Segmen' })[A] + ') belum punya atribut. Buka tab hasil analisis atau jalankan analisis dulu.', 'warn'); return; }
   let nrows = 0;
   const ok = await withBusy('Menyiapkan CSV', async () => {
-  const names = M.attrNames, rows = [];
+  const names = M.attrNames;
+  // baris komentar '# …' berisi parameter analisis (app19_export.js); opt.plain = tabel saja
+  const rows = opt.plain || typeof exportParamCSV !== 'function' ? [] : exportParamCSV(A, { display: false });
   const q = s => /[",;\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   if (A === 'vga') {
     rows.push(['Ref', 'x', 'y', ...names].map(q).join(','));
@@ -352,7 +359,7 @@ async function exportCSV(opt) {
     rows.push(['Ref', 'x1', 'y1', 'x2', 'y2', ...names].map(q).join(','));
     for (const i of opt.rows || Array.from({ length: N }, (_, k) => k)) rows.push([i, num6(L[4 * i]), num6(L[4 * i + 1]), num6(L[4 * i + 2]), num6(L[4 * i + 3]), ...names.map(n => num6(M.attrs.get(n)[i]))].join(','));
   }
-  nrows = rows.length - 1;
+  nrows = rows.filter(r => r[0] !== '#').length - 1;
   download(baseName() + (opt.suffix || '') + '.csv', '\ufeff' + rows.join('\n'), 'text/csv');
   });
   if (ok) toast(`CSV diunduh: ${baseName()}${opt.suffix || ''}.csv (${fmtInt(nrows)} baris, ${M.attrNames.length} atribut).`, 'ok');
@@ -394,7 +401,7 @@ async function saveProject() {
   let fname = baseName().replace(/_\w+$/, '') + '.srproj.json';
   const ok = await withBusy('Menyimpan proyek', async () => {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
-    layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, segs: L.segs.map(v => +v.toPrecision(12)) })),
+    layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, level: L.level || 0, added: L.added || undefined, addedSrc: L.addedSrc || undefined, addedTime: L.addedTime || undefined, splitPts: L.splitPts && L.splitPts.length ? L.splitPts : undefined, segs: L.segs.map(v => +v.toPrecision(12)) })),
     geoRef: S.geoRef, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
   if (S.isoPath) P.isoPath = { pts: S.isoPath.pts.map(p => [+p[0].toPrecision(12), +p[1].toPrecision(12)]), speed: S.isoPath.speed };
   if (S.vga) {
@@ -416,9 +423,13 @@ async function loadProject(P) {
   if (!P || P.app !== PROJECT_ID) { toast('Bukan file proyek ' + APP_NAME + '.', 'err'); return; }
   const ok = await withBusy('Memuat proyek', async () => {
   resetAll();
-  for (const L of P.layers || []) { const nl = addLayer(L.name, L.segs, L.role, L.color); nl.visible = L.visible !== false; if (L.osm) nl.osm = true; }
+  for (const L of P.layers || []) { const nl = addLayer(L.name, L.segs, L.role, L.color); nl.visible = L.visible !== false; if (L.osm) nl.osm = true; if (L.level) nl.level = L.level;
+    if (L.added && typeof PATH_KINDS !== 'undefined' && PATH_KINDS[L.added]) { nl.added = L.added; nl.addedSrc = Array.isArray(L.addedSrc) ? L.addedSrc.map(String) : []; nl.addedTime = String(L.addedTime || '');
+      nl.splitPts = Array.isArray(L.splitPts) ? L.splitPts.filter(p => Array.isArray(p) && p.length === 2 && p.every(v => isFinite(+v))).map(p => [+p[0], +p[1]]) : []; } }
   if (P.geoRef && Array.isArray(P.geoRef.origin) && P.geoRef.origin.length === 2 && P.geoRef.origin.every(isFinite)) S.geoRef = { origin: P.geoRef.origin.map(Number), source: String(P.geoRef.source || '') };
-  if (P.basemap) { S.basemap.on = !!P.basemap.on && !!S.geoRef; const op = +P.basemap.opacity; S.basemap.opacity = op >= 0.05 && op <= 1 ? op : 0.6; $('#basemapOp').value = S.basemap.opacity; }
+  if (P.basemap) { S.basemap.on = !!P.basemap.on && !!S.geoRef; const op = +P.basemap.opacity; S.basemap.opacity = op >= 0.05 && op <= 1 ? op : 0.6; $('#basemapOp').value = S.basemap.opacity;
+    S.basemap.src = typeof BASEMAPS !== 'undefined' && BASEMAPS[P.basemap.src] ? P.basemap.src : 'osm'; }
+  if (typeof pathSyncUI === 'function') pathSyncUI();
   syncBasemapUI();
   S.runs = Array.isArray(P.runs) ? P.runs.filter(r => r && typeof r.type === 'string').slice(-200) : [];
   if (P.isoPath && Array.isArray(P.isoPath.pts) && P.isoPath.pts.length >= 2 && P.isoPath.pts.every(p => Array.isArray(p) && p.length === 2 && p.every(v => isFinite(+v)))) {
@@ -735,7 +746,7 @@ function init() {
   $$('[data-export]').forEach(b => b.addEventListener('click', () => {
     const t = b.dataset.export;
     if (!S.layers.length) { toast('Belum ada yang bisa diekspor.'); return; }
-    if (t === 'png') exportPNG(); else if (t === 'csv') exportCSV(); else if (t === 'geojson') exportGeoJSON(); else exportDXF();
+    if (t === 'png') exportPNG(); else if (t === 'svg') exportSVG(); else if (t === 'csv') exportCSV(); else if (t === 'geojson') exportGeoJSON(); else exportDXF();
   }));
   $('#btnSave').onclick = saveProject;
   $('#btnHelp').onclick = () => showHelp('mulai');

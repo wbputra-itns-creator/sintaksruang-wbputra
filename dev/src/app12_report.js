@@ -385,12 +385,14 @@ function rpSettingsText(r) {
   if (t === 'agents') return RL(`${rpInt(r.steps)} langkah; laju ${rpN(r.rate, 3)}; umur ${rpInt(r.life)}; belok tiap ${r.turn} langkah; medan pandang ${r.fov} bin`, `${rpInt(r.steps)} steps; release rate ${rpN(r.rate, 3)}; lifetime ${rpInt(r.life)}; turn every ${r.turn} steps; field of view ${r.fov} bins`);
   if (t === 'vgaStep' || t === 'segStep') return RL(`${r.kind}; ${rpInt(r.origins)} titik asal → ${r.col}`, `${r.kind}; ${rpInt(r.origins)} origins → ${r.col}`);
   if (t === 'osm') return RL(`pusat ${rpN(r.center[1], 6)}, ${rpN(r.center[0], 6)}; kotak ${rpInt(r.width)} × ${rpInt(r.width)} m; data ${(r.cats || []).join(', ')}; server ${(r.servers || []).join(', ')}`, `centre ${rpN(r.center[1], 6)}, ${rpN(r.center[0], 6)}; box ${rpInt(r.width)} × ${rpInt(r.width)} m; data ${(r.cats || []).join(', ')}; servers ${(r.servers || []).join(', ')}`);
+  if (t === 'netcheck') return RL(`model ${r.model === 'node' ? 'as jalan' : 'axial'}; jarak cari celah ${rpN(r.snap)}; ${rpInt(r.N)} garis, ${rpInt(r.comps)} kelompok; temuan ${Object.entries(r.counts || {}).map(([k, v]) => k + ' ' + v).join(', ') || '0'}; status ${r.status}${r.ack ? ' (analisis tetap dijalankan)' : ''}`, `${r.model === 'node' ? 'road-centre' : 'axial'} model; gap distance ${rpN(r.snap)}; ${rpInt(r.N)} lines, ${rpInt(r.comps)} components; issues ${Object.entries(r.counts || {}).map(([k, v]) => k + ' ' + v).join(', ') || '0'}; status ${r.status}${r.ack ? ' (analysis run anyway)' : ''}`);
+  if (t === 'netfix') return RL(`model ${r.model === 'node' ? 'as jalan' : 'axial'}; jarak cari celah ${rpN(r.snap)}; perubahan ${Object.entries(r.changes || {}).map(([k, v]) => k + ' ' + v).join(', ') || '0'}; kelompok ${rpInt(r.before.comps)} → ${rpInt(r.after.comps)}; status ${r.before.status} → ${r.after.status}`, `${r.model === 'node' ? 'road-centre' : 'axial'} model; gap distance ${rpN(r.snap)}; changes ${Object.entries(r.changes || {}).map(([k, v]) => k + ' ' + v).join(', ') || '0'}; components ${rpInt(r.before.comps)} → ${rpInt(r.after.comps)}; status ${r.before.status} → ${r.after.status}`);
   if (t === 'import') return RL(`${r.file}: ${r.layers} layer, ${rpInt(r.lines)} garis`, `${r.file}: ${r.layers} layers, ${rpInt(r.lines)} lines`);
   if (t === 'isoPath') return RL(`${rpInt(r.points)} titik, panjang ${rpN(r.length, 2)}; kecepatan ${rpN(r.speed, 2)}/dtk; ${rpInt(r.frames)} bingkai; keluaran ${r.output}${r.gifFrames ? ` (${rpInt(r.gifFrames)} bingkai GIF, ${r.width} × ${r.height} px)` : ''}`, `${rpInt(r.points)} points, length ${rpN(r.length, 2)}; speed ${rpN(r.speed, 2)}/s; ${rpInt(r.frames)} frames; output ${r.output}${r.gifFrames ? ` (${rpInt(r.gifFrames)} GIF frames, ${r.width} × ${r.height} px)` : ''}`);
   return '';
 }
 function rpRunName(t) {
-  return ({ isoPath: RL('Animasi isovist (jalur)', 'Isovist animation (path)'), vga: RL('VGA', 'VGA'), vgaStep: RL('Step depth (VGA)', 'Step depth (VGA)'), axial: RL('Analisis axial', 'Axial analysis'), seg: RL('Analisis segmen', 'Segment analysis'), segStep: RL('Step depth (segmen)', 'Step depth (segment)'), agents: RL('Simulasi agen', 'Agent simulation'), osm: RL('Data OpenStreetMap', 'OpenStreetMap data'), import: RL('Impor file', 'File import') })[t] || t;
+  return ({ isoPath: RL('Animasi isovist (jalur)', 'Isovist animation (path)'), vga: RL('VGA', 'VGA'), vgaStep: RL('Step depth (VGA)', 'Step depth (VGA)'), axial: RL('Analisis axial', 'Axial analysis'), seg: RL('Analisis segmen', 'Segment analysis'), segStep: RL('Step depth (segmen)', 'Step depth (segment)'), agents: RL('Simulasi agen', 'Agent simulation'), osm: RL('Data OpenStreetMap', 'OpenStreetMap data'), import: RL('Impor file', 'File import'), netcheck: RL('Periksa jaringan', 'Network check'), netfix: RL('Rapikan jaringan', 'Network repair') })[t] || t;
 }
 function rpSecIntro(o) {
   let h = rpH1(RL('Pendahuluan dan data', 'Introduction and data'));
@@ -402,7 +404,7 @@ function rpSecIntro(o) {
   const roles = { wall: 0, axial: 0, ignore: 0 }; for (const L of S.layers) roles[L.role] = (roles[L.role] || 0) + L.segs.length / 4;
   h += `<p>${osm ? RL(`Data jalan dan bangunan diambil dari OpenStreetMap (© kontributor OpenStreetMap, lisensi ODbL) pada kotak ${rpInt(osm.width)} × ${rpInt(osm.width)} m yang berpusat di lintang ${rpN(osm.center[1], 6)}, bujur ${rpN(osm.center[0], 6)}, pada ${new Date(osm.time).toLocaleDateString(rpLoc())}. Koordinat diproyeksikan ke meter dengan proyeksi ekuirektangular lokal yang berpusat di titik tersebut.`,
     `Street and building data were extracted from OpenStreetMap (© OpenStreetMap contributors, ODbL) for a ${rpInt(osm.width)} × ${rpInt(osm.width)} m box centred at latitude ${rpN(osm.center[1], 6)}, longitude ${rpN(osm.center[0], 6)}, on ${new Date(osm.time).toLocaleDateString(rpLoc())}. Coordinates were projected to metres using a local equirectangular projection centred on that point.`)
-    : RL(`Denah berasal dari file ${rpE(S.fileName || '(digambar di aplikasi)')}.`, `The plan comes from the file ${rpE(S.fileName || '(drawn in the application)')}.`)} ${bb ? RL(`Luas cakupan ${rpN(bb.x1 - bb.x0, 1)} × ${rpN(bb.y1 - bb.y0, 1)} ${S.units || 'satuan'}`, `The extent is ${rpN(bb.x1 - bb.x0, 1)} × ${rpN(bb.y1 - bb.y0, 1)} ${S.units || 'units'}`) : ''}; ${RL(`${S.layers.length} layer: ${rpInt(roles.wall)} garis dinding (penghalang), ${rpInt(roles.axial)} garis axial/as jalan, ${rpInt(roles.ignore)} garis diabaikan.`, `${S.layers.length} layers: ${rpInt(roles.wall)} wall lines (barriers), ${rpInt(roles.axial)} axial/road-centre lines, ${rpInt(roles.ignore)} ignored lines.`)}</p>`;
+    : RL(`Denah berasal dari file ${rpE(S.fileName || '(digambar di aplikasi)')}.`, `The plan comes from the file ${rpE(S.fileName || '(drawn in the application)')}.`)} ${bb ? RL(`Luas cakupan ${rpN(bb.x1 - bb.x0, 1)} × ${rpN(bb.y1 - bb.y0, 1)} ${S.units || 'satuan'}`, `The extent is ${rpN(bb.x1 - bb.x0, 1)} × ${rpN(bb.y1 - bb.y0, 1)} ${S.units || 'units'}`) : ''}; ${RL(`${S.layers.length} layer: ${rpInt(roles.wall)} garis dinding (penghalang), ${rpInt(roles.axial)} garis axial/as jalan, ${rpInt(roles.ignore)} garis diabaikan.`, `${S.layers.length} layers: ${rpInt(roles.wall)} wall lines (barriers), ${rpInt(roles.axial)} axial/road-centre lines, ${rpInt(roles.ignore)} ignored lines.`)}${typeof pathReportText === 'function' && pathReportText() ? ' ' + pathReportText() : ''}</p>`;
   const runs = (S.runs || []).filter(r => r.type !== 'import' || imp.length);
   if (runs.length) {
     const last = {}; runs.forEach(r => { last[r.type + (r.col || '')] = r; });
@@ -554,6 +556,7 @@ function rpSecMethods(o) {
   if (vga) p += ' ' + RL(`Untuk analisis visibilitas, ruang terbuka direpresentasikan dengan grid ${rpN(vga.grid, 3)} ${vga.units || ''} (${rpInt(vga.cells)} sel), resolusi yang mendekati skala tubuh manusia sebagaimana disarankan Turner dkk. (2001).`, `For visibility analysis, open space was represented by a ${rpN(vga.grid, 3)} ${vga.units || ''} grid (${rpInt(vga.cells)} cells), a resolution close to human scale as recommended by Turner et al. (2001).`);
   if (ax) p += ' ' + RL(`Jaringan direpresentasikan sebagai peta axial berisi ${rpInt(ax.lines)} garis (Hillier & Hanson, 1984)${ax.unlinks ? `, dengan ${ax.unlinks} unlink untuk persilangan tidak sebidang` : ''}.`, `The network was represented as an axial map of ${rpInt(ax.lines)} lines (Hillier & Hanson, 1984)${ax.unlinks ? `, with ${ax.unlinks} unlinks for grade-separated crossings` : ''}.`);
   if (sg) p += ' ' + RL(`Peta segmen (${rpInt(sg.N)} segmen) dibentuk dari ${sg.src === 'axial' ? 'peta axial dengan penghapusan stub ' + rpN(sg.stub * 100, 0) + '%' : 'garis tengah jalan (Turner, 2007)' + (sg.merge != null ? `; potongan segaris digabung dengan Douglas–Peucker, simpangan maks. ${rpN(sg.merge)}` : '')}.`, `A segment map (${rpInt(sg.N)} segments) was derived from ${sg.src === 'axial' ? 'the axial map with ' + rpN(sg.stub * 100, 0) + '% stub removal' : 'road-centre lines (Turner, 2007)' + (sg.merge != null ? `; collinear pieces were merged with Douglas–Peucker, max. deviation ${rpN(sg.merge)}` : '')}.`);
+  if (typeof pathReportText === 'function' && pathReportText()) p += ' ' + pathReportText();
   h += `<p>${p}</p>`;
   h += rpH2(RL('Ukuran konfigurasi dan radius', 'Configurational measures and radii'));
   p = '';
@@ -616,6 +619,7 @@ function rpSecRefs() {
     `Turner, A., & Penn, A. (2002). Encoding natural movement as an agent-based system: an investigation into human pedestrian behaviour in the built environment. <i>Environment and Planning B</i>, 29(4), 473–490.`,
     `Watts, D. J., & Strogatz, S. H. (1998). Collective dynamics of 'small-world' networks. <i>Nature</i>, 393, 440–442.`
   ];
+  { const er = typeof pathReportRef === 'function' ? pathReportRef() : null; if (er) refs.splice(refs.findIndex(r => r.startsWith('Freeman')), 0, er); }
   return rpH1(RL('Daftar pustaka', 'References')) + `<ol class="refs">${refs.map(r => `<li>${r}</li>`).join('')}</ol>`;
 }
 function rpSecAppendix(o) {
@@ -698,7 +702,7 @@ code{font:8.5pt Consolas,monospace;word-break:break-word}
 @media print{html{background:#fff}.page{box-shadow:none;margin:0;padding:0;width:auto;min-height:0}.edit-note{display:none}[contenteditable]{outline:none}}`;
 function rpOpts() {
   const g = id => { const e = $('#' + id); return e ? e.checked : true; };
-  return { maps: g('rpSecMaps'), stats: g('rpSecStats'), formula: g('rpSecFormula'), valid: g('rpSecValid'), recheck: g('rpSecRecheck'), method: g('rpSecMethod'), concl: g('rpSecConcl'), refs: g('rpSecRef'), data: g('rpSecData'), rows: parseInt(($('#rpRows') || { value: 50 }).value, 10) || 50, valK: valK() };
+  return { maps: g('rpSecMaps'), stats: g('rpSecStats'), formula: g('rpSecFormula'), valid: g('rpSecValid'), recheck: g('rpSecRecheck'), method: g('rpSecMethod'), concl: g('rpSecConcl'), refs: g('rpSecRef'), data: g('rpSecData'), log: !!($('#rpSecLog') && $('#rpSecLog').checked), rows: parseInt(($('#rpRows') || { value: 50 }).value, 10) || 50, valK: valK() };
 }
 function rpMeta() {
   const v = id => (($('#' + id) || {}).value || '').trim();
@@ -718,6 +722,7 @@ async function reportBuild(opt, meta, lang) {
     <div class="soft">${RL('Disusun dengan', 'Prepared with')} ${APP_NAME} ${APP_VERSION} · ${RL('algoritma depthmapX', 'depthmapX algorithms')} · https://sintaksruang.iclass.id</div></section>`;
   const parts = [];
   parts.push(rpSecIntro(opt));
+  { const s = typeof rpSecNet === 'function' ? rpSecNet(opt) : ''; if (s) parts.push(s); }
   for (const k of ['vga', 'axial', 'seg']) { const s = await rpSecMap(k, opt); if (s) parts.push(s); await nextPaint(); }
   { const s = await rpSecIsoPath(opt); if (s) parts.push(s); }
   { const s = typeof rpSecJgraph === 'function' ? await rpSecJgraph(opt) : ''; if (s) parts.push(s); }
@@ -728,6 +733,7 @@ async function reportBuild(opt, meta, lang) {
   if (opt.refs) parts.push(rpSecRefs());
   if (opt.data) parts.push(rpSecAppendix(opt));
   else if (opt.recheck && RP.val) parts.push(`<h1 class="app">${RL('Lampiran', 'Appendices')}</h1>` + rpSecValAppendix(opt));
+  if (opt.log && typeof ALOG !== 'undefined') { const s = ALOG.reportSection(); if (s) parts.push(s); }   // lampiran log eksekusi (app22_log.js)
   // daftar isi
   const toc = [];
   const all = parts.join('');

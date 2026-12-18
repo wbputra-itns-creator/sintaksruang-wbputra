@@ -115,6 +115,14 @@ Mahasiswa sering mengunduh pada jam yang sama, dan server Overpass publik kadang
 
 Jendela proses menampilkan server yang sedang dipakai dan jumlah bagian yang selesai. Pesan akhir menyebut server yang benar-benar dipakai. Tombol **Batal** menghentikan semua permintaan seketika.
 
+## Setelah disisipkan: periksa jaringan jalan (sejak 1.12.0)
+
+Data jalan OSM dibuat sukarelawan, jadi tidak selalu saling tersambung: ada jalan yang berhenti beberapa meter sebelum simpang, jalan yang bersilangan tanpa titik simpul, atau jalan penghubung yang tidak ikut diunduh. Setelah *Sisipkan peta OSM*, aplikasi langsung memeriksa jaringan jalan. Bila **belum siap**, panel *Periksa & rapikan jaringan* terbuka di kanan.
+
+- Jembatan dan terowongan (tag `bridge`, `tunnel`, `layer`) masuk layer sendiri: `OSM_…_JEMBATAN` dan `OSM_…_TEROWONGAN`. Persilangannya dengan jalan di bawahnya tidak dianggap simpang.
+- Jalan OSM adalah **as jalan**, bukan garis axial. Analisis yang tepat: **Segmen** dengan sumber *As jalan*.
+- Panduan lengkap: [`PERIKSA_JARINGAN.md`](PERIKSA_JARINGAN.md).
+
 ## Lisensi dan atribusi
 
 - Data © **kontributor OpenStreetMap**, lisensi **ODbL** (<https://www.openstreetmap.org/copyright>).
@@ -125,7 +133,7 @@ Jendela proses menampilkan server yang sedang dipakai dan jumlah bagian yang sel
 
 - **Kode:**
   - `dev/src/app7_osm.js`: jendela pemilih, peta latar, unduhan banyak server (`OSM_OVERPASS`, `ovpRace`, `ovpFetchArea`, `osmDownload`, `osmApiMap`);
-  - `dev/src/geom.js`: `Geo.overpassQuery`, `Geo.parseOverpass`, `Geo.splitBBox`, `Geo.mergeOsmElements`, `Geo.osmXmlToElements`, `Geo.clipSeg`, `Geo.lonLatToLocal`/`localToLonLat`.
+  - `dev/src/geom.js`: `Geo.overpassQuery`, `Geo.parseOverpass` (jembatan/terowongan → layer sendiri lewat `Geo.osmLevel`), `Geo.splitBBox`, `Geo.mergeOsmElements`, `Geo.osmXmlToElements`, `Geo.clipSeg`, `Geo.lonLatToLocal`/`localToLonLat`.
 - **Mengubah daftar server:** edit `OSM_OVERPASS` di `app7_osm.js`. Waktu tunggu ada di objek `OVP` (`hedge`, `timeout`, `timeoutTile`, `busyWait`, `apiTimeout`).
 - **Proyeksi:** ekuirektangular lokal, `x = (λ−λ₀)·R·cos φ₀`, `y = (φ−φ₀)·R` dengan R = 6.371.008,8 m. Galat di bawah 0,1% untuk area beberapa kilometer.
 - **Header Cloudflare.** Situs memakai `Cross-Origin-Embedder-Policy: require-corp` (untuk memori bersama). Ubin dimuat dengan `crossOrigin="anonymous"`, dan server OSM mengirim `Access-Control-Allow-Origin: *`, sehingga tetap bisa dimuat dan ekspor PNG tidak terblokir. Tidak perlu mengubah `_headers`.

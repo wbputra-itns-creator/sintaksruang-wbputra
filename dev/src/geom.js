@@ -1092,6 +1092,23 @@ Geo.osmCategory = function (t) {
   if (/^(park|garden|playground|pitch)$/.test(t.leisure || '') || /^(grass|forest|recreation_ground|village_green)$/.test(t.landuse || '')) return 'green';
   return null;
 };
+/* level jalan OSM: +1 jembatan/jalan layang, −1 terowongan/underpass, 0 di muka tanah.
+   Tag bridge=* / tunnel=* (selain "no") atau layer=* (wiki.openstreetmap.org/wiki/Key:layer). Hanya untuk jalan. */
+Geo.osmLevel = function (cat, t) {
+  if (!t || !['major', 'minor', 'foot'].includes(cat)) return 0;
+  if (t.bridge && t.bridge !== 'no') return 1;
+  if (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') return -1;
+  const l = parseInt(t.layer, 10);
+  return isFinite(l) && l !== 0 ? Math.sign(l) : 0;
+};
+/* level layer untuk pemeriksa jaringan: properti level (impor OSM) atau dari nama layer */
+Geo.layerLevel = function (L) {
+  if (L && (L.level === 1 || L.level === -1)) return L.level;
+  const n = String((L && L.name) || '').toUpperCase();
+  if (/JEMBATAN|BRIDGE|LAYANG|FLYOVER|VIADU/.test(n)) return 1;
+  if (/TEROWONGAN|TUNNEL|UNDERPASS/.test(n)) return -1;
+  return 0;
+};
 /* kueri Overpass QL untuk kategori terpilih; bbox = [selatan, barat, utara, timur] */
 Geo.overpassQuery = function (cats, bb, timeoutSec) {
   const B = '(' + bb.map(v => (+v).toFixed(7)).join(',') + ')';
@@ -1158,11 +1175,14 @@ Geo.parseOverpass = function (json, opt) {
   const sw = Geo.lonLatToLocal(bb[1], bb[0], o), ne = Geo.lonLatToLocal(bb[3], bb[2], o);
   const box = [sw[0], sw[1], ne[0], ne[1]];
   const layers = new Map(), counts = {};
-  const add = (cat, geom) => {
+  const add = (cat, geom, lv) => {
     if (!geom || geom.length < 2) return;
     const C = Geo.OSM_CATS[cat];
-    if (!layers.has(C.layer)) layers.set(C.layer, { name: C.layer, segs: [], color: C.color, role: C.role });
-    const out = layers.get(C.layer).segs;
+    // jembatan/terowongan disimpan di layer sendiri (…_JEMBATAN / …_TEROWONGAN) agar pemeriksa jaringan
+    // tahu bahwa persilangannya dengan jalan lain BUKAN simpang (lihat netcheck.js, Geo.layerLevel)
+    const name = C.layer + (lv > 0 ? '_JEMBATAN' : lv < 0 ? '_TEROWONGAN' : '');
+    if (!layers.has(name)) layers.set(name, { name, segs: [], color: C.color, role: C.role, level: lv || 0 });
+    const out = layers.get(name).segs;
     let prev = null;
     for (const p of geom) {
       if (!p || !isFinite(p.lat) || !isFinite(p.lon)) { prev = null; continue; }
@@ -1177,7 +1197,7 @@ Geo.parseOverpass = function (json, opt) {
   for (const el of (json && json.elements) || []) {
     const cat = Geo.osmCategory(el.tags);
     if (!cat || !cats.has(cat)) continue;
-    if (el.type === 'way') { add(cat, el.geometry); counts[cat] = (counts[cat] || 0) + 1; }
+    if (el.type === 'way') { add(cat, el.geometry, Geo.osmLevel(cat, el.tags)); counts[cat] = (counts[cat] || 0) + 1; }
     else if (el.type === 'relation' && Array.isArray(el.members)) {
       for (const m of el.members) if (m.type === 'way' && m.geometry) add(cat, m.geometry);
       counts[cat] = (counts[cat] || 0) + 1;
@@ -1191,6 +1211,7 @@ Geo.parseOverpass = function (json, opt) {
 Geo.parseLinesText = function (text, fname) {
   const segs = [];
   for (const line of text.split(/\r?\n/)) {
+    if (/^\s*#/.test(line)) continue;   // baris komentar (mis. parameter analisis)
     const nums = line.split(/[\s,;]+/).filter(Boolean).map(Number);
     if (nums.length >= 4 && nums.slice(0, 4).every(isFinite)) segs.push(nums[0], nums[1], nums[2], nums[3]);
   }

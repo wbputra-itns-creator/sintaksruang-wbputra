@@ -28,20 +28,21 @@ const merc = {
   lat: (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * Math.pow(2, z)); return 180 / Math.PI * Math.atan(Math.sinh(n)); }
 };
 
-/* ---------- cache ubin (dipakai peta latar & pemilih) ---------- */
+/* ---------- cache ubin (dipakai peta latar & pemilih) ----------
+   src = sumber ubin { key, url(z,x,y) } dari BASEMAPS (app21_sirkulasi.js); tanpa src = ubin OSM. */
 const tileCache = new Map();
-function getTile(z, x, y, onload) {
-  const key = z + '/' + x + '/' + y;
+function getTile(z, x, y, onload, src) {
+  const key = (src ? src.key : 'osm') + '/' + z + '/' + x + '/' + y;
   let t = tileCache.get(key);
   if (!t) {
     const img = new Image();
     img.crossOrigin = 'anonymous'; // wajib karena halaman memakai COEP require-corp; juga agar ekspor PNG tidak "tainted"
     t = { img, ok: false, bad: false, cbs: [] };
     img.onload = () => { t.ok = true; t.cbs.forEach(f => f()); t.cbs = []; };
-    img.onerror = () => { t.bad = true; t.cbs = []; S.basemapErr = (S.basemapErr || 0) + 1; };
-    img.src = OSM_TILE(z, x, y);
+    img.onerror = () => { t.bad = true; t.cbs = []; S.basemapErr = (S.basemapErr || 0) + 1; if (typeof basemapTileError === 'function') basemapTileError(src); };
+    img.src = src ? src.url(z, x, y) : OSM_TILE(z, x, y);
     tileCache.set(key, t);
-    if (tileCache.size > 600) { const first = tileCache.keys().next().value; tileCache.delete(first); }
+    if (tileCache.size > 900) { const first = tileCache.keys().next().value; tileCache.delete(first); }
   }
   if (!t.ok && !t.bad && onload) t.cbs.push(onload);
   return t;
@@ -49,67 +50,91 @@ function getTile(z, x, y, onload) {
 
 /* ---------- peta latar di kanvas utama ---------- */
 function basemapReady() { return !!(S.geoRef && S.basemap && S.basemap.on); }
+/* lapisan ubin peta latar yang aktif: OSM, Satelit, atau Satelit + label (lihat BASEMAPS di app21_sirkulasi.js) */
+function basemapLayers() {
+  const B = typeof BASEMAPS !== 'undefined' ? (BASEMAPS[S.basemap.src] || BASEMAPS.osm) : null;
+  return B ? B.layers : [{ key: 'osm', url: OSM_TILE, max: 19 }];
+}
+/* rentang ubin yang menutup layar pada zoom ubin z (Web Mercator) */
+function basemapTileRange(T, o, z) {
+  const n = Math.pow(2, z);
+  const a = Geo.localToLonLat(T.wx0, T.wy0, o), b = Geo.localToLonLat(T.wx1, T.wy1, o);
+  return { n, tx0: Math.floor(merc.x(a[0], z) / 256), tx1: Math.floor(merc.x(b[0], z) / 256),
+    ty0: Math.max(0, Math.floor(merc.y(b[1], z) / 256)), ty1: Math.min(n - 1, Math.floor(merc.y(a[1], z) / 256)) };
+}
+function basemapZoom(T, o, dpr, max) {
+  const want = Math.log2(T.k * dpr * 2 * Math.PI * Geo.R_EARTH * Math.cos(o[1] * Math.PI / 180) / 256);
+  return Math.max(1, Math.min(max || 19, Math.round(want)));
+}
 function drawBasemap(g, T, exporting) {
   if (!basemapReady()) return;
-  const o = S.geoRef.origin, lat0 = o[1];
+  const o = S.geoRef.origin;
   const dpr = exporting ? 1 : (window.devicePixelRatio || 1);
-  const want = Math.log2(T.k * dpr * 2 * Math.PI * Geo.R_EARTH * Math.cos(lat0 * Math.PI / 180) / 256);
-  const z = Math.max(1, Math.min(19, Math.round(want)));
-  const a = Geo.localToLonLat(T.wx0, T.wy0, o), b = Geo.localToLonLat(T.wx1, T.wy1, o);
-  const n = Math.pow(2, z);
-  const tx0 = Math.floor(merc.x(a[0], z) / 256), tx1 = Math.floor(merc.x(b[0], z) / 256);
-  const ty0 = Math.max(0, Math.floor(merc.y(b[1], z) / 256)), ty1 = Math.min(n - 1, Math.floor(merc.y(a[1], z) / 256));
-  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return;
+  const sat = S.basemap.src && S.basemap.src !== 'osm';
   g.save();
   g.globalAlpha = S.basemap.opacity;
-  if (S.bgDark && !exporting) g.filter = 'brightness(.62) contrast(1.15)';
-  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
-    const xx = ((tx % n) + n) % n;
-    const t = getTile(z, xx, ty, exporting ? null : requestDraw);
-    if (!t.ok) continue;
-    const p = Geo.lonLatToLocal(merc.lon(tx * 256, z), merc.lat(ty * 256, z), o);
-    const q = Geo.lonLatToLocal(merc.lon((tx + 1) * 256, z), merc.lat((ty + 1) * 256, z), o);
-    const X0 = T.X(p[0]), Y0 = T.Y(p[1]), X1 = T.X(q[0]), Y1 = T.Y(q[1]);
-    g.drawImage(t.img, Math.floor(X0), Math.floor(Y0), Math.ceil(X1 - X0) + 1, Math.ceil(Y1 - Y0) + 1);
+  // peta jalan diredupkan pada latar gelap; foto satelit dibiarkan apa adanya
+  if (S.bgDark && !exporting && !sat) g.filter = 'brightness(.62) contrast(1.15)';
+  for (const src of basemapLayers()) {
+    const z = basemapZoom(T, o, dpr, src.max), R = basemapTileRange(T, o, z);
+    if ((R.tx1 - R.tx0 + 1) * (R.ty1 - R.ty0 + 1) > 120) continue;
+    for (let ty = R.ty0; ty <= R.ty1; ty++) for (let tx = R.tx0; tx <= R.tx1; tx++) {
+      const xx = ((tx % R.n) + R.n) % R.n;
+      const t = getTile(z, xx, ty, exporting ? null : requestDraw, src);
+      if (!t.ok) continue;
+      const p = Geo.lonLatToLocal(merc.lon(tx * 256, z), merc.lat(ty * 256, z), o);
+      const q = Geo.lonLatToLocal(merc.lon((tx + 1) * 256, z), merc.lat((ty + 1) * 256, z), o);
+      const X0 = T.X(p[0]), Y0 = T.Y(p[1]), X1 = T.X(q[0]), Y1 = T.Y(q[1]);
+      g.drawImage(t.img, Math.floor(X0), Math.floor(Y0), Math.ceil(X1 - X0) + 1, Math.ceil(Y1 - Y0) + 1);
+    }
   }
   g.restore();
 }
+/* teks atribusi di pojok kanan bawah: sumber peta latar + data OSM (wajib menurut lisensi masing-masing) */
+function basemapAttribution() {
+  const parts = [];
+  if (basemapReady() && typeof BASEMAPS !== 'undefined' && S.basemap.src !== 'osm') parts.push(tr((BASEMAPS[S.basemap.src] || BASEMAPS.osm).attr));
+  if ((basemapReady() && (!S.basemap.src || S.basemap.src === 'osm')) || S.layers.some(l => l.osm)) parts.push(tr(OSM_ATTR));
+  return parts.join(' · ');
+}
 function drawOsmAttribution(g, W, H) {
-  if (!(basemapReady() || S.layers.some(l => l.osm))) return;
+  const txt = basemapAttribution();
+  if (!txt) return;
   g.save();
   g.font = '11px ' + getComputedStyle(document.body).fontFamily;
-  const w = g.measureText(OSM_ATTR).width + 10;
+  const w = g.measureText(txt).width + 10;
   g.fillStyle = 'rgba(255,255,255,.78)'; g.fillRect(W - w - 4, H - 20, w, 16);
-  g.fillStyle = '#333'; g.textBaseline = 'middle'; g.fillText(OSM_ATTR, W - w + 1, H - 12);
+  g.fillStyle = '#333'; g.textBaseline = 'middle'; g.fillText(txt, W - w + 1, H - 12);
   g.restore();
 }
 async function preloadBasemap(W, H, view) {
   // dipanggil sebelum ekspor PNG: tunggu ubin yang terlihat selesai dimuat (maks 6 detik)
   if (!basemapReady()) return;
   const T = makeT(W, H, view), o = S.geoRef.origin;
-  const want = Math.log2(T.k * 2 * Math.PI * Geo.R_EARTH * Math.cos(o[1] * Math.PI / 180) / 256);
-  const z = Math.max(1, Math.min(19, Math.round(want))), n = Math.pow(2, z);
-  const a = Geo.localToLonLat(T.wx0, T.wy0, o), b = Geo.localToLonLat(T.wx1, T.wy1, o);
   const ps = [];
-  for (let ty = Math.max(0, Math.floor(merc.y(b[1], z) / 256)); ty <= Math.min(n - 1, Math.floor(merc.y(a[1], z) / 256)); ty++)
-    for (let tx = Math.floor(merc.x(a[0], z) / 256); tx <= Math.floor(merc.x(b[0], z) / 256); tx++) {
-      const t = getTile(z, ((tx % n) + n) % n, ty, null);
-      if (!t.ok && !t.bad) ps.push(new Promise(r => { t.img.addEventListener('load', r, { once: true }); t.img.addEventListener('error', r, { once: true }); }));
-      if (ps.length > 150) break;
-    }
+  for (const src of basemapLayers()) {
+    const z = basemapZoom(T, o, 1, src.max), R = basemapTileRange(T, o, z);
+    for (let ty = R.ty0; ty <= R.ty1; ty++)
+      for (let tx = R.tx0; tx <= R.tx1; tx++) {
+        const t = getTile(z, ((tx % R.n) + R.n) % R.n, ty, null, src);
+        if (!t.ok && !t.bad) ps.push(new Promise(r => { t.img.addEventListener('load', r, { once: true }); t.img.addEventListener('error', r, { once: true }); }));
+        if (ps.length > 300) break;
+      }
+  }
   await Promise.race([Promise.all(ps), new Promise(r => setTimeout(r, 6000))]);
 }
 function toggleBasemap(on) {
-  if (!S.geoRef) { toast('Peta latar OSM hanya tersedia untuk denah yang punya posisi geografis (dari "Sisipkan peta OSM" atau GeoJSON lintang/bujur).', 'warn', 8000); syncBasemapUI(); return; }
+  if (!S.geoRef) { toast('Peta latar hanya tersedia untuk denah yang punya posisi geografis (dari "Sisipkan peta OSM" atau GeoJSON lintang/bujur).', 'warn', 8000); syncBasemapUI(); return; }
   S.basemap.on = on === undefined ? !S.basemap.on : !!on;
   syncBasemapUI(); requestDraw();
-  status('Peta latar OSM ' + (S.basemap.on ? 'ditampilkan' : 'disembunyikan') + '.');
+  status('Peta latar ' + (S.basemap.on ? 'ditampilkan' : 'disembunyikan') + '.');
 }
 function syncBasemapUI() {
   const c = $('#basemapChk'); if (!c) return;
   c.checked = basemapReady(); c.disabled = !S.geoRef;
   $('#basemapOp').disabled = !basemapReady();
-  $('#basemapRow').title = S.geoRef ? 'Peta latar dari OpenStreetMap' : 'Tersedia setelah "Sisipkan peta OSM" atau impor GeoJSON lintang/bujur';
+  const sel = $('#basemapSrc'); if (sel) { sel.value = S.basemap.src || 'osm'; sel.disabled = !S.geoRef; }
+  $('#basemapRow').title = S.geoRef ? 'Peta latar: peta jalan OpenStreetMap atau citra satelit' : 'Tersedia setelah "Sisipkan peta OSM" atau impor GeoJSON lintang/bujur';
 }
 
 /* ---------- jendela pemilih area ----------
@@ -620,6 +645,7 @@ async function osmInsert() {
   toast(tr(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).`) + (roads ? tr(' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).') : '') + tr(' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).')
     + (isoOn ? tr(' "Properti isovist" (VGA) tercentang: untuk kawasan kota perhitungannya bisa lama; perkiraan waktunya ditampilkan sebelum VGA berjalan.') : ''), 'ok', 14000);
   refreshAll(); requestDraw();
+  if (roads && typeof netAfterOsm === 'function') netAfterOsm();
 }
 function osmInit() {
   // informasi saat "Properti isovist" dicentang pada denah berisi bangunan OSM (keputusan tetap di tangan pengguna)

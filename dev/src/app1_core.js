@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.14.0';
 const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
@@ -21,7 +21,7 @@ const S = {
   sel: new Set(),            // indeks elemen terpilih pada peta aktif
   links: [], linkPick: null, // link/unlink garis axial (kunci koordinat)
   geoRef: null,              // { origin: [lon0, lat0] } bila koordinat = meter lokal dari lintang/bujur
-  basemap: { on: false, opacity: 0.6 },
+  basemap: { on: false, opacity: 0.6, src: 'osm' },
   models: [],                // model regresi tersimpan (UPM); tetap ada walau denah diganti
   runs: [],                  // riwayat analisis + pengaturannya (untuk laporan)
   compare: { on: false, attr2: null },
@@ -289,22 +289,28 @@ const CAN_SHARE = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIs
 
 async function withBusy(title, fn, opt) {
   opt = opt || {};
-  if (S.busy) { toast('Masih ada proses berjalan. Tunggu hingga selesai atau klik Batal.', 'warn'); return false; }
+  if (S.busy) {
+    if (typeof ALOG !== 'undefined') ALOG.reject(title);   // log aplikasi: perintah ditolak (app22_log.js)
+    toast('Masih ada proses berjalan. Tunggu hingga selesai atau klik Batal.', 'warn'); return false;
+  }
   S.busy = true; document.body.classList.add('busy');
+  const LG = typeof ALOG !== 'undefined' ? ALOG.begin(title) : null;   // log aplikasi: mulai
   Pool.cancelled = false;
   Busy.open(title);
   if (opt.note) Busy.note(opt.note);
   status(title + '…');
   await nextPaint();
   const t0 = performance.now();
-  let ok = true;
+  let ok = true, err = null;
   try {
     await fn((p, phase) => Busy.progress(p, phase));
     const dt = (performance.now() - t0) / 1000;
     status(`${title} selesai${dt >= 1 ? ' (' + fmtDur(dt) + ')' : ''}.`);
-  } catch (e) { ok = false; handleError(e, title); }
+  } catch (e) { ok = false; err = e; handleError(e, title); }
   finally {
     S.busy = false; document.body.classList.remove('busy');
+    // log aplikasi: selesai / gagal / dibatalkan (durasi diukur di ALOG.end)
+    if (LG) { try { const c = !ok && String((err && err.message) || err).includes('dibatalkan'); ALOG.end(LG, ok ? 'ok' : c ? 'cancel' : 'error', ok || c ? null : err); } catch (x) { console.warn(x); } }
     Busy.close(); refreshAll();
   }
   return ok;
@@ -337,6 +343,7 @@ function logRun(type, settings) {
   S.runs = S.runs || [];
   S.runs.push(Object.assign({ type, time: new Date().toISOString(), version: APP_VERSION }, settings || {}));
   if (S.runs.length > 200) S.runs.splice(0, S.runs.length - 200);
+  if (typeof ALOG !== 'undefined') { try { ALOG.onRun(type, settings); } catch (e) { console.warn(e); } }   // log aplikasi (app22_log.js)
 }
 function planBBox() {
   const bb = Geo.bboxOf(S.layers.filter(l => l.visible).map(l => l.segs));
@@ -420,6 +427,7 @@ async function importLayers(res, fname, mode) {
     const L = addLayer(l.name, l.segs, l.role || (res.defaultRole && guessRole(l.name) === 'wall' ? res.defaultRole : undefined));
     if (l.color && l.color >= 1 && l.color <= 255) L.color = aciColor(l.color);
     if (res.osm) L.osm = true;
+    if (l.level) L.level = l.level;   // jembatan (+1) / terowongan (−1) dari OSM, untuk pemeriksa jaringan
   }
   // posisi geografis (untuk peta latar OSM dan sisipan OSM berikutnya)
   if (replace) S.geoRef = res.geographic && res.origin ? { origin: res.origin.slice(), source: res.osm ? 'osm' : 'geojson' } : null;
@@ -463,7 +471,7 @@ function applyScale(f) {
   if (S.axial) { scaleArr(S.axial.lines, f); S.axial.stale = true; }
   if (S.seg) { S.seg = null; }
   if (S.links.length) S.links = S.links.map(l => Object.assign({}, l, { a: scaleKey(l.a, f), b: scaleKey(l.b, f), x: (l.x || 0) * f, y: (l.y || 0) * f }));
-  if (S.geoRef) { S.geoRef = null; S.basemap.on = false; syncBasemapUI(); setTimeout(() => toast('Posisi geografis dilepas karena koordinat diskalakan; peta latar OSM dimatikan.', 'warn', 7000), 50); }
+  if (S.geoRef) { S.geoRef = null; S.basemap.on = false; syncBasemapUI(); setTimeout(() => toast('Posisi geografis dilepas karena koordinat diskalakan; peta latar dimatikan.', 'warn', 7000), 50); }
   S.units = f === 0.001 || f === 0.01 || f === 0.3048 || f === 0.0254 ? 'meter' : S.units;
   S.iso = null; S.isoPath = null; if (typeof iaReset === 'function') iaReset(); S.active = 'plan'; S.sel.clear();
   $('#scaleSel').value = '1';

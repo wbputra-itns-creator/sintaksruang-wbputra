@@ -1,6 +1,6 @@
 # Handoff — SintaksRuang (aplikasi space syntax di browser)
 
-Status per 9 Desember 2026: **versi 1.10.0** dikirim sebagai `sintaksruang.zip` (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`).
+Status per 18 Desember 2026: **versi 1.14.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
 
 ## Isi aplikasi
 
@@ -111,22 +111,60 @@ Status per 9 Desember 2026: **versi 1.10.0** dikirim sebagai `sintaksruang.zip` 
     - semua 20 skenario lulus 2×.
   - Dokumen: `docs/VALIDASI.md` (baru), LAPORAN, README, KESESUAIAN (titik segaris dinding), CHANGELOG.
 
+- **1.11.0 — Tahap A evaluasi (rapikan repo + ekspor untuk publikasi):**
+  - Permintaan: evaluasi 18 Des 2026 menemukan butir ketentuan yang belum terpenuhi (parameter di file ekspor, ekspor SVG peta, ekspor scatter, rujukan rumus di komentar) dan repo berantakan. Pengguna memilih Tahap A.
+  - `dev/src/app19_export.js` (masuk daftar build): `exportParamLines(A, {display})` memakai `rpSettingsText`/`rpRunName`/`rpLastRun` (app12) dengan `RP.lang` sementara = bahasa UI; `XL(id, en)` untuk teks isi file. Run utama terakhir per peta (`EXP_RUNS`) + step/agen sesudahnya.
+  - CSV: `exportCSV` menaruh `exportParamCSV` (`# …`) di atas; `{plain: true}` = tabel saja (dipakai ekspor pedmov UPM). `parseCSVText` (app9) dan `Geo.parseLinesText` melewati baris `#`.
+  - PNG: `exportPNG({noParams})`; `exportPNGAddFooter` menambah pita parameter di bawah kanvas.
+  - SVG: `buildMapSVG` (seluruh `expBBox`, lebar 1400 px, sel VGA digabung per baris per warna, `shape-rendering=crispEdges`), `exportSVG`.
+  - Scatter: `scatterData`, `buildScatterSVG` (maks. 60.000 titik), `buildScatterCSV`, `svgToPNG`, `scatterExport(kind)`; tombol `#scPng/#scSvg/#scCsv` di index.html.
+  - Komentar rujukan rumus di `worker.js` (blok sebelum `dValue`, Control/Clustering) dan `app3_analysis.js` (NAIN/NACH).
+  - Repo: hapus duplikat di akar (index.html, 9 MD, README (1).md, _headers lama, contoh/, sintaksruang.zip); PNG ke `docs/gambar/`, contoh laporan ke `docs/contoh/`; `.gitignore`.
+  - Uji: e2e `sc_export` (21 skenario); CSV tabel-saja identik byte dengan 1.10.0 untuk VGA/axial/segmen contoh.
+- **1.12.0 — Periksa & rapikan jaringan garis:**
+  - Permintaan: data jalan OSM sering tidak saling tersambung (garis putus); pengguna minta tombol yang mengevaluasi apakah garis sudah sesuai garis axial dan saling terhubung, merapikan otomatis, lalu melaporkan apakah data sudah bisa dianalisis. "Bila data yang dikirim salah, analisisnya pasti salah"; depthmapX hanya mengandalkan keterampilan pengguna. Rencana disetujui (opsi lengkap).
+  - `dev/src/netcheck.js` (murni, digabung setelah geom.js di build; Node: `require('./netcheck.js')` mengembalikan Geo): `SegIndex` (grid ruas), `Geo.netCheck(lines, {model 'axial'|'node', tol, snap, level, unlinks, links, box})` → `{issues[{type gap|cross|bridge|dup|overlap|tiny, key, lines, x,y,tx,ty,d,how}], counts, comps (urut panjang; comp[i]; gap ke utama), freeEnds, dead{total,edge}, pseudoRatio, reasons, status ok|note|bad}`. `jt` = max(tol, 1e-7·diag) sama dengan `Geo.buildSegmentMap`; model node membuang garis ≤ jt dari sambungan (seperti buildSegmentMap).
+    - Celah: ujung bebas, kandidat ≤ snap yang TIDAK tercapai lewat jaringan dalam max(3·snap, 4·jt) (kait/tikungan bukan celah). Sasaran: (node) potong sendiri di perpotongan → `trim`; sinar searah garis → `extend`; titik terdekat → `snap`; ujung garis lain ≤ ¼ snap dari sasaran dipakai (`node`). Dua ujung berhadapan → satu temuan.
+    - Status: bad bila ada temuan atau kelompok di luar utama ≥ 5% panjang; note bila kelompok kecil atau (axial) titik semu > 20%.
+  - `Geo.netRepair(lines, opt, ch)` → `{segs, src (indeks garis asal; −1 sambungan), level, unlinks [[p,q,x,y]], links, changes, before, after, mergeInfo}`. Tahap 1–2 diulang ≤ 3× (bersih → celah/persilangan ≤ 5 putaran → ≈0), 3 jembatan→unlink (axial), 4 kelompok keep|connect|remove, 5 `Geo.mergeChains` opsional (garis berlevel/unlink/link/sambungan dikunci). Unlink/link lama dipetakan ulang ke potongan yang bersilangan dekat titik semula. Idempoten (diuji).
+  - `Geo.osmLevel`, `Geo.layerLevel`; `parseOverpass` menaruh jalan `bridge`/`tunnel`/`layer≠0` di layer `…_JEMBATAN`/`…_TEROWONGAN` (properti `level`, ikut simpan/muat proyek).
+  - `dev/src/app20_netcheck.js`: objek `NET`; panel mengambang `#netPanel` (bukan modal); `netCollect` (urutan = segsByRole), `netModelFor(kind)` (seg: centre & !split → node), `netSnap` (OSM 5 m; CAD 2% median, dibulatkan; `data-user` bila diketik), `netBox` (kotak OSM terakhir dari `S.runs`), `netRunCheck`, `netRender`, `netPreview`/`netApply` (layer `… (rapi)` setelah layer asal, asal → ignore + hidden, `SAMBUNGAN (rapi)`, S.links diganti, undo `{type:'netfix'}` → `netUndo` dari `undo()` app2), `netDraw` (renderPane), `netGuard(kind)` (runAxial/runSeg; dialog; `NET.ack` = sidik data; `localStorage sr_netguard=off`), `netAfterOsm` (osmInsert), `netCSV`, `rpSecNet` (bab setelah Pendahuluan; verifikasi `Val.netTopo` ≤ 4.000 garis), `INFO.netcheck`. Run log `netcheck`/`netfix` + teks di `rpSettingsText`/`rpRunName`. Rerender bahasa: `i18nRerender` → `netRender`.
+  - `Val.netTopo(lines, model, tol, unlinkKeys, links)` (validate.js): komponen & ujung bebas brute force (model node: gabungan transitif ujung ≤ jt).
+  - Temuan: contoh *Jaringan jalan* punya 4 undershoot (0,17–1,6 m) → contoh tidak diubah (acuan depthmapX).
+  - Uji: `dev/test/netcheck.test.js` (ikut `npm test`); e2e `sc_netcheck` (`new_page(b, netguard=True)`; skenario lain memasang `sr_netguard=off` agar tanpa dialog). Dunia OSM tiruan: jalan utara–selatan dipindah ke grid titik barat–timur (lon +0,0015) agar simpang = titik bersama. 22 skenario lulus.
+  - Dokumen: `docs/PERIKSA_JARINGAN.md`.
+
+- **1.13.0 — log aplikasi:**
+  - Permintaan: log file, perintah yang dijalankan, tanggal dan jam mulai, durasi setiap eksekusi (HH:MM:SS). Dipakai juga sebagai bukti kinerja untuk artikel jurnal (aplikasi pembelajaran space syntax; analisis axial seluruh Kota Pontianak cepat dan tidak blank out).
+  - `dev/src/app22_log.js` (objek `ALOG`; app21 dipakai fitur peta satelit/sirkulasi). Kait di `withBusy` (begin/end/reject) dan `logRun` (onRun). `ALOG.instant` untuk isovist titik. `S.runs` tidak diubah.
+  - Jeda layar: rAF + PerformanceObserver longtask selama perintah; tab tersembunyi tidak dihitung.
+  - localStorage `sr_execlog_v1` (2.000 baris, 200 sesi). Dialog `#logModal`, tombol `#btnLog`, opsi laporan `#rpSecLog` → `ALOG.reportSection()`.
+  - Panduan: `docs/LOG_APLIKASI.md`. e2e: skenario *Log aplikasi*.
+
+- **1.14.0 — peta latar satelit + garis sirkulasi tambahan:**
+  - Permintaan: tampilan peta satelit untuk mencocokkan jalan dengan kondisi nyata, dan menambah garis sirkulasi (gang, jalan setapak, dll.) yang belum terbaca OSM agar analisis lebih detail. Rencana: `RENCANA_PETA_SATELIT_SIRKULASI.md` (disetujui).
+  - `dev/src/app21_sirkulasi.js`: `BASEMAPS` (osm / sat / satlabel; Esri World Imagery + Reference/World_Transportation + Reference/World_Boundaries_and_Places, CORS `*`), `setBasemapSrc`, `basemapTileError`. `S.basemap.src` (ikut proyek). app7: `getTile(z,x,y,cb,src)` cache per sumber, `basemapLayers`, `basemapAttribution()` (dipakai `drawOsmAttribution` dan lembar pengamatan app9).
+  - Alat `drawPath` (tombol G): `pathSnap` (simpul lalu badan garis, hanya layer axial terlihat), `pathClick`, `pathCommit` (belah jalan di titik ◆ dan di persilangan bila `PATH.cross`; level ≠ 0 dilewati), undo `{type:'path', before, created, layerId, splitPts0}` → `pathUndo` dari `undo()` app2. Layer `Tambahan – <jenis>`: `L.added` (gang/setapak/lingkungan/kendaraan/lain), `L.addedSrc` (peta latar saat menggambar), `L.addedTime`, `L.splitPts` (titik belah pada data asli). Semua ikut simpan/muat proyek dan disalin ke layer `(rapi)` oleh netcheck.
+  - `pathRefreshSplits()`: titik belah dipasang hanya bila ada layer tambahan terlihat yang punya simpul di titik itu; bila tidak, `pathUnsplit` menggabung a→p, p→b kembali menjadi a→b (hanya bila tepat 2 potongan, satu layer, segaris). Dipanggil dari centang `#pathUse`, daftar layer (app4) dan menu layer (app5).
+  - `pathTagModel(M, 'axial'|'seg')` (dari runAxial/runSeg): kolom `Added Line` lewat pencocokan titik tengah ke ruas tambahan (hash grid 5 m). Laporan: `pathReportText()` (Data + Metode), `pathReportRef()` (pustaka Esri bila digambar di atas satelit). Log: `ALOG.instant('path', …)`.
+  - e2e: `sc_sirkulasi` (rute `server.arcgisonline.com` tiruan). Dokumen: `docs/PETA_SATELIT_SIRKULASI.md`.
+
 ## Struktur repo
 
-- `public/index.html` adalah hasil build dari `dev/src` (app0–app18, validate.js, worker.js, geom.js) + kamus EN.
+- `public/index.html` adalah hasil build dari `dev/src` (app0–app22, validate.js, worker.js, geom.js + netcheck.js) + kamus EN.
 - Variabel tingkat atas di modul baru memakai `var`, dan fungsinya harus tahan dipanggil sebelum variabel diisi (mis. `if (!JG) return`). Modul awal memanggil `refreshAll`/`renderPane` saat dimuat.
 - Build: `node dev/build.js`. Hasilnya reprodusibel.
 - Uji rumus: `node dev/test/algo.test.js` (GIF, isovist, isovist cepat vs lengkap + brute force + analitik + regresi dinding tepi + rentang sudut, penggabungan potongan, J-graph, perbaikan jalur/A*).
-- Uji validator: `node dev/test/validate.test.js` (atau `npm test` untuk keduanya).
+- Uji validator: `node dev/test/validate.test.js`; uji pemeriksa jaringan: `node dev/test/netcheck.test.js` (`npm test` menjalankan ketiganya).
 - Uji browser: `python dev/test/serve.py 8770 1 public &`, lalu `python dev/test/e2e_all.py URL 2`.
-  - Ada 20 skenario, termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
+  - Ada 24 skenario (1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
   - Halaman uji mengganti `window.download` dengan penangkap `window.__dl` (jangan pakai `expect_download`).
   - `LANG_UI=en` mendaftar teks yang belum diterjemahkan; beberapa skenario wajar gagal di mode ini.
 - Ekstraksi teks (`npm run i18n:extract`) butuh `acorn` dan `acorn-walk`. Pendeteksi teks Indonesia (`looksIndonesian` di `dev/i18n/hash.js`) bisa melewatkan kalimat pendek. Cek dengan membandingkan teks halaman mode ID vs EN, dan pakai entri templat `=teks` bila perlu. Pesan yang hanya diterjemahkan per kata (mis. "sel" → "cells") tidak terdeteksi sebagai belum diterjemahkan; periksa dengan `trtest`.
 
 ## Dokumen di repo
 
-README, CHANGELOG, LICENSE (GPL-3.0), `dev/i18n/README.md`, dan di `docs/`: SOP_UPM, PANDUAN_BELAJAR, LAPORAN, VALIDASI, J_GRAPH, ANIMASI_ISOVIST, TUTORIAL_UCL, SISIPKAN_PETA_OSM, KESESUAIAN_DEPTHMAPX (bagian 2.2a: metode isovist cepat + validasi), CAKUPAN_TUTORIAL.
+README, CHANGELOG, LICENSE (GPL-3.0), `dev/i18n/README.md`, dan di `docs/`: SOP_UPM, PANDUAN_BELAJAR, LAPORAN, VALIDASI, J_GRAPH, ANIMASI_ISOVIST, TUTORIAL_UCL, SISIPKAN_PETA_OSM, PERIKSA_JARINGAN, LOG_APLIKASI, PETA_SATELIT_SIRKULASI, KESESUAIAN_DEPTHMAPX (bagian 2.2a: metode isovist cepat + validasi), CAKUPAN_TUTORIAL.
 
 ## Preferensi pengguna
 
@@ -148,7 +186,8 @@ README, CHANGELOG, LICENSE (GPL-3.0), `dev/i18n/README.md`, dan di `docs/`: SOP_
 - Ubah jalur: belum bisa di layar sentuh (seret pakai mouse/pointer, klik kanan untuk hapus); perbaikan otomatis butuh isian grid VGA.
 - J-graph: ruang = ruang yang dibatasi pintu, bukan convex space; belum ada node "luar/carrier" (ruang 1 harus ruang di dalam isian).
 - Satu layer per jenis analisis: menjalankan ulang dengan pengaturan lain mengganti layer lama.
-- Penggabungan potongan as jalan belum diuji pada data OSM sungguhan dari lokasi mahasiswa.
+- Penggabungan potongan as jalan dan Periksa & rapikan jaringan belum diuji pada data OSM sungguhan dari lokasi mahasiswa (hanya data tiruan & sintetis). Jarak cari celah 5 m perlu dicek pada data desa/kampung (jalan setapak rapat).
+- Periksa jaringan: level jembatan hanya dari tag OSM atau nama layer DXF; belum ada alat menandai jembatan manual selain unlink.
 - Server cadangan Overpass dan pemeriksaan `version.json` belum diuji ke server sungguhan.
 - Pengguna yang masih memakai 1.3.x perlu memuat ulang sekali (Ctrl+F5); notifikasi otomatis bekerja mulai 1.4.0.
 - Saat menambah teks UI baru, jalankan `i18n:extract` dan lengkapi `en.tsv`.

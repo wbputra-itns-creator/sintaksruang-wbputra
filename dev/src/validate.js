@@ -653,4 +653,55 @@ Val.ols = function (X, y) {
   return { beta, se, t, r2, r2adj: 1 - (1 - r2) * (n - 1) / (n - p), rmse: Math.sqrt(s2), fitted, resid, n, p, sse, sst };
 };
 
+/* ---------- topologi jaringan garis (pemeriksa kesiapan data, sejak 1.11.0) ----------
+   Dihitung ulang dengan brute force semua pasangan (O(N²)), tanpa indeks grid dan tanpa Geo.netCheck:
+   - model 'axial': tersambung bila jarak antar-ruas <= max(tol, 1e-9·panjang) (Val.axialGraph);
+   - model 'node' : tersambung bila ada ujung kedua garis yang berjarak <= jt per sumbu (gabungan transitif).
+   Hasil: jumlah kelompok (komponen), ukuran tiap kelompok (urut menurun), jumlah ujung bebas. */
+Val.netTopo = function (lines, model, tol, unlinkKeys, links) {
+  const L = lines.length >> 2;
+  const len = i => Math.hypot(lines[4 * i + 2] - lines[4 * i], lines[4 * i + 3] - lines[4 * i + 1]);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let k = 0; k < lines.length; k += 2) { x0 = Math.min(x0, lines[k]); x1 = Math.max(x1, lines[k]); y0 = Math.min(y0, lines[k + 1]); y1 = Math.max(y1, lines[k + 1]); }
+  const jt = Math.max(tol || 0, 1e-7 * (L ? Math.hypot(x1 - x0, y1 - y0) || 1 : 1));
+  const tiny = i => len(i) <= jt;
+  let nb, freeEnds = 0;
+  if (model === 'node') {
+    // gabungan transitif ujung-ujung yang berimpit
+    const par = Array.from({ length: 2 * L }, (_, k) => k);
+    const f = k => { while (par[k] !== k) { par[k] = par[par[k]]; k = par[k]; } return k; };
+    const ex = k => lines[4 * (k >> 1) + 2 * (k & 1)], ey = k => lines[4 * (k >> 1) + 2 * (k & 1) + 1];
+    for (let a = 0; a < 2 * L; a++) for (let b = a + 1; b < 2 * L; b++) if (Math.abs(ex(a) - ex(b)) <= jt && Math.abs(ey(a) - ey(b)) <= jt) par[f(a)] = f(b);
+    const groups = new Map(); for (let k = 0; k < 2 * L; k++) { const r = f(k); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(k); }
+    const S = Array.from({ length: L }, () => new Set());
+    for (const g of groups.values()) {
+      const ls = [...new Set(g.map(k => k >> 1))].filter(i => !tiny(i));
+      if (ls.length === 1) for (const k of g) if (!tiny(k >> 1)) freeEnds++;
+      for (const a of ls) for (const b of ls) if (a < b && !(unlinkKeys && unlinkKeys.has(a + ',' + b))) { S[a].add(b); S[b].add(a); }
+    }
+    for (const [a, b] of links || []) { S[a].add(b); S[b].add(a); }
+    nb = S.map(s => [...s]);
+  } else {
+    nb = Val.axialGraph(lines, tol || 0, unlinkKeys, links);
+    for (let i = 0; i < L; i++) {
+      if (tiny(i)) continue;
+      for (let e = 0; e < 2; e++) {
+        const px = lines[4 * i + 2 * e], py = lines[4 * i + 2 * e + 1];
+        let t = false;
+        for (let j = 0; j < L && !t; j++) if (j !== i && !tiny(j) && vPtSeg(px, py, lines[4 * j], lines[4 * j + 1], lines[4 * j + 2], lines[4 * j + 3]) <= Math.max(tol || 0, 1e-9 * Math.max(len(i), len(j), 1))) t = true;
+        if (!t) freeEnds++;
+      }
+    }
+  }
+  const seen = new Int32Array(L).fill(-1), sizes = [];
+  for (let s0 = 0; s0 < L; s0++) {
+    if (seen[s0] >= 0) continue;
+    const q = [s0]; seen[s0] = sizes.length; let n = 0;
+    for (let h = 0; h < q.length; h++) { n++; for (const v of nb[q[h]]) if (seen[v] < 0) { seen[v] = sizes.length; q.push(v); } }
+    sizes.push(n);
+  }
+  sizes.sort((a, b) => b - a);
+  return { components: sizes.length, sizes, freeEnds };
+};
+
 if (typeof module !== 'undefined') module.exports = Val;

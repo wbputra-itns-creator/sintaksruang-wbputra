@@ -5,12 +5,12 @@ const rd = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 let html = rd('index.html');
 const { buildDict } = require('./i18n/dict.js');
 const dict = buildDict();
-const app = 'const I18N_DATA = ' + JSON.stringify(dict.data) + ';\n' + ['app0_i18n.js', 'app1_core.js', 'app2_view.js', 'app3_analysis.js', 'app4_ui.js', 'app5_menu.js', 'app6_attr.js', 'app7_osm.js', 'app8_model.js', 'app9_data.js', 'app10_guide.js', 'app11_info.js', 'app12_report.js', 'app13_update.js', 'app14_isoanim.js', 'app15_start.js', 'app16_anlayers.js', 'app17_jgraph.js', 'validate.js', 'app18_validate.js'].map(rd).join('\n');
+const app = 'const I18N_DATA = ' + JSON.stringify(dict.data) + ';\n' + ['app0_i18n.js', 'app1_core.js', 'app2_view.js', 'app3_analysis.js', 'app4_ui.js', 'app5_menu.js', 'app6_attr.js', 'app7_osm.js', 'app8_model.js', 'app9_data.js', 'app10_guide.js', 'app11_info.js', 'app12_report.js', 'app13_update.js', 'app14_isoanim.js', 'app15_start.js', 'app16_anlayers.js', 'app17_jgraph.js', 'validate.js', 'app18_validate.js', 'app19_export.js', 'app20_netcheck.js', 'app21_sirkulasi.js', 'app22_log.js'].map(rd).join('\n');
 html = html.replace('/*@@CSS@@*/', () => rd('style.css'))
   .replace('//@@WORKER@@', () => rd('worker.js'))
-  .replace('//@@GEOM@@', () => rd('geom.js'))
+  .replace('//@@GEOM@@', () => rd('geom.js') + '\n' + rd('netcheck.js'))
   .replace('//@@APP@@', () => app);
-if (/<\/script/i.test(rd('worker.js') + rd('geom.js') + app)) throw new Error('Ada "</script" di dalam kode JS');
+if (/<\/script/i.test(rd('worker.js') + rd('geom.js') + rd('netcheck.js') + app)) throw new Error('Ada "</script" di dalam kode JS');
 // nomor build = sidik isi aplikasi (sama persis bila kode tidak berubah) → dipakai notifikasi pembaruan
 const build = crypto.createHash('sha256').update(html).digest('hex').slice(0, 12);
 const version = (rd('app1_core.js').match(/const APP_VERSION = '([^']+)'/) || [])[1] || '0';

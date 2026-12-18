@@ -533,7 +533,9 @@ function isovistAt(wx, wy) {
   const walls = segsByRole('wall');
   if (!S.layers.length) { toast('Buka denah terlebih dahulu.'); return; }
   if (!walls.length) { toast('Tidak ada layer berperan "Dinding" — isovist butuh dinding sebagai penghalang.', 'warn'); return; }
+  const t0 = performance.now();
   const r = Geo.isovist(wx, wy, walls, planBBox());
+  if (typeof ALOG !== 'undefined') ALOG.instant('iso', performance.now() - t0, { x: +wx.toFixed(3), y: +wy.toFixed(3), area: r.area, perimeter: r.perimeter });   // log aplikasi
   S.iso = Object.assign(r, { px: wx, py: wy }); S.isoHide = false;
   refreshSelection();
   status(`Isovist: luas ${fmt(r.area)}${S.units ? ' ' + S.units + '²' : ''}, keliling ${fmt(r.perimeter)}. Detail di panel kanan "Terpilih".`);
@@ -547,6 +549,8 @@ async function runAxial() {
   if (!lines.length) { toast('Belum ada garis axial. Ubah peran layer garis axial menjadi "Axial / As jalan" di panel kiri, atau gambar garis axial (tombol ✎).', 'err', 9000); openStep('stepPlan'); return; }
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
+  // pemeriksaan kesiapan jaringan (app20_netcheck.js): data salah → hasil salah; keputusan tetap di tangan pengguna
+  if (typeof netGuard === 'function' && !(await netGuard('axial'))) return;
   const radii = parseRadii($('#axRadii').value, false);
   const choice = $('#axChoice').checked, mode = $('#axChoiceMode').value, local = $('#axLocal').checked, full = $('#axFull').checked, compat = $('#axCompat').checked;
   let resultMsg = null;
@@ -610,6 +614,7 @@ async function runAxial() {
     M.components = comp;
     const sufMain = radii[0] > 0 ? ' R' + radii[0] : '';
     M.intel = pearsonR2(deg, M.attrs.get('Integration [HH]' + sufMain));
+    if (typeof pathTagModel === 'function') pathTagModel(M, 'axial');   // kolom "Added Line" (app21_sirkulasi.js)
     S.axial = M; S.sel.clear(); S.active = 'axial';
     S.disp.axial.attr = 'Integration [HH]' + sufMain;
     setScatterDefaults('axial');
@@ -688,6 +693,7 @@ async function runSeg() {
   const probe = src === 'centre' && merge === null ? (() => { const v = parseFloat(String($('#segMerge').value).replace(',', '.')); return v >= 0 ? v : 1; })() : null;
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
+  if (typeof netGuard === 'function' && !(await netGuard('seg'))) return;
   let bins = 1024;
   if (at === 'tulip') { const v = readNum('segBins', { label: 'Tulip bins', min: 4, max: 1024, int: true, example: '1024' }); if (v === null) return; bins = v; }
   const rtype = at === 'tulip' ? $('#segRadType').value : at === 'angular' ? 'angular' : 'metric';
@@ -742,6 +748,8 @@ async function runSeg() {
         for (let i = 0; i < N; i++) {
           tdo[i] = NC[i] > 1 ? TD[i] : NaN;
           integ[i] = TD[i] > 1e-9 ? NC[i] * NC[i] / TD[i] : NaN;
+          // NAIN = NC^1.2 / (TD + 2) — Hillier, Yang & Turner (2012) Normalising least angle choice in
+          // Depthmap. Journal of Space Syntax 3(2): 155–193
           nain[i] = Math.pow(NC[i], 1.2) / (TD[i] + 2);
         }
         if (choice) setAttr(M, T + ' Choice' + suf, R.ch[q]);
@@ -762,6 +770,7 @@ async function runSeg() {
         }
         if (choice) {
           const nach = new Float64Array(N);
+          // NACH = log(CH + 1) / log(TD + 3) — Hillier, Yang & Turner (2012), JOSS 3(2): 155–193
           for (let i = 0; i < N; i++) nach[i] = Math.log(R.ch[q][i] + 1) / Math.log(TD[i] + 3);
           setAttr(M, 'NACH' + suf, nach);
           if (!first) first = 'NACH' + suf;
@@ -808,6 +817,7 @@ async function runSeg() {
         if (!first) first = P + 'Choice' + suf;
       }
     }
+    if (typeof pathTagModel === 'function') pathTagModel(M, 'seg');   // kolom "Added Line" (app21_sirkulasi.js)
     S.seg = M; S.sel.clear(); S.active = 'seg';
     S.disp.seg.attr = first;
     logRun('seg', { N, lines: lines.length / 4, src, stub, split, tol, merge, pieces: M.mergeInfo ? M.mergeInfo.pieces : null, at, bins, rtype, radii: radii.slice(), choice, mode, weighted, wName, unlinks: LK.unlinks.size });
@@ -860,7 +870,7 @@ async function startAgents() {
   if (!V.attrs.has('Connectivity')) setAttr(V, 'Connectivity', Float64Array.from(V.conn));
   const P = { rate, total, life, steps: turn, vbin: bins >= 32 ? -1 : (bins - 1) / 2, speed: parseInt($('#agSpeed').value) };
   const fromSel = S.sel.size && S.active === 'vga';
-  const st = { P, t: 0, list: [], gate: new Float64Array(V.n), rng: mulberry32(20240607), frames: 0, sources: fromSel ? Array.from(S.sel) : null, cum: new Int32Array(V.W) };
+  const st = { P, t0: performance.now(), t: 0, list: [], gate: new Float64Array(V.n), rng: mulberry32(20240607), frames: 0, sources: fromSel ? Array.from(S.sel) : null, cum: new Int32Array(V.W) };
   S.agents = st; S.active = 'vga';
   $('#btnAgents').disabled = true; $('#btnAgentsStop').disabled = false;
   $('#agentPill').hidden = false;
@@ -884,7 +894,7 @@ async function startAgents() {
 function stopAgents(silent) {
   const st = S.agents; if (!st) return;
   S.agents = null;
-  if (silent !== true && S.vga) logRun('agents', { rate: st.P.rate, total: st.P.total, steps: st.t, life: st.P.life, turn: st.P.steps, fov: st.P.vbin < 0 ? 32 : st.P.vbin * 2 + 1, sources: st.sources ? st.sources.length : 0 });
+  if (silent !== true && S.vga) logRun('agents', { rate: st.P.rate, total: st.P.total, steps: st.t, life: st.P.life, turn: st.P.steps, fov: st.P.vbin < 0 ? 32 : st.P.vbin * 2 + 1, sources: st.sources ? st.sources.length : 0, ms: Math.round(performance.now() - (st.t0 || performance.now())) });
   if (!silent && S.vga && st.gate.length === S.vga.n) { setAttr(S.vga, 'Gate Counts', Float64Array.from(st.gate)); S.disp.vga.attr = 'Gate Counts'; }
   if (!silent && st.t < st.P.total) toast(`Simulasi agen dihentikan pada langkah ${fmtInt(st.t)}. Gate Counts sementara disimpan.`, 'warn');
   if (silent === true && st.t < st.P.total) toast('Simulasi agen dihentikan karena isian/denah berubah.', 'warn');
