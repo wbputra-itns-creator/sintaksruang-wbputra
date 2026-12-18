@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.14.0';
+const APP_VERSION = '1.16.0';
 const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
@@ -487,7 +487,7 @@ function resetAll() {
   if (typeof iaReset === 'function') iaReset();
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
   S.links = []; S.linkPick = null;
-  S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = [];
+  S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = []; S.locManual = null;
   if (typeof syncBasemapUI === 'function') syncBasemapUI();
   ['plan', 'vga', 'axial', 'seg'].forEach(m => S.disp[m] = defDisp());
   S.active = 'plan';

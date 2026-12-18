@@ -89,6 +89,7 @@ function toggleLayerVisible(id) {
 function setLayerRole(id, role) {
   const L = S.layers.find(l => l.id === id); if (!L || L.role === role) return;
   const before = L.role; L.role = role;
+  if (L.added && typeof pathRefreshSplits === 'function') pathRefreshSplits();   // garis sirkulasi tambahan (app21)
   if (before === 'wall' || role === 'wall') geometryChanged('wall');
   if (before === 'axial' || role === 'axial') geometryChanged('axial');
   refreshAll();

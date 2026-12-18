@@ -101,6 +101,7 @@ Modul antarmuka di `dev/src/`:
 | `netcheck.js` | pemeriksa & perapian topologi jaringan garis (`Geo.netCheck`, `Geo.netRepair`; murni, digabung setelah `geom.js` saat build) |
 | `app20_netcheck.js` | panel *Periksa & rapikan jaringan*, penanda di peta, pemeriksaan sebelum analisis, bab laporan *Kesiapan data jaringan* |
 | `app21_sirkulasi.js` | peta latar satelit (Esri World Imagery) dan alat *Gambar garis sirkulasi* (gang, jalan setapak) yang menempel ke jaringan; kolom `Added Line` (lihat `docs/PETA_SATELIT_SIRKULASI.md`) |
+| `app23_lokasi.js` | koordinat lokasi penelitian di laporan: derajat, DMS, UTM, batas area, peta lokasi; isian manual untuk denah tanpa koordinat |
 | `app22_log.js` | *Log aplikasi*: riwayat perintah, durasi HH:MM:SS, jeda layar, ekspor CSV/JSON, lampiran laporan (lihat `docs/LOG_APLIKASI.md`) |
 
 ## Mengunggah ke GitHub

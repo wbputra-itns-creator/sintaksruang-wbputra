@@ -42,7 +42,20 @@ Bila ujung garis tidak menempel pada jalan, muncul peringatan. Itu tidak masalah
 
 Data OSM adalah **garis tengah jalan** (*road centre line*). Di analisis segmen model *As jalan*, dua garis dianggap tersambung **hanya bila berbagi titik ujung** (Turner, 2007; depthmapX "segment map from road-centre lines"). Gang yang ujungnya berhenti 30 cm sebelum jalan, atau berhenti di tengah badan jalan tanpa simpul, tidak akan tersambung. Karena itu alat ini membelah jalan di titik tempel.
 
-## 3. Membandingkan dengan dan tanpa garis tambahan
+## 3. Mengganti jenis garis yang sudah digambar (1.15.0)
+
+Tidak perlu menggambar ulang bila jenisnya salah:
+
+1. Tab **Denah**, alat **Pilih** (V), klik garisnya. Shift+klik untuk menambah, Shift+seret untuk memilih area.
+2. Klik **Pilih seluruh ruas garis ini** bila garisnya berkelok (pilihan diperluas sampai simpang atau ujung).
+3. Di panel kanan **Terpilih**, ganti **Jenis / layer garis**: jenis sirkulasi lain, atau layer data yang ada (mis. `OSM_JALAN_LINGKUNGAN`).
+4. **Peran layer** juga bisa diganti di situ (berlaku untuk seluruh layer). Ctrl+Z membatalkan.
+
+### Garis tambahan ditafsirkan sebagai apa?
+
+Jenis garis (gang, jalan lingkungan, jalan kendaraan, dst.) **hanya label** untuk mengelompokkan, menampilkan warna, dan mencatat di laporan. Analisis axial dan segmen (seperti depthmapX) **tidak membedakan hierarki jalan**: semua garis berperan *Axial / As jalan* dihitung sama, hanya dari hubungan (topologi), sudut, dan panjangnya. Jadi gang dan jalan besar mendapat nilai integration/choice dari posisinya di jaringan, bukan dari lebarnya. Bila penelitian perlu membedakan, pakai kolom *Added Line* atau nama layer saat mengolah CSV, atau analisis segmen berbobot (kolom bobot).
+
+## 4. Membandingkan dengan dan tanpa garis tambahan
 
 Di panel 1 ada ringkasan **Garis tambahan** (jumlah ruas dan panjang per jenis) dan centang **Ikutkan garis tambahan dalam analisis**.
 
@@ -51,7 +64,7 @@ Di panel 1 ada ringkasan **Garis tambahan** (jumlah ruas dan panjang per jenis) 
 
 Hasil axial dan segmen mendapat kolom **Added Line**: `1` = garis/segmen tambahan, `0` = data asli. Kolom ini ikut CSV dan GeoJSON, sehingga bisa difilter di Excel/QGIS (misalnya membandingkan rata-rata NACH gang vs jalan).
 
-## 4. Di laporan
+## 5. Di laporan
 
 - Bagian *Data* dan *Metode* menulis jumlah dan panjang garis tambahan per jenis, bahwa garis didigitasi manual oleh peneliti (di atas citra satelit Esri bila begitu), dan cara pembandingannya.
 - Esri World Imagery masuk daftar pustaka bila garis digambar di atas citra satelit.
@@ -59,7 +72,7 @@ Hasil axial dan segmen mendapat kolom **Added Line**: `1` = garis/segmen tambaha
 
 Saran untuk metode penelitian: sebutkan bahwa jaringan OSM dilengkapi digitasi manual, jumlah/panjangnya, dan sertakan hasil dengan dan tanpa garis tambahan bila perbedaannya berarti.
 
-## 5. Cara validasi
+## 6. Cara validasi
 
 1. **Sambungan**: gambar gang dengan satu ujung di badan jalan (◆). Jalankan *Periksa jaringan*: tidak boleh ada celah di titik itu. Di peta segmen, Connectivity segmen gang di ujung itu = 2 (dua potongan jalan) + jumlah segmen di ujung lainnya.
 2. **Banding depthmapX**: ekspor *Garis denah, axial & peta segmen (DXF)*, buka di depthmapX → *Segment analysis* (dari garis tengah jalan). Connectivity harus **sama persis**, NAIN/NACH selisih ≤ 0,1 % (pembulatan).
@@ -67,7 +80,7 @@ Saran untuk metode penelitian: sebutkan bahwa jaringan OSM dilengkapi digitasi m
 
 Uji otomatis: skenario e2e *Peta satelit + garis sirkulasi tambahan* (`dev/test/e2e_all.py`).
 
-## 6. Lisensi citra
+## 7. Lisensi citra
 
 Esri World Imagery boleh dipakai dengan atribusi "Citra © Esri, Maxar, Earthstar Geographics", dan Esri mengizinkan citranya dipakai untuk menelusuri (digitasi) jalan, termasuk untuk OpenStreetMap. Untuk pemakaian komersial atau sangat banyak pengguna, periksa syarat layanan Esri terbaru; mungkin perlu akun ArcGIS. Garis yang Anda gambar adalah data Anda sendiri.
 

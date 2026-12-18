@@ -1,6 +1,6 @@
 # Handoff — SintaksRuang (aplikasi space syntax di browser)
 
-Status per 18 Desember 2026: **versi 1.14.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
+Status per 18 Desember 2026: **versi 1.16.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
 
 ## Isi aplikasi
 
@@ -149,15 +149,25 @@ Status per 18 Desember 2026: **versi 1.14.0** (seluruh repo untuk GitHub, deploy
   - `pathTagModel(M, 'axial'|'seg')` (dari runAxial/runSeg): kolom `Added Line` lewat pencocokan titik tengah ke ruas tambahan (hash grid 5 m). Laporan: `pathReportText()` (Data + Metode), `pathReportRef()` (pustaka Esri bila digambar di atas satelit). Log: `ALOG.instant('path', …)`.
   - e2e: `sc_sirkulasi` (rute `server.arcgisonline.com` tiruan). Dokumen: `docs/PETA_SATELIT_SIRKULASI.md`.
 
+- **1.15.0 — ganti jenis/layer garis dari panel Terpilih:**
+  - Permintaan: setelah garis dibuat, jenis garis dan layer bisa diganti lewat panel kanan *Terpilih* (dropdown), tanpa menggambar ulang. Pengguna juga bertanya garis tambahan "ditafsirkan sebagai apa": jawabannya, jenis hanya label; analisis memperlakukan semua garis berperan axial sama.
+  - app21: `pathSelPanel()` (dipanggil `refreshSelection` app4 bila tab Denah dan `S.planSel` berisi), `pathMoveSel('k:<jenis>'|'l:<id>')` (undo `{type:'relayer', before, created, roles}` → `pathUndo`; `splitPts` ikut pindah antar-layer tambahan; `pathRefreshSplits`), `pathSetRole` (→ `setLayerRole`, yang kini memanggil `pathRefreshSplits` untuk layer tambahan), `pathSelectChain()` (simpul berderajat 2 di layer yang sama). CSS `.selform`.
+  - e2e: `sc_relayer`.
+
+- **1.16.0 — koordinat lokasi penelitian di laporan:**
+  - Permintaan: koordinat lokasi yang dianalisis tercantum di laporan agar lokus/posisi studi diketahui saat menulis jurnal.
+  - `dev/src/app23_lokasi.js`: `locInfo()` (geoRef → pusat & batas dari `planBBox`; selain itu `S.locManual`), `locParse`, `locLine` (sampul + `exportParamLines`), `locMapImage()` (dua panel ubin OSM, dihitung di `reportBuild` → `RP.locImg`), `locReportSection()` (dipanggil `rpSecIntro`), `locMethodText()` (`rpSecMethods`), isian `#rpCoord` (`locSyncUI` di `reportOpen`). `S.locManual` ↔ proyek `P.loc`; dikosongkan di `resetAll`. Nama `LOC` sudah dipakai app0 (fungsi locale), jangan dipakai lagi.
+  - `geom.js`: `Geo.utmZone`, `Geo.toUTM` (Snyder 1987), `Geo.dms`. Uji `dev/test/lokasi.test.js` (acuan pyproj). e2e `sc_lokasi`.
+
 ## Struktur repo
 
-- `public/index.html` adalah hasil build dari `dev/src` (app0–app22, validate.js, worker.js, geom.js + netcheck.js) + kamus EN.
+- `public/index.html` adalah hasil build dari `dev/src` (app0–app23, validate.js, worker.js, geom.js + netcheck.js) + kamus EN.
 - Variabel tingkat atas di modul baru memakai `var`, dan fungsinya harus tahan dipanggil sebelum variabel diisi (mis. `if (!JG) return`). Modul awal memanggil `refreshAll`/`renderPane` saat dimuat.
 - Build: `node dev/build.js`. Hasilnya reprodusibel.
 - Uji rumus: `node dev/test/algo.test.js` (GIF, isovist, isovist cepat vs lengkap + brute force + analitik + regresi dinding tepi + rentang sudut, penggabungan potongan, J-graph, perbaikan jalur/A*).
-- Uji validator: `node dev/test/validate.test.js`; uji pemeriksa jaringan: `node dev/test/netcheck.test.js` (`npm test` menjalankan ketiganya).
+- Uji validator: `node dev/test/validate.test.js`; uji pemeriksa jaringan: `node dev/test/netcheck.test.js`; uji koordinat lokasi: `node dev/test/lokasi.test.js` (`npm test` menjalankan keempatnya).
 - Uji browser: `python dev/test/serve.py 8770 1 public &`, lalu `python dev/test/e2e_all.py URL 2`.
-  - Ada 24 skenario (1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
+  - Ada 26 skenario (1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*; 1.15.0: *Ganti jenis/layer garis*; 1.16.0: *Koordinat lokasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
   - Halaman uji mengganti `window.download` dengan penangkap `window.__dl` (jangan pakai `expect_download`).
   - `LANG_UI=en` mendaftar teks yang belum diterjemahkan; beberapa skenario wajar gagal di mode ini.
 - Ekstraksi teks (`npm run i18n:extract`) butuh `acorn` dan `acorn-walk`. Pendeteksi teks Indonesia (`looksIndonesian` di `dev/i18n/hash.js`) bisa melewatkan kalimat pendek. Cek dengan membandingkan teks halaman mode ID vs EN, dan pakai entri templat `=teks` bila perlu. Pesan yang hanya diterjemahkan per kata (mis. "sel" → "cells") tidak terdeteksi sebagai belum diterjemahkan; periksa dengan `trtest`.

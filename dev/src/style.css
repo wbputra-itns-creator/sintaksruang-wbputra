@@ -555,3 +555,8 @@ summary > i.doneico{background:#22a559!important;color:#fff!important}
 .logtab tr.lgwarn td{background:#fff6e0}
 .logfoot{padding:8px 16px 12px;font-size:12px}
 .logfoot ul{margin:6px 0;padding-left:18px}
+/* 1.15.0: panel Terpilih — jenis/layer garis dan peran layer (app21_sirkulasi.js) */
+.selform{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin:8px 0 6px}
+.selform label{font-size:12px;color:var(--muted,inherit)}
+.selform select{width:100%;min-width:0}
+.selform .btn{grid-column:1 / -1;justify-self:start}

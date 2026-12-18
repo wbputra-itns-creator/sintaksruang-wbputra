@@ -1,5 +1,47 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.16.0 — Desember 2026
+
+<!-- notes-en
+- The report now records the study location: centre point in decimal degrees and degrees-minutes-seconds, UTM zone/easting/northing, extent of the analysed area, coordinate system, and a two-panel location map (regional context + study area)
+- Coordinates are taken automatically from OpenStreetMap/GeoJSON maps; for plans without coordinates (building DXF) type latitude, longitude in the Report dialog
+- The location also appears on the report cover, in the Methods text and in the CSV/PNG parameter lines
+-->
+
+### Baru
+
+- **Koordinat lokasi penelitian di laporan**, agar lokus dan posisi studi bisa dicantumkan di artikel jurnal:
+  - Bagian baru **Lokasi penelitian** (di *Pendahuluan dan data*): titik pusat dalam **derajat desimal** dan **derajat-menit-detik** (LS/BT), **UTM** (zona, EPSG, easting, northing), **batas area** yang dianalisis (barat daya & timur laut), ukuran dan luas (ha), area unduhan OSM, **sistem koordinat** (WGS 84 + proyeksi lokal ekuirektangular yang dipakai perhitungan), sumber posisi, dan tautan OpenStreetMap.
+  - **Peta lokasi** dua panel: konteks wilayah dan area studi (kotak area, titik pusat, skala, panah utara; ubin © OpenStreetMap).
+  - Koordinat juga ditulis di **sampul laporan**, kalimat di bagian **Metode**, dan baris parameter **CSV/PNG**.
+  - Otomatis untuk peta dari *Sisipkan peta OSM* atau GeoJSON lintang/bujur. Untuk denah tanpa koordinat (DXF bangunan), ketik **lintang, bujur** di dialog Laporan → *Koordinat lokasi* (bisa ditempel dari Google Maps); tersimpan di file proyek.
+- Fungsi baru `Geo.toUTM` (Snyder, 1987) dan `Geo.dms` di `geom.js`.
+
+### Diuji
+
+- `dev/test/lokasi.test.js` (baru, ikut `npm test`): UTM 8 titik di Indonesia dan dunia (termasuk dekat khatulistiwa dan pengecualian zona Norwegia) dibandingkan dengan PROJ/pyproj: selisih ≤ 0,72 mm; format DMS dan pembulatan; proyeksi lokal bolak-balik.
+- e2e baru *Koordinat lokasi penelitian di laporan*: lokasi otomatis dari OSM, bagian laporan ID/EN (DMS, UTM 49S = acuan PROJ, batas area, tautan), peta lokasi, sampul, Metode, baris parameter; denah DXF: catatan tanpa lokasi, isian manual (4 format penulisan), tolak koordinat salah, tersimpan di proyek.
+
+## 1.15.0 — Desember 2026
+
+<!-- notes-en
+- Change a line's type without redrawing: select a line on the Plan tab and use "Line type / layer" in the Selected panel (alley, footpath, neighbourhood street, vehicular road, other, or any data layer)
+- "Layer role" dropdown in the Selected panel (wall / axial-road centre / ignore, applies to the whole layer)
+- "Select the whole line" extends the selection along connected pieces up to the next junction or end
+-->
+
+### Baru
+
+- **Ganti jenis garis tanpa menggambar ulang.** Di tab Denah, klik garis dengan alat Pilih (V). Panel kanan **Terpilih** kini berisi:
+  - **Jenis / layer garis**: pindahkan garis terpilih ke jenis sirkulasi lain (*Gang, Jalan setapak, Jalan lingkungan, Jalan kendaraan, Sirkulasi lain*) atau ke layer data yang ada (mis. `OSM_JALAN_LINGKUNGAN`). Titik sambung dengan jalan tetap terjaga; kolom *Added Line* dan laporan mengikuti jenis baru. Ctrl+Z membatalkan.
+  - **Peran layer**: Dinding / Axial-As jalan / Abaikan, langsung dari panel kanan (berlaku untuk seluruh layer).
+  - **Pilih seluruh ruas garis ini**: memperluas pilihan sepanjang ruas yang bersambung di layer yang sama sampai simpang atau ujung, sehingga satu gang berkelok bisa diganti jenisnya sekaligus.
+- Penjelasan di panel: jenis garis hanya label/kelompok; analisis axial dan segmen menghitung semua garis berperan *Axial / As jalan* dengan cara yang sama.
+
+### Diuji
+
+- e2e baru *Ganti jenis/layer garis dari panel Terpilih*: dropdown tampil untuk garis terpilih; pilih seluruh ruas berhenti di simpang; gang → jalan lingkungan (3 ruas pindah, analisis segmen tetap 8 segmen dengan 3 garis tambahan, laporan memakai jenis baru); pindah ke layer data OSM lalu Ctrl+Z; peran Abaikan menggabung kembali belahan jalan, peran Axial memasangnya lagi.
+
 ## 1.14.0 — Desember 2026
 
 <!-- notes-en

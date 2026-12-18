@@ -2311,3 +2311,35 @@ ycelt5yd13ge	 · distance to main
 =Log disimpan di browser ini saja (maks. 2.000 baris) dan tidak dikirim ke server. Panduan lengkap dan protokol uji kinerja:	The log is stored in this browser only (max. 2,000 rows) and is never sent to a server. Full guide and performance-test protocol:
 =Untuk Excel, SPSS, R: satu baris per perintah, durasi dalam HH:MM:SS dan detik	For Excel, SPSS, R: one row per command, duration in HH:MM:SS and seconds
 =Lengkap dengan pengaturan analisis dan info perangkat, bisa diperiksa ulang	Complete with analysis settings and device info, can be re-checked
+# --- 1.15.0: panel Terpilih untuk garis (app21_sirkulasi.js) ---
+=Garis	Line
+=di layer	in layer
+=Panjang	Length
+=ruas garis terpilih	line pieces selected
+=total	total
+=Layer	Layer
+=dari	from
+=layer	layers
+=Jenis sirkulasi (garis tambahan)	Circulation type (added lines)
+=Layer data	Data layers
+=(campuran)	(mixed)
+=Jenis / layer garis	Line type / layer
+=Peran layer	Layer role
+=Pilih seluruh ruas garis ini	Select the whole line
+=Jenis garis hanya label untuk mengelompokkan dan mencatat. Analisis axial/segmen menghitung semua garis berperan Axial / As jalan dengan cara yang sama.	The line type is only a label for grouping and recording. Axial/segment analysis treats all lines with the Axial / Road-centre role the same way.
+=Peran berlaku untuk seluruh layer.	The role applies to the whole layer.
+=Delete = hapus, Ctrl+Z = batal.	Delete = remove, Ctrl+Z = undo.
+={0} ruas garis dipindah ke layer "{1}". Ctrl+Z = batal.	{0} line pieces moved to layer "{1}". Ctrl+Z = undo.
+=Pilihan diperluas: {0} ruas garis.	Selection extended: {0} line pieces.
+=Tidak ada ruas sambungan lain (garis berhenti di simpang atau ujung).	No further connected pieces (the line stops at a junction or end).
+=Perubahan jenis/layer garis dibatalkan.	Line type/layer change undone.
+# --- 1.16.0: koordinat lokasi penelitian (app23_lokasi.js) ---
+=Koordinat lokasi	Location coordinates
+=lintang, bujur	latitude, longitude
+=Titik lokasi penelitian (WGS 84): lintang, bujur	Study location point (WGS 84): latitude, longitude
+=Otomatis dari posisi geografis peta.	Taken automatically from the map's geographic position.
+=Denah tanpa koordinat: ketik lintang, bujur titik lokasi (bisa disalin dari Google Maps).	Plan without coordinates: type the latitude, longitude of the location (can be copied from Google Maps).
+=Format koordinat tidak dikenali. Tulis lintang, bujur, mis. -0.0263, 109.3425 (lintang −90…90, bujur −180…180).	Coordinate format not recognised. Write latitude, longitude, e.g. -0.0263, 109.3425 (latitude −90…90, longitude −180…180).
+=Koordinat lokasi: {0}, {1}.	Location coordinates: {0}, {1}.
+=<p>Titik lokasi penelitian dalam WGS 84 (lintang, bujur), dicantumkan di sampul laporan, bagian <i>Lokasi penelitian</i>, bagian Metode, serta baris parameter CSV/PNG.</p><ul><li>Peta dari <b>Sisipkan peta OSM</b> atau GeoJSON lintang/bujur: terisi otomatis dari titik tengah area yang dianalisis, lengkap dengan batas area dan peta lokasi.</li><li>Denah tanpa koordinat (DXF bangunan): ketik sendiri, mis. <code>-0.0263, 109.3425</code>. Cara mudah: klik kanan lokasi di Google Maps, klik angka koordinat yang muncul (tersalin), lalu tempel di sini.</li></ul><p>Laporan juga menulis koordinat dalam derajat-menit-detik dan <b>UTM</b> (zona, easting, northing), yang sering diminta jurnal dan peta tapak.</p>	<p>The study location point in WGS 84 (latitude, longitude), shown on the report cover, in the <i>Study location</i> section, in the Methods section and in the CSV/PNG parameter lines.</p><ul><li>Maps from <b>Insert OSM map</b> or lat/lon GeoJSON: filled in automatically from the centre of the analysed area, with the area extent and a location map.</li><li>Plans without coordinates (building DXF): type it yourself, e.g. <code>-0.0263, 109.3425</code>. Easy way: right-click the place in Google Maps, click the coordinates that appear (copied), then paste them here.</li></ul><p>The report also gives the coordinates in degrees-minutes-seconds and <b>UTM</b> (zone, easting, northing), often required by journals and site plans.</p>
+=Koordinat lokasi	Location coordinates

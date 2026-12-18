@@ -192,7 +192,8 @@ function refreshSelection() {
       <tr><td>Radial maks / min</td><td>${fmt(I.maxRadial)} / ${fmt(I.minRadial)}</td></tr><tr><td>Drift</td><td>${fmt(I.drift)}${u}</td></tr></table><br>`;
   }
   const A = S.active;
-  if (A === 'plan') {
+  if (A === 'plan' && S.planSel.size && typeof pathSelPanel === 'function') html += pathSelPanel();   // jenis garis, pindah layer, peran (app21)
+  else if (A === 'plan') {
     if (S.planSel.size === 1) {
       const [id, k] = Array.from(S.planSel)[0].split(':').map(Number); const L = S.layers.find(l => l.id === id);
       if (L) html += `<b>Garis</b> di layer <em>${escapeHtml(L.name)}</em><br>Panjang: <b>${fmt(Math.hypot(L.segs[k + 2] - L.segs[k], L.segs[k + 3] - L.segs[k + 1]))}</b><br><small>Tekan Delete untuk menghapus.</small>`;
@@ -402,7 +403,7 @@ async function saveProject() {
   const ok = await withBusy('Menyimpan proyek', async () => {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
     layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, level: L.level || 0, added: L.added || undefined, addedSrc: L.addedSrc || undefined, addedTime: L.addedTime || undefined, splitPts: L.splitPts && L.splitPts.length ? L.splitPts : undefined, segs: L.segs.map(v => +v.toPrecision(12)) })),
-    geoRef: S.geoRef, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
+    geoRef: S.geoRef, loc: S.locManual || undefined, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
   if (S.isoPath) P.isoPath = { pts: S.isoPath.pts.map(p => [+p[0].toPrecision(12), +p[1].toPrecision(12)]), speed: S.isoPath.speed };
   if (S.vga) {
     const V = S.vga, cells = [];
@@ -427,6 +428,7 @@ async function loadProject(P) {
     if (L.added && typeof PATH_KINDS !== 'undefined' && PATH_KINDS[L.added]) { nl.added = L.added; nl.addedSrc = Array.isArray(L.addedSrc) ? L.addedSrc.map(String) : []; nl.addedTime = String(L.addedTime || '');
       nl.splitPts = Array.isArray(L.splitPts) ? L.splitPts.filter(p => Array.isArray(p) && p.length === 2 && p.every(v => isFinite(+v))).map(p => [+p[0], +p[1]]) : []; } }
   if (P.geoRef && Array.isArray(P.geoRef.origin) && P.geoRef.origin.length === 2 && P.geoRef.origin.every(isFinite)) S.geoRef = { origin: P.geoRef.origin.map(Number), source: String(P.geoRef.source || '') };
+  if (P.loc && isFinite(+P.loc.lat) && isFinite(+P.loc.lon) && Math.abs(+P.loc.lat) <= 90 && Math.abs(+P.loc.lon) <= 180) S.locManual = { lat: +P.loc.lat, lon: +P.loc.lon };   // koordinat lokasi manual (app23)
   if (P.basemap) { S.basemap.on = !!P.basemap.on && !!S.geoRef; const op = +P.basemap.opacity; S.basemap.opacity = op >= 0.05 && op <= 1 ? op : 0.6; $('#basemapOp').value = S.basemap.opacity;
     S.basemap.src = typeof BASEMAPS !== 'undefined' && BASEMAPS[P.basemap.src] ? P.basemap.src : 'osm'; }
   if (typeof pathSyncUI === 'function') pathSyncUI();

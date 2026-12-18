@@ -461,6 +461,7 @@ function deleteSelectedPlan() {
 function undo() {
   const u = S.undo.pop(); if (!u) { toast('Tidak ada yang bisa dibatalkan.'); return; }
   if (u.type === 'path') { if (typeof pathUndo === 'function') pathUndo(u); toast('Garis sirkulasi terakhir dibatalkan.'); refreshAll(); return; }
+  if (u.type === 'relayer') { if (typeof pathUndo === 'function') pathUndo(u); toast('Perubahan jenis/layer garis dibatalkan.'); refreshAll(); return; }
   if (u.type === 'netfix') { if (typeof netUndo === 'function') netUndo(u); toast('Perapian jaringan dibatalkan; layer asli dikembalikan.'); refreshAll(); return; }
   toast(u.type === 'add' ? 'Garis terakhir yang digambar dibatalkan.' : 'Penghapusan dibatalkan; garis dikembalikan.');
   if (u.type === 'add') {

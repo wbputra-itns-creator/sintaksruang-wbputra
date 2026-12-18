@@ -405,6 +405,7 @@ function rpSecIntro(o) {
   h += `<p>${osm ? RL(`Data jalan dan bangunan diambil dari OpenStreetMap (© kontributor OpenStreetMap, lisensi ODbL) pada kotak ${rpInt(osm.width)} × ${rpInt(osm.width)} m yang berpusat di lintang ${rpN(osm.center[1], 6)}, bujur ${rpN(osm.center[0], 6)}, pada ${new Date(osm.time).toLocaleDateString(rpLoc())}. Koordinat diproyeksikan ke meter dengan proyeksi ekuirektangular lokal yang berpusat di titik tersebut.`,
     `Street and building data were extracted from OpenStreetMap (© OpenStreetMap contributors, ODbL) for a ${rpInt(osm.width)} × ${rpInt(osm.width)} m box centred at latitude ${rpN(osm.center[1], 6)}, longitude ${rpN(osm.center[0], 6)}, on ${new Date(osm.time).toLocaleDateString(rpLoc())}. Coordinates were projected to metres using a local equirectangular projection centred on that point.`)
     : RL(`Denah berasal dari file ${rpE(S.fileName || '(digambar di aplikasi)')}.`, `The plan comes from the file ${rpE(S.fileName || '(drawn in the application)')}.`)} ${bb ? RL(`Luas cakupan ${rpN(bb.x1 - bb.x0, 1)} × ${rpN(bb.y1 - bb.y0, 1)} ${S.units || 'satuan'}`, `The extent is ${rpN(bb.x1 - bb.x0, 1)} × ${rpN(bb.y1 - bb.y0, 1)} ${S.units || 'units'}`) : ''}; ${RL(`${S.layers.length} layer: ${rpInt(roles.wall)} garis dinding (penghalang), ${rpInt(roles.axial)} garis axial/as jalan, ${rpInt(roles.ignore)} garis diabaikan.`, `${S.layers.length} layers: ${rpInt(roles.wall)} wall lines (barriers), ${rpInt(roles.axial)} axial/road-centre lines, ${rpInt(roles.ignore)} ignored lines.`)}${typeof pathReportText === 'function' && pathReportText() ? ' ' + pathReportText() : ''}</p>`;
+  if (typeof locReportSection === 'function') h += locReportSection();   // koordinat lokasi penelitian (app23)
   const runs = (S.runs || []).filter(r => r.type !== 'import' || imp.length);
   if (runs.length) {
     const last = {}; runs.forEach(r => { last[r.type + (r.col || '')] = r; });
@@ -553,6 +554,7 @@ function rpSecMethods(o) {
   h += rpH2(RL('Data dan representasi spasial', 'Data and spatial representation'));
   let p = osm ? RL(`Data jaringan jalan dan bangunan diperoleh dari OpenStreetMap (OpenStreetMap contributors, ${new Date(osm.time).getFullYear()}) untuk area ${rpInt(osm.width)} × ${rpInt(osm.width)} m yang berpusat di ${rpN(osm.center[1], 5)}°, ${rpN(osm.center[0], 5)}°. Geometri diproyeksikan ke sistem metrik lokal dan dipotong pada batas area.`, `Street-network and building data were obtained from OpenStreetMap (OpenStreetMap contributors, ${new Date(osm.time).getFullYear()}) for a ${rpInt(osm.width)} × ${rpInt(osm.width)} m area centred at ${rpN(osm.center[1], 5)}°, ${rpN(osm.center[0], 5)}°. Geometries were projected to a local metric system and clipped to the area boundary.`)
     : RL('Denah digital (DXF/GeoJSON) dipakai sebagai dasar; setiap layer diberi peran sebagai penghalang (dinding), garis axial/as jalan, atau diabaikan.', 'A digital plan (DXF/GeoJSON) was used as the base; each layer was assigned the role of barrier (wall), axial/road-centre line, or ignored.');
+  if (typeof locMethodText === 'function' && locMethodText()) p += ' ' + locMethodText();
   if (vga) p += ' ' + RL(`Untuk analisis visibilitas, ruang terbuka direpresentasikan dengan grid ${rpN(vga.grid, 3)} ${vga.units || ''} (${rpInt(vga.cells)} sel), resolusi yang mendekati skala tubuh manusia sebagaimana disarankan Turner dkk. (2001).`, `For visibility analysis, open space was represented by a ${rpN(vga.grid, 3)} ${vga.units || ''} grid (${rpInt(vga.cells)} cells), a resolution close to human scale as recommended by Turner et al. (2001).`);
   if (ax) p += ' ' + RL(`Jaringan direpresentasikan sebagai peta axial berisi ${rpInt(ax.lines)} garis (Hillier & Hanson, 1984)${ax.unlinks ? `, dengan ${ax.unlinks} unlink untuk persilangan tidak sebidang` : ''}.`, `The network was represented as an axial map of ${rpInt(ax.lines)} lines (Hillier & Hanson, 1984)${ax.unlinks ? `, with ${ax.unlinks} unlinks for grade-separated crossings` : ''}.`);
   if (sg) p += ' ' + RL(`Peta segmen (${rpInt(sg.N)} segmen) dibentuk dari ${sg.src === 'axial' ? 'peta axial dengan penghapusan stub ' + rpN(sg.stub * 100, 0) + '%' : 'garis tengah jalan (Turner, 2007)' + (sg.merge != null ? `; potongan segaris digabung dengan Douglas–Peucker, simpangan maks. ${rpN(sg.merge)}` : '')}.`, `A segment map (${rpInt(sg.N)} segments) was derived from ${sg.src === 'axial' ? 'the axial map with ' + rpN(sg.stub * 100, 0) + '% stub removal' : 'road-centre lines (Turner, 2007)' + (sg.merge != null ? `; collinear pieces were merged with Douglas–Peucker, max. deviation ${rpN(sg.merge)}` : '')}.`);
@@ -714,10 +716,12 @@ async function reportBuild(opt, meta, lang) {
   opt = Object.assign({ maps: true, stats: true, formula: true, valid: true, recheck: true, method: true, concl: true, refs: true, data: true, rows: 50, valK: 30 }, opt || {});
   // validasi independen dihitung lebih dulu (tersimpan per hasil analisis; mengganti bahasa tidak menghitung ulang)
   RP.val = opt.recheck ? await valRunAll(opt.valK) : null;
+  RP.locImg = typeof locMapImage === 'function' ? await locMapImage() : null;   // peta lokasi (app23_lokasi.js)
   meta = meta || {};
   const date = new Date().toLocaleDateString(rpLoc(), { day: 'numeric', month: 'long', year: 'numeric' });
   const title = meta.title || RL('Laporan Analisis Space Syntax', 'Space Syntax Analysis Report');
-  let body = `<section class="cover"><h1>${rpE(title)}</h1><div class="sub">${meta.site ? rpE(meta.site) + '<br>' : ''}${RL('Analisis konfigurasi ruang dengan metode space syntax', 'Spatial configuration analysis using space syntax')}</div>
+  const locTxt = typeof locLine === 'function' ? locLine(RP.lang === 'en') : '';
+  let body = `<section class="cover"><h1>${rpE(title)}</h1><div class="sub">${meta.site ? rpE(meta.site) + '<br>' : ''}${locTxt ? `<small>${rpE(locTxt)}</small><br>` : ''}${RL('Analisis konfigurasi ruang dengan metode space syntax', 'Spatial configuration analysis using space syntax')}</div>
     <div class="meta">${meta.author ? `<b>${rpE(meta.author)}</b><br>` : ''}${meta.inst ? rpE(meta.inst) + '<br>' : ''}${date}</div>
     <div class="soft">${RL('Disusun dengan', 'Prepared with')} ${APP_NAME} ${APP_VERSION} · ${RL('algoritma depthmapX', 'depthmapX algorithms')} · https://sintaksruang.iclass.id</div></section>`;
   const parts = [];
@@ -845,6 +849,7 @@ async function reportOpen() {
   if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
   if (!reportAvailable()) { toast('Belum ada hasil analisis untuk dilaporkan. Jalankan VGA, analisis axial, atau analisis segmen dulu.', 'warn', 7000); return; }
   const m = $('#reportModal'); m.hidden = false;
+  if (typeof locSyncUI === 'function') locSyncUI();   // koordinat lokasi (app23)
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('sr_report') || '{}'); } catch (e) { saved = {}; }
   for (const k of ['rpTitle', 'rpAuthor', 'rpInst', 'rpSite']) if ($('#' + k) && !$('#' + k).value && saved[k]) $('#' + k).value = saved[k];
   if (!$('#rpLang').dataset.set) { $('#rpLang').value = typeof LANG !== 'undefined' ? LANG : 'id'; }

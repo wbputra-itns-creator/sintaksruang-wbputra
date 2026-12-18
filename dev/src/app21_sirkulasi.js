@@ -238,6 +238,8 @@ function pathCommit() {
 }
 function pathUndo(u) {
   for (const b of u.before) { const L = S.layers.find(l => l.id === b.id); if (L) L.segs = b.segs; }
+  if (u.roles) for (const [id, role] of u.roles) { const L = S.layers.find(l => l.id === id); if (L) L.role = role; }
+  S.planSel.clear();
   { const L = S.layers.find(l => l.id === u.layerId); if (L && u.splitPts0) L.splitPts = u.splitPts0; }
   if (u.created != null) S.layers = S.layers.filter(l => l.id !== u.created);
   geometryChanged('axial');
@@ -424,4 +426,120 @@ function pathReportRef() {
   }
   if (!S.basemap.src) S.basemap.src = 'osm';
   pathSyncUI();
+})();
+
+/* =====================================================================
+ * Panel "Terpilih" untuk garis di tab Denah (1.15.0):
+ *  - Jenis / layer garis: pindahkan garis terpilih ke jenis sirkulasi lain
+ *    (layer "Tambahan – …") atau ke layer lain yang sudah ada, tanpa menggambar ulang.
+ *  - Peran layer: Dinding / Axial-As jalan / Abaikan (berlaku untuk SELURUH layer).
+ *  - Pilih seluruh ruas: perluas pilihan sepanjang garis yang sama (melewati
+ *    simpul yang hanya menyambung dua ruas di layer yang sama) sampai simpang/ujung.
+ * Catatan analisis: jenis garis hanyalah label/kelompok layer. Analisis axial dan
+ * segmen memperlakukan semua garis berperan Axial/As jalan secara sama (hanya
+ * topologi dan geometri yang dihitung; Hillier & Hanson 1984, Turner 2007).
+ * ===================================================================== */
+function pathSelGroups() {
+  const by = new Map();
+  for (const key of S.planSel) {
+    const [id, k] = key.split(':').map(Number);
+    const L = S.layers.find(l => l.id === id); if (!L || k + 3 >= L.segs.length) continue;
+    if (!by.has(L)) by.set(L, []); by.get(L).push(k);
+  }
+  return by;
+}
+function pathSelPanel() {
+  const by = pathSelGroups(); if (!by.size) return '';
+  let n = 0, len = 0;
+  for (const [L, ks] of by) for (const k of ks) { n++; len += Math.hypot(L.segs[k + 2] - L.segs[k], L.segs[k + 3] - L.segs[k + 1]); }
+  const one = by.size === 1 ? by.keys().next().value : null;
+  const u = S.units ? ' ' + S.units : '';
+  let h = n === 1 ? `<b>${tr('Garis')}</b> ${tr('di layer')} <em>${escapeHtml(one.name)}</em><br>${tr('Panjang')}: <b>${fmt(len)}</b>${u}`
+    : `<b>${fmtInt(n)}</b> ${tr('ruas garis terpilih')}, ${tr('total')} <b>${fmt(len)}</b>${u}${one ? `<br>${tr('Layer')}: <em>${escapeHtml(one.name)}</em>` : `<br>${tr('dari')} ${by.size} ${tr('layer')}`}`;
+  // pilihan jenis / layer tujuan
+  const cur = one ? (one.added ? 'k:' + one.added : 'l:' + one.id) : '';
+  let opt = `<optgroup label="${escapeHtml(tr('Jenis sirkulasi (garis tambahan)'))}">` + Object.entries(PATH_KINDS).map(([k, v]) => `<option value="k:${k}"${cur === 'k:' + k ? ' selected' : ''}>${escapeHtml(tr(v.label))}</option>`).join('') + '</optgroup>';
+  const others = S.layers.filter(L => !L.added);
+  if (others.length) opt += `<optgroup label="${escapeHtml(tr('Layer data'))}">` + others.map(L => `<option value="l:${L.id}"${cur === 'l:' + L.id ? ' selected' : ''}>${escapeHtml(L.name)}</option>`).join('') + '</optgroup>';
+  if (!one) opt = `<option value="" selected>${escapeHtml(tr('(campuran)'))}</option>` + opt;
+  h += `<div class="selform"><label for="selKind">${tr('Jenis / layer garis')}</label><select id="selKind">${opt}</select>`;
+  if (one) h += `<label for="selRole">${tr('Peran layer')}</label><select id="selRole">${['wall', 'axial', 'ignore'].map(r => `<option value="${r}"${one.role === r ? ' selected' : ''}>${escapeHtml(tr(ROLE_LABEL[r]))}</option>`).join('')}</select>`;
+  h += `<button type="button" class="btn sm" id="selChain">${tr('Pilih seluruh ruas garis ini')}</button></div>`;
+  h += `<small>${tr('Jenis garis hanya label untuk mengelompokkan dan mencatat. Analisis axial/segmen menghitung semua garis berperan Axial / As jalan dengan cara yang sama.')} ${one ? tr('Peran berlaku untuk seluruh layer.') : ''} ${tr('Delete = hapus, Ctrl+Z = batal.')}</small>`;
+  return h;
+}
+/* pindahkan ruas terpilih ke layer lain ("k:<jenis>" = layer Tambahan – <jenis>, "l:<id>" = layer yang ada) */
+function pathMoveSel(target) {
+  const by = pathSelGroups(); if (!by.size || !target) return;
+  let T = null, created = null;
+  if (target.startsWith('k:')) {
+    const kind = target.slice(2); if (!PATH_KINDS[kind]) return;
+    T = S.layers.find(l => l.added === kind && l.name === pathLayerName(kind));
+    if (!T) { T = addLayer(pathLayerName(kind), [], 'axial', PATH_KINDS[kind].color); T.added = kind; T.addedSrc = []; created = T.id; }
+  } else T = S.layers.find(l => l.id === +target.slice(2));
+  if (!T) return;
+  const before = new Map(), roles = [];
+  const snap = L => { if (!before.has(L.id)) before.set(L.id, L.segs.slice()); };
+  if (created === null) snap(T);
+  if (!T.visible) { roles.push([T.id, T.role]); T.visible = true; }
+  const moved = [], newSel = [];
+  for (const [L, ks] of by) {
+    if (L === T) { ks.forEach(k => newSel.push(T.id + ':' + k)); continue; }
+    snap(L);
+    ks.sort((a, b) => b - a);
+    for (const k of ks) { moved.push(L.segs.slice(k, k + 4)); L.segs.splice(k, 4); }
+    // titik belah milik layer tambahan ikut pindah agar "Ikutkan garis tambahan" tetap benar
+    if (L.added && T.added && L.splitPts && L.splitPts.length) T.splitPts = (T.splitPts || []).concat(L.splitPts.filter(([x, y]) => moved.some(s => (s[0] === x && s[1] === y) || (s[2] === x && s[3] === y))));
+  }
+  for (const s of moved) { newSel.push(T.id + ':' + T.segs.length); T.segs.push(...s); }
+  if (!moved.length) { if (created !== null) S.layers = S.layers.filter(l => l.id !== created); return; }
+  S.undo.push({ type: 'relayer', created, before: Array.from(before, ([id, segs]) => ({ id, segs })), roles });
+  S.planSel = new Set(newSel);
+  pathRefreshSplits();
+  const rs = new Set([T.role, ...Array.from(by.keys(), L => L.role)]);
+  if (rs.has('wall')) geometryChanged('wall');
+  if (rs.has('axial')) geometryChanged('axial');
+  refreshAll();
+  status(`${fmtInt(moved.length)} ruas garis dipindah ke layer "${T.name}". Ctrl+Z = batal.`);
+}
+function pathSetRole(role) {
+  const by = pathSelGroups(); if (by.size !== 1) return;
+  const L = by.keys().next().value; if (L.role === role) return;
+  if (typeof setLayerRole === 'function') { setLayerRole(L.id, role); return; }
+  L.role = role; geometryChanged('all'); refreshAll();
+}
+/* perluas pilihan sepanjang ruas yang bersambung di layer yang sama sampai simpang (≥ 3 ruas) atau ujung */
+function pathSelectChain() {
+  const by = pathSelGroups(); if (!by.size) return;
+  const key = (x, y) => Math.round(x * 1e6) + ',' + Math.round(y * 1e6);
+  const deg = new Map(), at = new Map();   // derajat simpul dihitung dari semua layer berperan sama yang terlihat
+  for (const L of S.layers) {
+    if (!L.visible) continue;
+    for (let k = 0; k < L.segs.length; k += 4) for (const e of [0, 2]) {
+      const q = key(L.segs[k + e], L.segs[k + e + 1]);
+      deg.set(q, (deg.get(q) || 0) + 1);
+      if (!at.has(q)) at.set(q, []); at.get(q).push([L, k]);
+    }
+  }
+  const sel = new Set(S.planSel), stack = [];
+  for (const [L, ks] of by) ks.forEach(k => stack.push([L, k]));
+  while (stack.length) {
+    const [L, k] = stack.pop();
+    for (const e of [0, 2]) {
+      const q = key(L.segs[k + e], L.segs[k + e + 1]);
+      if (deg.get(q) !== 2) continue;
+      for (const [M, j] of at.get(q)) { const id = M.id + ':' + j; if (M === L && !sel.has(id)) { sel.add(id); stack.push([M, j]); } }
+    }
+  }
+  const added = sel.size - S.planSel.size;
+  S.planSel = sel; refreshSelection(); requestDraw();
+  status(added ? `Pilihan diperluas: ${fmtInt(sel.size)} ruas garis.` : 'Tidak ada ruas sambungan lain (garis berhenti di simpang atau ujung).');
+}
+(function pathSelInit() {
+  const box = $('#selInfo'); if (!box) return;
+  box.addEventListener('change', e => {
+    if (e.target.id === 'selKind') pathMoveSel(e.target.value);
+    else if (e.target.id === 'selRole') pathSetRole(e.target.value);
+  });
+  box.addEventListener('click', e => { if (e.target.id === 'selChain') pathSelectChain(); });
 })();

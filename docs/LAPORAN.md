@@ -110,3 +110,24 @@ Kartu **Kesimpulan** di panel kanan selalu menampilkan kesimpulan analisis yang 
 - Cantumkan versi aplikasi yang tertulis di sampul laporan, atribusi OpenStreetMap bila memakai data OSM, dan rujukan metode di daftar pustaka.
 - Simpan proyek (`.srproj.json`) bersama laporan. Proyek menyimpan pengaturan setiap analisis, sehingga laporan bisa disusun ulang dan hasilnya bisa direplikasi.
 - Bila data pengamatan sedikit (< 10 per parameter), sebut hal ini sebagai keterbatasan.
+
+## Koordinat lokasi penelitian (1.16.0)
+
+Laporan memuat bagian **Lokasi penelitian** di bab *Pendahuluan dan data*, supaya lokus studi bisa dicantumkan di artikel:
+
+| Isi | Contoh |
+|---|---|
+| Titik pusat, derajat desimal (lintang, bujur) | -7.792600, 110.365800 |
+| Titik pusat, derajat-menit-detik | 7°47′33,36″ LS, 110°21′56,88″ BT |
+| UTM (WGS 84) | zona 49S (EPSG:32749), E 430.075,4 m, N 9.138.578,0 m |
+| Batas area dianalisis | sudut barat daya dan timur laut (lintang, bujur) |
+| Ukuran dan luas | lebar × tinggi m (ha) |
+| Sistem koordinat | WGS 84; perhitungan pada proyeksi lokal ekuirektangular |
+| Tautan peta | openstreetmap.org |
+
+Disertai **peta lokasi** dua panel (konteks wilayah dan area studi) dari ubin OpenStreetMap. Koordinat juga tertulis di sampul, kalimat bagian Metode, dan baris parameter CSV/PNG.
+
+- Peta dari *Sisipkan peta OSM* atau GeoJSON lintang/bujur: koordinat dihitung otomatis dari titik tengah semua layer yang tampil.
+- Denah tanpa koordinat (DXF bangunan): ketik **lintang, bujur** di dialog Laporan → *Koordinat lokasi*. Cara mudah: klik kanan tempatnya di Google Maps, klik angka koordinat (tersalin), tempel. Koordinat ini ikut tersimpan di file proyek.
+
+UTM dihitung dengan rumus Snyder (1987, *Map Projections — A Working Manual*, USGS PP 1395) dan diuji terhadap PROJ: selisih < 1 mm (`dev/test/lokasi.test.js`).

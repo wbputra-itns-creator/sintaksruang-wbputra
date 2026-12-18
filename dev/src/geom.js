@@ -1057,6 +1057,40 @@ Geo.parseGeoJSON = function (obj, fname) {
 Geo.R_EARTH = 6371008.8;
 Geo.lonLatToLocal = function (lon, lat, o) { const k = Math.PI / 180; return [(lon - o[0]) * k * Geo.R_EARTH * Math.cos(o[1] * k), (lat - o[1]) * k * Geo.R_EARTH]; };
 Geo.localToLonLat = function (x, y, o) { const k = Math.PI / 180; return [o[0] + x / (k * Geo.R_EARTH * Math.cos(o[1] * k)), o[1] + y / (k * Geo.R_EARTH)]; };
+/* ---------- koordinat lokasi untuk laporan (1.16.0) ----------
+   Geo.toUTM: lintang/bujur WGS 84 → UTM (zona, belahan, easting, northing dalam meter).
+   Rumus deret Transverse Mercator: Snyder, J. P. (1987). Map Projections — A Working Manual.
+   USGS Professional Paper 1395, hlm. 60–64 (pers. 8-9 s.d. 8-10, 3-21). k0 = 0,9996, false easting
+   500.000 m, false northing 10.000.000 m di belahan selatan. Elipsoid WGS 84: a = 6.378.137 m,
+   f = 1/298,257223563. Ketelitian < 1 mm di dalam zona (diuji terhadap PROJ/pyproj). Pengecualian zona
+   Norwegia/Svalbard ikut ditangani. */
+Geo.utmZone = function (lon, lat) {
+  let z = Math.floor((lon + 180) / 6) + 1;
+  if (lat >= 56 && lat < 64 && lon >= 3 && lon < 12) z = 32;
+  if (lat >= 72 && lat < 84) { if (lon >= 0 && lon < 9) z = 31; else if (lon >= 9 && lon < 21) z = 33; else if (lon >= 21 && lon < 33) z = 35; else if (lon >= 33 && lon < 42) z = 37; }
+  return Math.min(60, Math.max(1, z));
+};
+Geo.toUTM = function (lon, lat, zone) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const z = zone || Geo.utmZone(lon, lat), lon0 = (z - 1) * 6 - 180 + 3, d = Math.PI / 180;
+  const ph = lat * d, sn = Math.sin(ph), cs = Math.cos(ph), tn = Math.tan(ph);
+  const N = a / Math.sqrt(1 - e2 * sn * sn), T = tn * tn, C = ep2 * cs * cs, A = cs * (lon - lon0) * d;
+  const e4 = e2 * e2, e6 = e4 * e2;
+  const M = a * ((1 - e2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * ph - (3 * e2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.sin(2 * ph)
+    + (15 * e4 / 256 + 45 * e6 / 1024) * Math.sin(4 * ph) - (35 * e6 / 3072) * Math.sin(6 * ph));
+  const x = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+  let y = k0 * (M + N * tn * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+  if (lat < 0) y += 10000000;
+  return { zone: z, hemi: lat < 0 ? 'S' : 'N', easting: x, northing: y, epsg: (lat < 0 ? 32700 : 32600) + z };
+};
+/* derajat desimal → derajat-menit-detik, mis. 7°47′33,36″ LS / S (lat = true untuk lintang) */
+Geo.dms = function (v, isLat, en, dec) {
+  const h = isLat ? (v < 0 ? (en ? 'S' : 'LS') : (en ? 'N' : 'LU')) : (v < 0 ? (en ? 'W' : 'BB') : (en ? 'E' : 'BT'));
+  const p = Math.pow(10, dec == null ? 2 : dec);
+  let t = Math.round(Math.abs(v) * 3600 * p) / p;
+  const D = Math.floor(t / 3600); t -= D * 3600; const Mi = Math.floor(t / 60); const Sx = t - Mi * 60;
+  const sec = Sx.toFixed(dec == null ? 2 : dec); return `${D}°${String(Mi).padStart(2, '0')}′${(Sx < 10 ? '0' : '') + (en ? sec : sec.replace('.', ','))}″ ${h}`;
+};
 // potong ruas ke kotak (Liang–Barsky); kembalikan [x1,y1,x2,y2] atau null
 Geo.clipSeg = function (x1, y1, x2, y2, b) {
   let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;

@@ -1619,6 +1619,100 @@ async def sc_log(b, t):
     t.note(f"VGA {e['settings']['cells']} sel {e['ms'] / 1000:.2f} dtk; jeda macet uji {fz[0]} ms")
     t.fail += [x for x in page.errs if 'galat uji' not in x]; await page.close()   # galat uji memang disengaja
 
+async def sc_relayer(b, t):
+    page = await new_page(b)
+    await page.route(re.compile(r'https://server\.arcgisonline\.com/.*'), lambda r: r.fulfill(status=200, body=PNG, headers={'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*'}))
+    await page.evaluate("""(() => { resetAll(); const o = [110.3658, -7.7926], d = 100 / 111320;
+      const W = (id, tags, pts) => ({ type: 'way', id, tags, geometry: pts.map(p => ({ lat: o[1] + p[1] * d, lon: o[0] + p[0] * d / Math.cos(o[1] * Math.PI / 180) })) });
+      const json = { elements: [W(1, { highway: 'primary' }, [[-1, 0], [0, 0], [1, 0]]), W(2, { highway: 'residential' }, [[0, 0], [0, 1]])] };
+      const res = Geo.parseOverpass(json, { origin: o, cats: new Set(['major', 'minor']), bbox: [o[1] - 2 * d, o[0] - 2 * d, o[1] + 2 * d, o[0] + 2 * d] });
+      return importLayers(res, 'OSM uji'); })()""")
+    await page.wait_for_timeout(300)
+    await page.evaluate("S.view.cx = 0; S.view.cy = 40; S.view.k = 4; requestDraw()")
+    await page.keyboard.press('g')
+    await canvas_click(page, 50, 0.4); await canvas_click(page, 50, 50); await canvas_click(page, -50, 50, dbl=True); await page.wait_for_timeout(200)
+    # 1. klik satu ruas gang dengan alat Pilih → panel Terpilih berisi dropdown jenis & peran
+    await page.keyboard.press('v'); await canvas_click(page, 50, 25); await page.wait_for_timeout(150)
+    r = await page.evaluate("[S.planSel.size, $('#selKind') && $('#selKind').value, $('#selRole') && $('#selRole').value]")
+    t.check(r == [1, 'k:gang', 'axial'], f'panel Terpilih tanpa dropdown jenis/peran {r}')
+    # 2. pilih seluruh ruas: (50,0)-(50,50)-(0,50) bersambung di simpul berderajat 2; berhenti di jalan utama dan di simpang (0,50)
+    await page.click('#selChain'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("S.planSel.size") == 2, 'pilih seluruh ruas: dua ruas gang sebelum simpang tidak terpilih')
+    await page.keyboard.press('Escape'); await canvas_click(page, -25, 50); await page.click('#selChain'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("S.planSel.size") == 1, 'pilih seluruh ruas melewati simpang (0,50)')
+    await page.keyboard.press('Escape'); await page.evaluate("S.planSel = new Set(S.layers.find(l => l.added).segs.map((v, i) => i).filter(i => i % 4 === 0).map(k => S.layers.find(l => l.added).id + ':' + k)); refreshSelection()")
+    # 3. ganti jenis → Jalan lingkungan: garis pindah layer, tetap ditandai tambahan, titik sambung tetap
+    await page.select_option('#selKind', 'k:lingkungan'); await page.wait_for_timeout(200)
+    st = await page.evaluate("S.layers.filter(l => l.added).map(l => [l.added, l.segs.length / 4])")
+    t.check(st == [['gang', 0], ['lingkungan', 3]], f'ganti jenis garis gagal {st}')
+    t.check(await page.evaluate("$('#selKind').value") == 'k:lingkungan' and await page.evaluate("S.planSel.size") == 3, 'pilihan tidak mengikuti garis yang dipindah')
+    await page.evaluate("openStep('stepSeg'); $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change')); $('#segMergeOn').checked = false"); await page.evaluate("runSeg()"); await idle(page)
+    t.check(await page.evaluate("[S.seg.N, Array.from(S.seg.attrs.get('Added Line')).filter(v => v).length]") == [8, 3], 'analisis setelah ganti jenis berubah')
+    html = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
+    t.check('jalan lingkungan' in html, 'laporan tidak memakai jenis baru')
+    # 4. pindah ke layer data OSM → bukan garis tambahan lagi; Ctrl+Z mengembalikan
+    await page.evaluate("setActive('plan'); S.planSel = new Set(S.layers.find(l => l.added === 'lingkungan').segs.map((v, i) => i).filter(i => i % 4 === 0).map(k => S.layers.find(l => l.added === 'lingkungan').id + ':' + k)); refreshSelection()")
+    lid = await page.evaluate("S.layers.find(l => l.name === 'OSM_JALAN_LINGKUNGAN').id")
+    await page.select_option('#selKind', f'l:{lid}'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("[S.layers.find(l => l.id === %d).segs.length / 4, S.layers.filter(l => l.added).reduce((a, l) => a + l.segs.length, 0)]" % lid) == [5, 0], 'pindah ke layer data gagal')
+    await page.keyboard.press('Control+z'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("[S.layers.find(l => l.id === %d).segs.length / 4, S.layers.find(l => l.added === 'lingkungan').segs.length / 4]" % lid) == [2, 3], 'Ctrl+Z tidak mengembalikan pindah layer')
+    # 5. peran layer dari panel Terpilih (berlaku untuk seluruh layer)
+    await canvas_click(page, 25, 50); await page.select_option('#selRole', 'ignore'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("S.layers.find(l => l.added === 'lingkungan').role") == 'ignore', 'peran layer tidak berubah')
+    t.check(await page.evaluate("JSON.stringify(segsByRole('axial'))") == await page.evaluate("JSON.stringify(segsByRole('axial'))") and await page.evaluate("segsByRole('axial').length / 4") == 3, 'peran Abaikan: belahan jalan tidak digabung kembali')
+    await page.select_option('#selRole', 'axial'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("segsByRole('axial').length / 4") == 8, 'peran Axial lagi: titik sambung tidak dipasang lagi')
+    t.fail += page.errs; await page.close()
+
+async def sc_lokasi(b, t):
+    page = await new_page(b)
+    # A. peta bergeoreferensi (OSM tiruan, pusat 110.3658, -7.7926): koordinat otomatis
+    await page.evaluate("""(() => { resetAll(); const o = [110.3658, -7.7926], d = 100 / 111320;
+      const W = (id, tags, pts) => ({ type: 'way', id, tags, geometry: pts.map(p => ({ lat: o[1] + p[1] * d, lon: o[0] + p[0] * d / Math.cos(o[1] * Math.PI / 180) })) });
+      const json = { elements: [W(1, { highway: 'primary' }, [[-1, 0], [0, 0], [1, 0]]), W(2, { highway: 'residential' }, [[0, -1], [0, 0], [0, 1]])] };
+      const res = Geo.parseOverpass(json, { origin: o, cats: new Set(['major', 'minor']), bbox: [o[1] - 2 * d, o[0] - 2 * d, o[1] + 2 * d, o[0] + 2 * d] });
+      return importLayers(res, 'OSM uji'); })()""")
+    await page.wait_for_timeout(300)
+    L = await page.evaluate("(() => { const L = locInfo(); return [L.kind, +L.lat.toFixed(6), +L.lon.toFixed(6), Math.round(L.w), Math.round(L.h)]; })()")
+    t.check(L == ['geo', -7.7926, 110.3658, 200, 200], f'lokasi otomatis salah {L}')
+    await page.evaluate("openStep('stepSeg'); $('#segSrc').value = 'centre'; $('#segSrc').dispatchEvent(new Event('change'))"); await page.evaluate("runSeg()"); await idle(page)
+    await page.evaluate("reportOpen()")
+    for _ in range(150):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    t.check(await page.evaluate("[$('#rpCoord').disabled, $('#rpCoord').value]") == [True, '-7.792600, 110.365800'], 'isian koordinat tidak terisi otomatis untuk peta OSM')
+    html = await page.evaluate('RP.html')
+    sec = html.split('Lokasi penelitian</h2>')[1][:4000] if 'Lokasi penelitian</h2>' in html else ''
+    t.check('7°47′33,36″ LS' in sec and '110°21′56,88″ BT' in sec and '49S' in sec and 'EPSG:32749' in sec, 'bagian Lokasi penelitian tanpa DMS/UTM')
+    t.check('E 430.075,4 m, N 9.138.578,0 m' in sec, 'UTM easting/northing tidak sesuai acuan PROJ (430075,4 / 9138577,95)')
+    t.check('barat daya' in sec and 'ha)' in sec and 'openstreetmap.org/?mlat=-7.792600' in sec, 'batas area / tautan peta tidak ada')
+    t.check(await page.evaluate("!!(RP.locImg && RP.locImg.url.startsWith('data:image/png'))") and 'Peta lokasi: kiri = konteks wilayah' in html, 'peta lokasi tidak dibuat')
+    t.check('Lokasi: -7.792600, 110.365800' in html.split('class="cover"')[1][:1500], 'sampul tanpa koordinat')
+    t.check('Lokasi penelitian berpusat di' in html.split('Pembahasan metode')[1] if 'Pembahasan metode' in html else False, 'bagian Metode tanpa kalimat lokasi')
+    html_en = await page.evaluate("reportBuild(rpOpts(), {}, 'en')")
+    t.check('Study location' in html_en and '7°47′33.36″ S' in html_en and 'UTM zone 49S' in html_en, 'laporan EN tanpa lokasi')
+    await page.click('#rpClose')
+    t.check(any('Lokasi: -7.792600' in l for l in await page.evaluate("exportParamLines('seg')")), 'baris parameter CSV/PNG tanpa lokasi')
+    # B. denah tanpa koordinat: isi manual, salah format → peringatan, tersimpan di proyek
+    await page.evaluate("resetAll(); loadSample('gallery')"); await page.wait_for_timeout(500)
+    await page.evaluate("S.vga || 0"); t.check(await page.evaluate("locInfo()") is None, 'denah DXF dianggap punya lokasi')
+    t.check('tidak memiliki posisi geografis' in await page.evaluate("(() => { RP.lang = 'id'; RP.sec = 1; RP.sub = 0; return locReportSection(); })()"), 'catatan tanpa lokasi tidak muncul')
+    await page.evaluate("$('#reportModal').hidden = false; locSyncUI()")
+    t.check(not await page.evaluate("$('#rpCoord').disabled"), 'isian koordinat terkunci untuk DXF')
+    await page.fill('#rpCoord', '200, 10'); await page.dispatch_event('#rpCoord', 'change'); await page.wait_for_timeout(150)
+    t.check('tidak dikenali' in await toast_last(page) and await page.evaluate("S.locManual") is None, 'koordinat salah tidak ditolak')
+    for txt, exp in [('-0,0263; 109,3425', [-0.0263, 109.3425]), ('-0.026340, 109.342503', [-0.02634, 109.342503]), ('-0.0263,109.3425', [-0.0263, 109.3425]), ('−6,175392 106,827153', [-6.175392, 106.827153])]:
+        v = await page.evaluate(f"locParse({json.dumps(txt)})")
+        t.check(v == exp, f'locParse({txt}) = {v}')
+    await page.fill('#rpCoord', '-0.026340, 109.342503'); await page.dispatch_event('#rpCoord', 'change'); await page.wait_for_timeout(150)
+    sec = await page.evaluate("(() => { RP.lang = 'id'; RP.sec = 1; RP.sub = 0; return locReportSection(); })()")
+    t.check('dimasukkan pengguna' in sec and '0°01′34,82″ LS' in sec and '315.536' in sec, 'lokasi manual tidak masuk laporan')
+    P = await page.evaluate("(() => ({ app: PROJECT_ID, version: APP_VERSION, layers: S.layers.map(l => ({ name: l.name, role: l.role, visible: l.visible, color: l.color, segs: l.segs })), loc: S.locManual, view: S.view }))()")
+    await page.evaluate("P => loadProject(P)", P); await idle(page)
+    t.check(await page.evaluate("S.locManual && S.locManual.lat") == -0.02634, 'koordinat manual tidak tersimpan di proyek')
+    t.fail += page.errs; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -1633,7 +1727,9 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Ekspor untuk publikasi (parameter, SVG, scatter)', sc_export),
              ('Periksa & rapikan jaringan (celah, jembatan, undo, laporan)', sc_netcheck),
              ('Peta satelit + garis sirkulasi tambahan (snap, belah, segmen, undo, laporan)', sc_sirkulasi),
-             ('Log aplikasi (durasi, jeda layar, ditolak, ekspor, laporan)', sc_log)]
+             ('Log aplikasi (durasi, jeda layar, ditolak, ekspor, laporan)', sc_log),
+             ('Ganti jenis/layer garis dari panel Terpilih', sc_relayer),
+             ('Koordinat lokasi penelitian di laporan (otomatis, manual, UTM, peta lokasi)', sc_lokasi)]
 
 async def main():
     async with async_playwright() as p:

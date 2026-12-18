@@ -1,11 +1,11 @@
 {
   "name": "sintaksruang",
-  "version": "1.14.0",
+  "version": "1.16.0",
   "private": true,
   "description": "Analisis space syntax (VGA, isovist, axial, segmen, agen) dan model kinerja urban (UPM) di browser, untuk pembelajaran mahasiswa",
   "scripts": {
     "build": "node dev/build.js",
-    "test": "node dev/test/algo.test.js && node dev/test/validate.test.js && node dev/test/netcheck.test.js",
+    "test": "node dev/test/algo.test.js && node dev/test/validate.test.js && node dev/test/netcheck.test.js && node dev/test/lokasi.test.js",
     "i18n:extract": "node dev/i18n/extract.js",
     "i18n:todo": "node dev/i18n/dict.js --todo",
     "dev": "wrangler dev",
