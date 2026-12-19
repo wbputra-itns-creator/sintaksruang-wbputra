@@ -212,6 +212,7 @@ Dokumen pendukung:
 | [`docs/SOP_UPM.md`](docs/SOP_UPM.md) | SOP 10 tahap model kinerja urban dan regresi |
 | [`docs/TUTORIAL_UCL.md`](docs/TUTORIAL_UCL.md) | tutorial UCL kota dan bangunan, langkah demi langkah |
 | [`docs/SISIPKAN_PETA_OSM.md`](docs/SISIPKAN_PETA_OSM.md) | peta OpenStreetMap |
+| [`docs/BANGUNAN_GOOGLE.md`](docs/BANGUNAN_GOOGLE.md) | bangunan Google Open Buildings: cara pakai, lisensi, validasi |
 | [`docs/PERIKSA_JARINGAN.md`](docs/PERIKSA_JARINGAN.md) | periksa & rapikan jaringan garis (celah, jembatan, kelompok terpisah) sebelum analisis |
 | [`docs/PETA_SATELIT_SIRKULASI.md`](docs/PETA_SATELIT_SIRKULASI.md) | peta latar satelit dan menambah garis sirkulasi (gang, jalan setapak) yang belum ada di OSM |
 | [`docs/LOG_APLIKASI.md`](docs/LOG_APLIKASI.md) | log aplikasi: riwayat perintah dan durasi, ekspor, protokol uji kinerja untuk artikel |
@@ -266,3 +267,5 @@ Fitur SintaksRuang dikembangkan, disesuaikan, dan ditambah oleh **wbputra** berd
 **Lisensi utama merujuk pada aplikasi rujukan utama, depthmapX (UCL Space Syntax).** Mesin analisis (`dev/src/worker.js`, `dev/src/geom.js`, dan bagian agen di `dev/src/app3_analysis.js`) memuat algoritma yang diterjemahkan dari kode sumber depthmapX. Contohnya kuantisasi tulip 1024, aturan pengambilan antrean dan penghitungan Choice segmen, pengacak `pafrand` untuk Choice axial, aturan isi ruang, dan aturan agen *standard*. depthmapX berlisensi **GNU GPL-3.0** (© 2000–2010 UCL, Alasdair Turner; © 2011–2012 Tasos Varoudis; © 2017–2018 Petros Koutsolampros). Karena itu, SintaksRuang juga dirilis dengan **GPL-3.0**. Teks lengkapnya ada di file `LICENSE` (disalin dari `releases/gplv3.txt` di kode sumber depthmapX).
 
 Konsekuensinya, siapa pun boleh memakai, mengubah, dan membagikan aplikasi ini, termasuk untuk kuliah. Namun, versi turunan yang dibagikan juga harus menyertakan kode sumbernya dengan lisensi yang sama. Untuk aplikasi web, cukup dengan membiarkan repo GitHub publik.
+
+**Komponen dan data pihak ketiga.** `public/lib/flatgeobuf-geojson.min.js` adalah library flatgeobuf 4.8.0 (© 2018 Björn Harrtell, BSD-3-Clause, lihat `public/lib/LICENSE-flatgeobuf.txt`), dipakai untuk membaca bangunan Google Open Buildings. Data peta tidak disimpan di repo: OpenStreetMap © kontributor OpenStreetMap (ODbL); Google Open Buildings © Google (CC BY 4.0), dibaca dari salinan VIDA di Source Cooperative (ODbL). Rincian di `docs/BANGUNAN_GOOGLE.md`.

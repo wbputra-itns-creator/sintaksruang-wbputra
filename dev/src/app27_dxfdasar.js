@@ -76,6 +76,7 @@ function dxbReadme(base, P, files) {
   if (osm) {
     L.push(`- OpenStreetMap (© kontributor OpenStreetMap, lisensi ODbL), diunduh ${new Date(osm.time).toLocaleString('id-ID')}`);
     L.push(`  pusat lintang ${(+osm.center[1]).toFixed(6)}, bujur ${(+osm.center[0]).toFixed(6)}; kotak ${osm.width} × ${osm.width} m` + (osm.tiles > 1 ? `; diunduh bertahap ${osm.tiles} petak ±${Math.round(osm.tileM)} m` : '') + `; data: ${(osm.cats || []).join(', ')}`);
+    if (osm.gob) L.push(`- ${gobSourceText(osm.gob, false)}`, '  Bila berkas DXF berisi layer GOOGLE_BANGUNAN dibagikan ulang, cantumkan atribusi di atas dan bagikan dengan lisensi ODbL.');
   }
   if (S.geoRef) {
     L.push(`- Koordinat dalam METER, proyeksi ekuirektangular lokal: titik (0, 0) = lintang ${S.geoRef.origin[1].toFixed(7)}, bujur ${S.geoRef.origin[0].toFixed(7)};`);

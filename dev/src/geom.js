@@ -676,7 +676,9 @@ Geo.dpKeep = function (xs, ys, i0, i1, eps, keep) {
    4. Rantai tertutup (lingkaran) dibelah di titik terjauh dari titik awal; bila hasilnya < 3 ruas,
       lingkaran dibiarkan apa adanya.
    Kolom "Axial Line Ref" segmen gabungan = nomor garis potongan pertamanya.
-   fixed: Set nomor garis induk yang tidak boleh digabung. eps < 0: hanya hitung titik semu. */
+   fixed: Set nomor garis induk yang tidak boleh digabung. eps < 0: hanya hitung titik semu.
+   eps boleh berupa larik per potongan (sejak 1.23.0, simpangan per kelas jalan): satu rantai memakai nilai terkecil
+   di antara potongannya, sehingga jalan sempit yang tersambung ke jalan lebar tidak ikut diluruskan berlebihan. */
 Geo.mergeChains = function (segs, parent, jt, eps, fixed) {
   const N = segs.length >> 2;
   const { nodes, endNode } = Geo.endpointNodes(segs, jt);
@@ -689,23 +691,26 @@ Geo.mergeChains = function (segs, parent, jt, eps, fixed) {
     if (fixed && (fixed.has(parent[a]) || fixed.has(parent[b]))) continue;
     mate[e1] = e2; mate[e2] = e1; pseudo++;
   }
-  if (eps == null || eps < 0) return { pseudo };
-  const tolE = Math.max(eps, jt);
+  const epsArr = eps != null && typeof eps === 'object' ? eps : null;
+  if (!epsArr && (eps == null || eps < 0)) return { pseudo };
+  const tol0 = epsArr ? 0 : Math.max(eps, jt);
   const visited = new Uint8Array(N);
   const out = [], outP = [];
   let chains = 0, joined = 0;
   const px = e => segs[4 * (e >> 1) + 2 * (e & 1)], py = e => segs[4 * (e >> 1) + 2 * (e & 1) + 1];
   const walk = (e0) => {
-    const xs = [px(e0)], ys = [py(e0)], ps = [];
+    const xs = [px(e0)], ys = [py(e0)], ps = [], sIdx = [];
     let e = e0, f;
     for (;;) {
       const s = e >> 1; visited[s] = 1;
-      f = e ^ 1; xs.push(px(f)); ys.push(py(f)); ps.push(parent[s]);
+      f = e ^ 1; xs.push(px(f)); ys.push(py(f)); ps.push(parent[s]); sIdx.push(s);
       const nx = mate[f];
       if (nx < 0 || visited[nx >> 1]) break;
       e = nx;
     }
     const m = ps.length, keep = new Uint8Array(m + 1);
+    let tolE = tol0;
+    if (epsArr) { let mn = Infinity; for (const s of sIdx) mn = Math.min(mn, epsArr[s] >= 0 ? epsArr[s] : 0); tolE = Math.max(mn, jt); }
     const closed = m >= 2 && endNode[e0] === endNode[f];
     if (closed) {
       let k = 1, dm = -1;
@@ -1168,13 +1173,15 @@ Geo.snapEnds = function (segs, ref, tol) {
 };
 /* kategori: fungsi tag -> kunci kategori (atau null) */
 Geo.OSM_CATS = {
-  major: { layer: 'OSM_JALAN_UTAMA', role: 'axial', color: 1, label: 'Jalan utama (arteri, kolektor)' },
-  minor: { layer: 'OSM_JALAN_LINGKUNGAN', role: 'axial', color: 2, label: 'Jalan lokal & lingkungan' },
+  major: { layer: 'OSM_JALAN_UTAMA', role: 'axial', color: 1, label: 'Jalan utama: arteri, kolektor, lokal (OSM primary, secondary, tertiary)' },
+  minor: { layer: 'OSM_JALAN_LINGKUNGAN', role: 'axial', color: 2, label: 'Jalan lingkungan & servis (OSM residential, service)' },
   foot: { layer: 'OSM_JALUR_PEJALAN', role: 'axial', color: 3, label: 'Jalur pejalan kaki & sepeda' },
   building: { layer: 'OSM_BANGUNAN', role: 'wall', color: 8, label: 'Bangunan' },
   water: { layer: 'OSM_AIR', role: 'ignore', color: 5, label: 'Sungai & badan air' },
   rail: { layer: 'OSM_REL', role: 'ignore', color: 9, label: 'Rel kereta' },
-  green: { layer: 'OSM_TAMAN', role: 'ignore', color: 3, label: 'Taman & ruang hijau' }
+  green: { layer: 'OSM_TAMAN', role: 'ignore', color: 3, label: 'Taman & ruang hijau' },
+  /* 1.25.0: bukan data OSM — bangunan Google Open Buildings (Geo.GOB); diunduh terpisah, tidak lewat Overpass */
+  gob: { layer: 'GOOGLE_BANGUNAN', role: 'wall', color: 30, label: 'Bangunan Google Open Buildings' }
 };
 Geo.OSM_HW = {
   major: ['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link'],
@@ -1200,6 +1207,37 @@ Geo.osmLevel = function (cat, t) {
   return isFinite(l) && l !== 0 ? Math.sign(l) : 0;
 };
 /* level layer untuk pemeriksa jaringan: properti level (impor OSM) atau dari nama layer */
+/* kelas jalan OSM (sejak 1.23.0). Tag highway=* di OSM menyatakan FUNGSI jalan, bukan lebarnya.
+   Padanan fungsi jalan Indonesia dan lebar tipikal di bawah adalah PERKIRAAN aplikasi (bisa diubah pengguna di panel
+   Periksa & rapikan); "eps" = simpangan gabung bawaan ≈ setengah lebar tipikal, supaya garis lurus hasil gabungan tetap
+   berada di dalam badan jalan. Bila jalan punya tag width=* (lebar terukur) di OSM, setengah nilai itu yang dipakai. */
+Geo.ROAD_CLASSES = [
+  { k: 'arteri', layer: 'OSM_JALAN_UTAMA', color: '#ff4d4d', label: 'Jalan arteri', osm: 'motorway, trunk, primary', hw: ['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link'], width: '10–14', eps: 6 },
+  { k: 'kolektor', layer: 'OSM_JALAN_KOLEKTOR', color: '#c77dff', label: 'Jalan kolektor', osm: 'secondary', hw: ['secondary', 'secondary_link'], width: '8–10', eps: 5 },
+  { k: 'lokal', layer: 'OSM_JALAN_LOKAL', color: '#4dabf7', label: 'Jalan lokal', osm: 'tertiary', hw: ['tertiary', 'tertiary_link'], width: '7–8', eps: 4 },
+  { k: 'lingkungan', layer: 'OSM_JALAN_LINGKUNGAN', color: '#ffe14d', label: 'Jalan lingkungan', osm: 'residential, unclassified, living_street, road', hw: ['residential', 'unclassified', 'living_street', 'road'], width: '5–7', eps: 3 },
+  { k: 'servis', layer: 'OSM_JALAN_SERVIS', color: '#e8eef7', label: 'Jalan servis / akses', osm: 'service', hw: ['service'], width: '3–5', eps: 2 },
+  { k: 'pejalan', layer: 'OSM_JALUR_PEJALAN', color: '#4dff6a', label: 'Jalur pejalan kaki, sepeda & gang', osm: 'footway, path, pedestrian, steps, cycleway, track, corridor', hw: ['pedestrian', 'footway', 'path', 'steps', 'cycleway', 'corridor', 'track'], width: '1,5–3', eps: 1 }
+];
+Geo.roadClassOfHw = function (hw) { return Geo.ROAD_CLASSES.find(c => c.hw.includes(hw)) || null; };
+Geo.roadClass = function (k) { return Geo.ROAD_CLASSES.find(c => c.k === k) || null; };
+/* kelas jalan sebuah layer: properti L.cls (OSM sejak 1.23.0), atau dari nama layer OSM lama */
+Geo.layerClass = function (L) {
+  if (!L) return null;
+  if (L.cls && Geo.roadClass(L.cls)) return L.cls;
+  const n = String(L.name || '').toUpperCase().replace(/ \(RAPI\)$/, '').replace(/_(JEMBATAN|TEROWONGAN)$/, '');
+  const c = Geo.ROAD_CLASSES.find(c => c.layer === n);
+  return c ? c.k : null;
+};
+/* lebar terukur dari tag OSM width=* / est_width=* dalam meter (NaN bila tidak ada atau bukan meter) */
+Geo.osmWidth = function (t) {
+  for (const key of ['width', 'est_width']) {
+    const v = t && t[key]; if (!v) continue;
+    const m = String(v).trim().replace(',', '.').match(/^([0-9]+(?:\.[0-9]+)?)\s*(m|meter|meters)?$/i);
+    if (m) { const w = parseFloat(m[1]); if (w > 0 && w <= 100) return w; }
+  }
+  return NaN;
+};
 Geo.layerLevel = function (L) {
   if (L && (L.level === 1 || L.level === -1)) return L.level;
   const n = String((L && L.name) || '').toUpperCase();
@@ -1273,21 +1311,24 @@ Geo.parseOverpass = function (json, opt) {
   const sw = Geo.lonLatToLocal(bb[1], bb[0], o), ne = Geo.lonLatToLocal(bb[3], bb[2], o);
   const box = [sw[0], sw[1], ne[0], ne[1]];
   const layers = new Map(), counts = {};
-  const add = (cat, geom, lv) => {
+  const add = (cat, geom, lv, tags) => {
     if (!geom || geom.length < 2) return;
     const C = Geo.OSM_CATS[cat];
+    // jalan: satu layer per kelas jalan (tag highway), lihat Geo.ROAD_CLASSES
+    const RC = ['major', 'minor', 'foot'].includes(cat) && tags ? Geo.roadClassOfHw(tags.highway) : null;
     // jembatan/terowongan disimpan di layer sendiri (…_JEMBATAN / …_TEROWONGAN) agar pemeriksa jaringan
     // tahu bahwa persilangannya dengan jalan lain BUKAN simpang (lihat netcheck.js, Geo.layerLevel)
-    const name = C.layer + (lv > 0 ? '_JEMBATAN' : lv < 0 ? '_TEROWONGAN' : '');
-    if (!layers.has(name)) layers.set(name, { name, segs: [], color: C.color, role: C.role, level: lv || 0 });
-    const out = layers.get(name).segs;
+    const name = (RC ? RC.layer : C.layer) + (lv > 0 ? '_JEMBATAN' : lv < 0 ? '_TEROWONGAN' : '');
+    if (!layers.has(name)) layers.set(name, Object.assign({ name, segs: [], color: RC ? RC.color : C.color, role: C.role, level: lv || 0 }, RC ? { cls: RC.k, wid: [] } : {}));
+    const LL = layers.get(name), out = LL.segs;
+    const w = RC ? Geo.osmWidth(tags) : NaN;
     let prev = null;
     for (const p of geom) {
       if (!p || !isFinite(p.lat) || !isFinite(p.lon)) { prev = null; continue; }
       const q = Geo.lonLatToLocal(p.lon, p.lat, o);
       if (prev && (prev[0] !== q[0] || prev[1] !== q[1])) {
         const c = Geo.clipSeg(prev[0], prev[1], q[0], q[1], box);
-        if (c && (c[0] !== c[2] || c[1] !== c[3])) out.push(c[0], c[1], c[2], c[3]);
+        if (c && (c[0] !== c[2] || c[1] !== c[3])) { out.push(c[0], c[1], c[2], c[3]); if (LL.wid) LL.wid.push(w); }
       }
       prev = q;
     }
@@ -1295,14 +1336,123 @@ Geo.parseOverpass = function (json, opt) {
   for (const el of (json && json.elements) || []) {
     const cat = Geo.osmCategory(el.tags);
     if (!cat || !cats.has(cat)) continue;
-    if (el.type === 'way') { add(cat, el.geometry, Geo.osmLevel(cat, el.tags)); counts[cat] = (counts[cat] || 0) + 1; }
+    if (el.type === 'way') { add(cat, el.geometry, Geo.osmLevel(cat, el.tags), el.tags); counts[cat] = (counts[cat] || 0) + 1; }
     else if (el.type === 'relation' && Array.isArray(el.members)) {
-      for (const m of el.members) if (m.type === 'way' && m.geometry) add(cat, m.geometry);
+      for (const m of el.members) if (m.type === 'way' && m.geometry) add(cat, m.geometry, 0, el.tags);
       counts[cat] = (counts[cat] || 0) + 1;
     }
   }
   for (const [k, L] of layers) if (!L.segs.length) layers.delete(k);
   return { layers, geographic: true, origin: o, counts, osm: true, units: 6 };
+};
+
+/* ---------- 1.25.0: Google Open Buildings (bangunan hasil deteksi citra satelit) ----------
+   Sumber: Google Open Buildings v3 (Sirko dkk., 2021; https://sites.research.google/open-buildings/), lisensi CC BY 4.0.
+   Aplikasi membacanya dari salinan berformat FlatGeobuf yang disusun VIDA di Source Cooperative
+   (https://source.coop/vida/google-microsoft-open-buildings, lisensi ODbL v1.0): berkas per negara dengan indeks
+   ruang (packed Hilbert R-tree), sehingga browser cukup mengambil potongan berkas di dalam kotak area (HTTP Range),
+   tanpa server perantara. Server Google sendiri tidak mengizinkan akses langsung dari browser (tanpa CORS) dan
+   berkasnya berupa CSV gzip ratusan MB per sel S2. */
+Geo.GOB = {
+  layer: 'GOOGLE_BANGUNAN', role: 'wall', color: 30,
+  /* berkas per negara (kode ISO 3 huruf); IDN = Indonesia */
+  url: iso => `https://data.source.coop/vida/google-microsoft-open-buildings/flatgeobuf/by_country/country_iso=${iso}/${iso}.fgb`,
+  confMin: 0.65,   // ambang terendah yang dirilis Google v3 (presisi ±80%); 0,70 ±85%, 0,75 ±90% (lihat FAQ Open Buildings)
+  attr: 'Google Open Buildings (CC BY 4.0) via VIDA/Source Cooperative (ODbL)'
+};
+/* fitur GeoJSON (Polygon/MultiPolygon, [bujur, lintang]) → poligon bangunan Google.
+   Hanya bf_source = "google" (berkas VIDA juga memuat bangunan Microsoft) dan confidence ≥ minConf.
+   Hasil: [{ id, rings: [[[lon, lat], …], …], conf, area }] */
+Geo.gobPolys = function (features, minConf) {
+  const out = [], mc = minConf == null ? Geo.GOB.confMin : minConf;
+  for (const f of features || []) {
+    const p = f && f.properties || {};
+    if (p.bf_source && p.bf_source !== 'google') continue;
+    const c = p.confidence == null ? null : +p.confidence;
+    if (c != null && c < mc - 1e-12) continue;
+    const g = f.geometry; if (!g) continue;
+    const rings = g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? [].concat(...g.coordinates) : null;
+    if (!rings || !rings.length) continue;
+    out.push({ id: f.id, rings, conf: c, area: p.area_in_meters == null ? null : +p.area_in_meters });
+  }
+  return out;
+};
+/* cincin poligon bangunan OSM ([[lon, lat], …]) dari elemen Overpass "out geom" (way & relation building) */
+Geo.osmBuildingRings = function (elements) {
+  const out = [];
+  const ring = geom => { const r = (geom || []).filter(p => p && isFinite(p.lat) && isFinite(p.lon)).map(p => [p.lon, p.lat]); if (r.length >= 3) out.push(r); };
+  for (const el of elements || []) {
+    if (Geo.osmCategory(el.tags) !== 'building') continue;
+    if (el.type === 'way') ring(el.geometry);
+    else if (el.type === 'relation' && Array.isArray(el.members)) for (const m of el.members) if (m.type === 'way' && m.role !== 'inner') ring(m.geometry);
+  }
+  return out;
+};
+/* titik di dalam cincin (ray casting, aturan genap-ganjil) */
+Geo.pointInRing = function (x, y, r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+/* titik berat luas cincin (rumus shoelace); cincin tanpa luas → rata-rata titik */
+Geo.ringCentroid = function (r) {
+  let a = 0, cx = 0, cy = 0;
+  const x0 = r[0][0], y0 = r[0][1];   // digeser ke titik pertama agar presisi lintang/bujur terjaga
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const xi = r[i][0] - x0, yi = r[i][1] - y0, xj = r[j][0] - x0, yj = r[j][1] - y0, f = xj * yi - xi * yj;
+    a += f; cx += (xj + xi) * f; cy += (yj + yi) * f;
+  }
+  if (Math.abs(a) < 1e-30) { let sx = 0, sy = 0; for (const p of r) { sx += p[0]; sy += p[1]; } return [sx / r.length, sy / r.length]; }
+  return [x0 + cx / (3 * a), y0 + cy / (3 * a)];
+};
+/* mode "OSM dilengkapi Google": bangunan Google dibuang bila tumpang tindih dengan bangunan OSM, yaitu
+   titik berat bangunan Google ada di dalam bangunan OSM, ATAU titik berat bangunan OSM ada di dalam bangunan Google.
+   Pencarian dipercepat dengan kisi ±0,0005° (±55 m). Hasil: { kept, dropped } */
+Geo.gobDropOverlap = function (gPolys, osmRings) {
+  if (!osmRings || !osmRings.length) return { kept: gPolys.slice(), dropped: 0 };
+  const C = 0.0005, key = (i, j) => i + ',' + j, grid = new Map();
+  const put = (bx0, by0, bx1, by1, v) => {
+    for (let i = Math.floor(bx0 / C); i <= Math.floor(bx1 / C); i++) for (let j = Math.floor(by0 / C); j <= Math.floor(by1 / C); j++) {
+      const k = key(i, j); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(v);
+    }
+  };
+  const bbox = r => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of r) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; } return [x0, y0, x1, y1]; };
+  const O = osmRings.map(r => ({ r, b: bbox(r), c: Geo.ringCentroid(r) }));
+  O.forEach(o => put(o.b[0], o.b[1], o.b[2], o.b[3], o));
+  const kept = []; let dropped = 0;
+  for (const g of gPolys) {
+    const outer = g.rings[0], gb = bbox(outer), gc = Geo.ringCentroid(outer), seen = new Set();
+    let hit = false;
+    for (let i = Math.floor(gb[0] / C); i <= Math.floor(gb[2] / C) && !hit; i++) for (let j = Math.floor(gb[1] / C); j <= Math.floor(gb[3] / C) && !hit; j++) {
+      for (const o of grid.get(key(i, j)) || []) {
+        if (seen.has(o)) continue; seen.add(o);
+        if (o.b[2] < gb[0] || o.b[0] > gb[2] || o.b[3] < gb[1] || o.b[1] > gb[3]) continue;
+        if (Geo.pointInRing(gc[0], gc[1], o.r) || Geo.pointInRing(o.c[0], o.c[1], outer)) { hit = true; break; }
+      }
+    }
+    if (hit) dropped++; else kept.push(g);
+  }
+  return { kept, dropped };
+};
+/* poligon Google → layer garis (meter lokal, titik asal o), dipotong ke bbox [s, w, n, e] seperti data OSM */
+Geo.gobToLayer = function (polys, o, bb) {
+  const sw = Geo.lonLatToLocal(bb[1], bb[0], o), ne = Geo.lonLatToLocal(bb[3], bb[2], o), box = [sw[0], sw[1], ne[0], ne[1]];
+  const segs = [];
+  for (const g of polys) for (const r of g.rings) {
+    let prev = null;
+    for (const p of r) {
+      const q = Geo.lonLatToLocal(p[0], p[1], o);
+      if (prev && (prev[0] !== q[0] || prev[1] !== q[1])) {
+        const c = Geo.clipSeg(prev[0], prev[1], q[0], q[1], box);
+        if (c && (c[0] !== c[2] || c[1] !== c[3])) segs.push(c[0], c[1], c[2], c[3]);
+      }
+      prev = q;
+    }
+  }
+  return { name: Geo.GOB.layer, segs, color: Geo.GOB.color, role: Geo.GOB.role, level: 0 };
 };
 
 /* ---------- teks / CSV: x1,y1,x2,y2 per baris ---------- */

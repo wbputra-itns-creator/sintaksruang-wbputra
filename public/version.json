@@ -1,12 +1,19 @@
 {
-  "version": "1.22.0",
-  "build": "3ee5ec29ea0d",
+  "version": "1.25.0",
+  "build": "fd9463bcf0f6",
   "date": "Desember 2026",
   "notes": [
-    "Periksa & rapikan jaringan → Kelompok terpisah: klik satu kelompok di daftar tidak lagi memindahkan/zoom peta. Tampilan tetap seperti sebelumnya (mis. tampilan penuh), dan seluruh garis kelompok itu berpendar oranye terus-menerus sehingga Anda bisa memperbesar sendiri dan memeriksa sambungan tiap garis.",
-    "Klik temuan lain (celah, persilangan, garis ganda) tetap memperbesar ke lokasinya seperti sebelumnya."
+    "Bangunan Google Open Buildings di File → Sisipkan peta OSM: jejak bangunan hasil deteksi citra satelit Google (CC BY 4.0) masuk ke layer GOOGLE_BANGUNAN dengan peran Dinding. Di banyak kota Indonesia data ini jauh lebih lengkap daripada bangunan OSM.",
+    "Data dibaca langsung dari browser (salinan FlatGeobuf VIDA di Source Cooperative): hanya potongan di dalam kotak area yang diambil. Tidak ada server perantara, dan denah Anda tidak dikirim ke mana pun.",
+    "Atribusi otomatis di pojok peta, ekspor PNG/SVG/CSV, ZIP gambar dasar depthmapX, dan laporan A4 (kalimat sumber data, bagian Metode, dan daftar pustaka Sirko dkk. 2021 & VIDA 2024).",
+    "Pilih garis yang tersambung: klik satu garis jalan dengan alat Pilih → pilihan kecil Garis ini saja / Semua yang tersambung. Panel Terpilih menunjukkan apakah kelompok itu kelompok utama atau terpisah (dengan celah terpendek, garis putus-putus oranye), lalu menawarkan Hapus kelompok ini atau Sambungkan ke kelompok utama. Keputusan tetap di tangan pengguna; Ctrl+Z membatalkan."
   ],
   "notes_en": [
-    "Network check: clicking a \"Separate group\" no longer zooms to it; the view stays as it is and the group's lines glow orange continuously so you can zoom in yourself and inspect each connection. Click again to turn it off; double-click to zoom to the group"
+    "New: Google Open Buildings in \"Insert OSM map\". Building footprints detected from satellite imagery (CC BY 4.0) go to layer GOOGLE_BANGUNAN (role Wall); usually far more complete than OSM buildings in Indonesia",
+    "Options: minimum confidence (0.65–0.80) and, when OSM buildings are also ticked, Google only where there is no OSM building (default) or take all",
+    "Read directly in the browser from the VIDA FlatGeobuf copy on Source Cooperative (only the part inside the area is fetched); your plan is not sent anywhere",
+    "Attribution is added automatically to the map corner, PNG/SVG/CSV exports, the depthmapX base-drawing ZIP and the A4 report (with references)",
+    "Network check panel: fold it (▾), move it to the other side (⇆) or drag it by its header so it no longer covers the tools behind it",
+    "Select connected lines: click a street line and choose \"This line only\" or \"Everything connected\"; the Selected panel shows whether it is the main or a separate component and offers Delete or Connect to the main component (undoable)"
   ]
 }

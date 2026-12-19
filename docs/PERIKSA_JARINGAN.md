@@ -6,6 +6,7 @@ Analisis axial dan segmen hanya benar bila **gambarnya** benar. Garis yang berhe
 
 1. Buka denah DXF, contoh *Jaringan jalan*, atau *Sisipkan peta OSM*. Pastikan layer garis berperan **Axial / As jalan**.
 2. Klik **🔍 Periksa jaringan** di panel 3 (Axial) atau 4 (Segmen), atau *Alat → Periksa & rapikan jaringan garis…*. Panel muncul di kanan; peta tetap terlihat.
+   Bila panel menutupi alat yang Anda perlukan (sejak 1.25.0): **▾** melipat panel sehingga hanya kepalanya yang tampil (penanda di peta tetap ada); **⇆** memindahkan panel ke sisi kiri/kanan layar; **seret kepala panel** untuk menggesernya ke mana saja; **klik ganda kepala panel** untuk mengembalikannya ke posisi semula. Sisi dan lipatan diingat di perangkat.
 3. Baca **status**: ✔ *Siap*, ⚠ *Siap dengan catatan*, atau ✖ *Belum siap*, beserta alasannya.
 4. Klik baris temuan untuk melihat lokasinya di peta. Hilangkan centang bila temuan itu memang disengaja (mis. jalan buntu yang memang berhenti dekat jalan lain).
 5. Di **Rapikan otomatis**, pilih perbaikan, klik **👁 Pratinjau** (garis hijau = hasil), lalu **✔ Terapkan**.
@@ -67,6 +68,51 @@ Jalan OSM adalah garis tengah jalan. Setiap belokan kecil menjadi garis tersendi
 - bila tetap memakai axial, centang **Gabungkan potongan segaris** di panel perapian (Douglas–Peucker, simpangan maks. 1 m), lalu sebutkan langkah ini di metode penelitian.
 
 Jalan penghubung antar kampung sering berupa `track`/`path` (kategori *Jalur pejalan kaki & sepeda*). Bila tidak ikut diunduh, kampung tampak sebagai kelompok terpisah. Itu bukan salah gambar: unduh kategori tersebut, atau perluas kotak area.
+
+## Pilih garis yang tersambung (sejak 1.25.0)
+
+Dengan alat **Pilih (V)** di tab Denah, klik satu garis Axial / As jalan. Pilihan kecil akan muncul:
+
+- **Garis ini saja**: hanya garis yang diklik yang dipilih, seperti sebelumnya.
+- **Semua yang tersambung**: semua garis yang tersambung dengan garis itu dipilih, sehingga terlihat sampai mana garis tersebut terhubung.
+
+Panel **Terpilih** lalu menampilkan beberapa hal:
+
+- jumlah garis dan panjang kelompok;
+- apakah kelompok ini kelompok utama atau **terpisah** dari kelompok utama;
+- tombol **Hapus kelompok ini**;
+- tombol **Sambungkan ke kelompok utama**. Tombol ini menambah satu garis lurus pada celah terpendek. Celah itu digambar putus-putus oranye di peta sebelum Anda memutuskan. Pada model As jalan, garis sasaran juga dipecah di titik sambung.
+
+"Tersambung" dihitung dengan aturan yang sama dengan pemeriksaan jaringan. Pilih aturan *Axial* (bersilangan/bersentuhan) atau *As jalan* (hanya di titik simpul) di panel Terpilih.
+
+Aplikasi tidak menebak sambungan yang jauh, jadi keputusan tetap di tangan pengguna. Periksa di citra satelit atau di lapangan bila ragu. Ctrl+Z membatalkan.
+
+Pilihan kecil bisa dimatikan lewat kotak "jangan tampilkan lagi". Tombolnya tetap ada di panel Terpilih.
+
+## Gabungkan potongan segaris: simpangan per kelas jalan (sejak 1.23.0)
+
+Data OSM memotong jalan berkelok menjadi banyak garis pendek. Titik tempat dua potongan bertemu tanpa jalan lain disebut **titik semu**. Pada analisis axial setiap potongan menjadi satu garis axial, sehingga satu jalan berkelok bisa menambah banyak langkah kedalaman. Centang **Gabungkan potongan segaris** untuk meluruskannya (penyederhanaan Douglas–Peucker, `Geo.mergeChains`).
+
+**Simpangan maks.** = seberapa jauh garis lurus hasil gabungan boleh menyimpang dari as jalan asli. Aturan praktis: **± setengah lebar jalan**, supaya garis lurus tetap berada di dalam badan jalan (garis pandang yang tidak menembus bangunan). Contoh: jalan 12 m → 6 m.
+
+| Kelas jalan (layer) | Tag OSM `highway` | Lebar tipikal* | Simpangan bawaan* |
+|---|---|---|---|
+| Jalan arteri (`OSM_JALAN_UTAMA`) | motorway, trunk, primary | ± 10–14 m | 6 m |
+| Jalan kolektor (`OSM_JALAN_KOLEKTOR`) | secondary | ± 8–10 m | 5 m |
+| Jalan lokal (`OSM_JALAN_LOKAL`) | tertiary | ± 7–8 m | 4 m |
+| Jalan lingkungan (`OSM_JALAN_LINGKUNGAN`) | residential, unclassified, living_street, road | ± 5–7 m | 3 m |
+| Jalan servis / akses (`OSM_JALAN_SERVIS`) | service | ± 3–5 m | 2 m |
+| Jalur pejalan kaki, sepeda & gang (`OSM_JALUR_PEJALAN`) | footway, path, pedestrian, steps, cycleway, track, corridor | ± 1,5–3 m | 1 m |
+| Garis tambahan: Gang / Jalan setapak / Jalan lingkungan / Jalan kendaraan | — | 1,5–3 / 1–2 / 5–7 / 7–8 m | 1 / 1 / 3 / 4 m |
+| Garis tanpa kelas (denah CAD, layer lain) | — | — | kotak "simpangan maks." (3 m untuk OSM/bergeoreferensi model axial, 1 untuk lainnya) |
+
+\* **Perkiraan aplikasi, bukan data OSM.** Tag `highway` menyatakan fungsi jalan, bukan lebarnya, dan padanan dengan fungsi jalan Indonesia juga perkiraan. Angka simpangan bisa diubah di tabel panel (disimpan di perangkat). Bila jalan punya tag OSM `width` (meter), **setengah lebar terukur** itu yang dipakai. Bila satu rantai potongan mencakup dua kelas, dipakai simpangan terkecil.
+
+Di peta: **titik oranye penuh** = titik semu yang akan hilang; **lingkaran oranye kosong** = belokan nyata (lebih besar dari simpangan) yang tetap menjadi batas garis. Pada pratinjau, garis asli yang diganti digambar **oranye putus-putus** di bawah garis hijau hasil.
+
+**Sisa titik semu setelah digabung itu wajar.** Belokan yang lebih besar dari simpangan memang menghalangi pandangan, jadi setiap potongannya tetap satu garis axial dan tetap tersambung ujung ke ujung ke garis sebelahnya. Keterhubungan jalan tidak hilang. Tabel per kelas memperlihatkan bahwa semua layer diperlakukan dengan aturan yang sama.
+
+Nilai simpangan yang dipakai (per kelas) dan pernyataan bahwa nilainya asumsi tercatat di bab **Kesiapan data jaringan** pada laporan, sehingga bisa dikutip di metode penelitian.
 
 ## Pemeriksaan otomatis sebelum analisis
 

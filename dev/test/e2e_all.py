@@ -2081,6 +2081,274 @@ async def sc_zoom_extend(b, t):
     t.check(r2, 'Ctrl+Z tidak mengembalikan peta sebelum dilengkapi')
     t.fail += page.errs; await page.close()
 
+async def sc_netmerge(b, t):
+    """1.23.0: saran gabung titik semu (oranye), simpangan per kelas jalan OSM (bisa diubah), tag width, pratinjau, sisa belokan nyata, nama kelas di layer/alat gambar"""
+    page = await new_page(b)
+    await page.evaluate("localStorage.removeItem('sr_cls_eps')")
+    await page.evaluate("""(() => { resetAll(); const o = [110.3658, -7.7926], d = 1 / 111320;
+      const W = (id, pts, hw, w) => ({ type: 'way', id, tags: Object.assign({ highway: hw || 'residential' }, w ? { width: w } : {}), geometry: pts.map(p => ({ lat: o[1] + p[1] * d, lon: o[0] + p[0] * d / Math.cos(o[1] * Math.PI / 180) })) });
+      const json = { elements: [W(1, [[0, 0], [100, 0], [200, 0]]), W(2, [[0, 100], [100, 102.5], [200, 100]]), W(3, [[0, 200], [100, 230], [200, 200], [300, 230]]), W(4, [[-20, -10], [-20, 210]]),
+        W(5, [[0, 300], [100, 304.5], [200, 300]], 'primary'), W(6, [[0, 400], [100, 404.5], [200, 400]], 'footway'), W(7, [[0, 500], [100, 504.5], [200, 500]], 'footway', '10')] };
+      const res = Geo.parseOverpass(json, { origin: o, cats: new Set(['major', 'minor', 'foot']), bbox: [o[1] - 900 * d, o[0] - 900 * d, o[1] + 900 * d, o[0] + 900 * d] });
+      return importLayers(res, 'OSM uji'); })()""")
+    await page.wait_for_timeout(300)
+    # nama kelas di daftar layer
+    lt = await page.inner_text('#layerList')
+    t.check('Jalan arteri ± 10–14 m' in lt and 'Jalan lingkungan ± 5–7 m' in lt, f'kelas jalan tidak tampil di daftar layer: {lt[:200]}')
+    await page.evaluate("openStep('stepAxial')"); await page.click('#btnNetAx'); await page.wait_for_timeout(300)
+    # titik semu: 1 (lurus) + 1 (2,5 m) + 2 (30 m) lingkungan; 1 arteri (4,5 m); 1 pejalan (4,5 m); 1 pejalan ber-width 10 m
+    r = await page.evaluate("[NET.R.pseudo, $('#netMergeEps').value, NET.mp.total, NET.mp.n, NET.mp.cls, Object.fromEntries([...NET.mp.byC].map(([k, o]) => [k, [o.n, o.total]]))]")
+    t.check(r[0] == 7 and r[1] == '3' and r[2] == 7 and r[3] == 4 and r[4] and r[5] == {'lingkungan': [2, 4], 'arteri': [1, 1], 'pejalan': [0, 1], 'w': [1, 1]}, f'saran per kelas {r}')
+    hint = await page.inner_text('#netMergeHint')
+    t.check('Titik oranye penuh' in hint and 'Perkiraan aplikasi' in hint and 'Lebar terukur dari OSM' in hint, 'tabel kelas / catatan perkiraan tidak tampil')
+    t.check('4 dari 7 titik semu masih bisa diluruskan' in await page.inner_text('#netStatus'), 'status tanpa jumlah saran')
+    # ubah simpangan kelas pejalan → 5 m: titik pejalan ikut digabung, disimpan di perangkat
+    await page.fill('#netMergeHint input[data-cls="pejalan"]', '5'); await page.press('#netMergeHint input[data-cls="pejalan"]', 'Enter')
+    await page.evaluate("$('#netMergeHint input[data-cls=\"pejalan\"]') && $('#netMergeHint input[data-cls=\"pejalan\"]').dispatchEvent(new Event('change', { bubbles: true }))")
+    await page.wait_for_timeout(200)
+    r = await page.evaluate("[NET.mp.n, JSON.parse(localStorage.getItem('sr_cls_eps') || '{}').pejalan]")
+    t.check(r == [5, 5], f'ubah simpangan kelas {r}')
+    await page.click('#netFixMerge'); await page.wait_for_timeout(100)
+    await page.click('#netPreview'); await page.wait_for_timeout(250)
+    r = await page.evaluate("[NET.prev.mergeInfo.joined, NET.prev.goneNodes.length, NET.prev.gone.length, NET.prev.ch.clsEps]")
+    t.check(r[0] == 5 and r[1] == 5 and r[2] == 10 and r[3].get('pejalan') == 5 and r[3].get('w') == 'width/2', f'pratinjau oranye {r}')
+    t.check('oranye = garis asli yang diganti' in await page.inner_text('#netPrevInfo'), 'legenda pratinjau tanpa oranye')
+    shot = await page.screenshot()
+    orange = sum(1 for px in Image.open(io.BytesIO(shot)).convert('RGB').get_flattened_data() if abs(px[0] - 0xf7) < 18 and abs(px[1] - 0x67) < 18 and abs(px[2] - 0x07) < 18)
+    t.check(orange > 40, f'penanda oranye tidak tergambar di peta ({orange} px)')
+    await page.click('#netApply'); await page.wait_for_timeout(300)
+    r = await page.evaluate("[NET.mp && NET.mp.total, NET.mp && NET.mp.n, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).map(l => l.cls).sort().join(','), S.osmW.size]")
+    t.check(r[0] == 2 and r[1] == 0 and r[2] == 'arteri,lingkungan,pejalan' and r[3] >= 2, f'setelah gabung {r}')
+    t.check('belokan nyata' in await page.inner_text('#netStatus'), 'sisa titik semu tidak dijelaskan sebagai belokan nyata')
+    # laporan mencatat asumsi simpangan per kelas
+    rep = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
+    t.check('Simpangan per kelas jalan' in rep and 'bukan data OpenStreetMap' in rep, 'laporan tanpa asumsi simpangan per kelas')
+    # proyek: kelas & lebar ikut tersimpan
+    r = await page.evaluate("(() => { const P = projectObject(); return [P.layers.filter(l => l.cls).length, (P.osmW || []).length]; })()")
+    t.check(r[0] >= 3 and r[1] >= 2, f'kelas/lebar tidak tersimpan di proyek {r}')
+    # alat gambar & panel Terpilih: penjelasan kelas
+    await page.evaluate("openStep('stepPlan')"); await page.wait_for_timeout(100)
+    t.check('Lebar tipikal ± 1,5–3 m' in await page.evaluate("$('#pathKindDesc').textContent"), 'penjelasan jenis garis di alat gambar tidak tampil')
+    await page.evaluate("localStorage.removeItem('sr_cls_eps')")
+    t.fail += page.errs; await page.close()
+
+async def sc_riset(b, t):
+    """Bantuan → Kuesioner & tes penelitian (1.24.0): ?kelas & ?riset, kode peserta anonim, tautan Google Form berisi isian awal, ringkasan log, ID/EN."""
+    page = await new_page(b)
+    await page.goto(URL + '?kelas=ARS-2026A<x>&riset=1'); await page.wait_for_timeout(1200)
+    t.check(await page.evaluate("!document.querySelector('#helpModal').hidden && !!document.querySelector('#helpBody .rsPage')"), '?riset=1 tidak membuka halaman kuesioner')
+    t.check(await page.evaluate("document.querySelector('#rsKelas').value") == 'ARS-2026Ax', 'kode kelas dari alamat tidak terbaca/dibersihkan')
+    # belum diatur: tombol nonaktif + penjelasan
+    t.check(await page.evaluate("[...document.querySelectorAll('[data-rsform]')].every(b => b.disabled) && !!document.querySelector('.rsPage .warn')"), 'tanpa riset_config tombol harus nonaktif + ada penjelasan')
+    # menu Bantuan punya item baru
+    t.check(await page.evaluate("MENU_DEFS[MENU_DEFS.length - 1].items().some(i => i && i.act && String(i.act).includes('riset'))"), 'item menu Bantuan tidak ada')
+    # atur formulir tiruan
+    await page.evaluate("""window.SR_RISET = { pre: { url: 'https://docs.google.com/forms/d/e/PRE/viewform', kode: 'entry.11', kelas: 'entry.12', versi: 'entry.13' },
+        post: { url: 'https://docs.google.com/forms/d/e/POST/viewform', kode: 'entry.21', kelas: 'entry.22', versi: 'entry.23' },
+        sus: { url: 'https://docs.google.com/forms/d/e/SUS/viewform?usp=sf_link', kode: 'entry.31', kelas: 'entry.32', versi: 'entry.33', log: 'entry.34' } };
+        window._opened = []; window.open = (u) => { window._opened.push(u); return null; }; RS.render(); 0""")
+    await page.click('[data-rsform=pre]'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("window._opened.length") == 0, 'formulir terbuka tanpa kode peserta')
+    # buat kode dari tiga isian
+    await page.fill('#rsIbu', 'Siti'); await page.fill('#rsTgl', '7'); await page.fill('#rsHp', '0812-8215'); await page.click('#rsBuat'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("document.querySelector('#rsKode').value") == 'SI0715', 'kode peserta salah (harus SI0715)')
+    t.check(await page.evaluate("document.querySelector('#rsIbu').value + document.querySelector('#rsTgl').value + document.querySelector('#rsHp').value") == '', 'isian asal kode tidak dihapus dari layar')
+    st = await page.evaluate("localStorage.getItem('sr_riset_v1')")
+    t.check('SI0715' in st and 'Siti' not in st and '8215' not in st, f'yang disimpan bukan hanya kode: {st}')
+    # tidak sah → tidak disimpan
+    t.check(await page.evaluate("RS.buatKode('S', 7, '15') === '' && RS.buatKode('Siti', 32, '15') === '' && RS.buatKode('Ádi', 1, '9') === '' && RS.buatKode('Ádi', 1, '99') === 'AD0199'"), 'validasi pembentuk kode')
+    # pre-test: isian awal
+    await page.click('[data-rsform=pre]'); await page.wait_for_timeout(150)
+    u = await page.evaluate("window._opened[0] || ''")
+    t.check(u.startswith('https://docs.google.com/forms/d/e/PRE/viewform?usp=pp_url&') and 'entry.11=SI0715' in u and 'entry.12=ARS-2026Ax' in u and 'entry.13=' + (await page.evaluate('APP_VERSION')) in u, f'tautan pre-test salah: {u}')
+    t.check(await page.evaluate("document.querySelector('[data-rsform=pre]').closest('.rsCard').querySelector('.rsDone').textContent.includes('✔')"), 'tanda sudah dibuka tidak tampil')
+    # log: jalankan satu analisis supaya ringkasan berisi
+    await page.evaluate("Menu.close(); document.querySelector('#helpClose').click(); loadSample('gallery')"); await page.wait_for_timeout(500)
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '1'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(400); await page.click('#btnRunVGA'); await idle(page)
+    await page.evaluate("showHelp('riset')"); await page.wait_for_timeout(200)
+    await page.click('[data-rsform=sus]'); await page.wait_for_timeout(150)
+    u = await page.evaluate("window._opened[window._opened.length - 1]")
+    t.check('/SUS/viewform?usp=pp_url&' in u and 'sf_link' not in u and 'entry.34=' in u and 'VGA%3D1' in u.replace('VGA=', 'VGA%3D'), f'tautan SUS tanpa ringkasan log: {u}')
+    await page.uncheck('#rsLog'); await page.click('[data-rsform=sus]'); await page.wait_for_timeout(150)
+    u = await page.evaluate("window._opened[window._opened.length - 1]")
+    t.check('entry.34=' not in u and 'entry.31=SI0715' in u, f'ringkasan log tetap terkirim walau tidak dicentang: {u}')
+    # muat ulang: kode tetap
+    await page.goto(URL); await page.wait_for_timeout(600)
+    await page.evaluate("showHelp('riset')"); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("document.querySelector('#rsKode').value === 'SI0715' && document.querySelector('#rsKelas').value === 'ARS-2026Ax' && !document.querySelector('#rsLog').checked"), 'kode/kelas/pilihan log tidak tersimpan')
+    # bahasa Inggris
+    await page.evaluate("i18nSet('en')"); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("document.querySelector('.rsPage h3').textContent") == 'Research questionnaire & tests', 'halaman tidak berganti ke bahasa Inggris')
+    await page.evaluate("i18nSet('id')"); await page.wait_for_timeout(200)
+    t.check(not page.errs, 'galat konsol: ' + '; '.join(page.errs[:3]))
+    await page.close()
+
+GOB_FGB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'gob_malioboro.fgb')
+def gob_expect(bb, min_conf, fill):
+    """jumlah bangunan Google tiruan (make_gob_fixture.py) yang kotak batasnya bersinggungan dengan bb [s,w,n,e]"""
+    n_g1 = n_g2 = 0
+    for i in range(-9, 9):
+        for j in range(-8, 8):
+            la0 = C_LAT + 0.001 + i * 0.002 + 0.0006; lo0 = C_LON + 0.00125 + j * 0.0025 + 0.0007
+            hit = lambda x, y, dx, dy: not (x + dx < bb[1] or x > bb[3] or y + dy < bb[0] or y > bb[2])
+            if hit(lo0 + 0.00002, la0 + 0.00002, 0.0008, 0.0007) and 0.80 >= min_conf: n_g1 += 1
+            if hit(lo0 + 0.00095, la0 + 0.0001, 0.0005, 0.0005) and 0.68 >= min_conf: n_g2 += 1
+    return (n_g2, n_g1) if fill else (n_g1 + n_g2, 0)
+async def sc_gob(b, t):
+    """1.25.0: bangunan Google Open Buildings (FlatGeobuf tiruan dengan indeks, HTTP Range), mode lengkapi/semua, confidence, atribusi."""
+    page = await new_page(b)
+    data = open(GOB_FGB, 'rb').read(); reqs = []
+    async def h_fgb(route):
+        rg = route.request.headers.get('range', ''); reqs.append((route.request.url, rg))
+        m = re.match(r'bytes=(\d+)-(\d*)', rg)
+        if not m: await route.fulfill(status=200, body=data, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/octet-stream'}); return
+        a = int(m.group(1)); z = min(int(m.group(2)) if m.group(2) else len(data) - 1, len(data) - 1)
+        await route.fulfill(status=206, body=data[a:z + 1], headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': '*', 'Content-Type': 'application/octet-stream', 'Content-Range': f'bytes {a}-{z}/{len(data)}', 'Accept-Ranges': 'bytes'})
+    await page.route(re.compile(r'https://data\.source\.coop/.*'), h_fgb)
+    await page.click('#btnOsm'); await page.wait_for_timeout(300)
+    await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(500)
+    await page.click('#osmWChips button[data-w="1000"]'); await page.wait_for_timeout(100)
+    # pilihan Google tersembunyi sampai dicentang; baris mode hanya bila bangunan OSM juga dicentang
+    t.check(await page.evaluate("$('#gobOpts').hidden"), 'pilihan Google tampil sebelum dicentang')
+    await page.check('#osmCats input[value="gob"]'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("!$('#gobOpts').hidden && !$('#gobModeRow').hidden"), 'pilihan Google / mode tidak tampil')
+    bb = await page.evaluate('osmAreaBBox()')
+    await page.click('#osmGo'); await idle(page)
+    r = await page.evaluate("(() => { const run = rpLastRun('osm'); const L = S.layers.find(l => l.name === 'GOOGLE_BANGUNAN'); return [!!L, L && L.role, L && L.segs.length / 4, run && run.gob, S.layers.some(l => l.name === 'OSM_BANGUNAN')]; })()")
+    exp = gob_expect(bb, 0.65, True)
+    g = r[3] or {}
+    t.check(r[0] and r[1] == 'wall' and r[4], f'layer GOOGLE_BANGUNAN/OSM_BANGUNAN tidak ada {r[:3]}')
+    t.check(g.get('n') == exp[0] and g.get('dropped') == exp[1] and g.get('mode') == 'fill' and g.get('iso') == 'IDN', f'mode lengkapi: {g} ≠ harapan (tetap, dibuang) {exp}')
+    t.check(r[2] and r[2] >= 4 * exp[0] * 0.9, f'jumlah garis Google terlalu sedikit {r[2]} untuk {exp[0]} bangunan')
+    t.check(all(rg.startswith('bytes=') for _, rg in reqs) and len(reqs) >= 2, f'berkas FlatGeobuf tidak dibaca per potongan (Range) {reqs[:3]}')
+    t.note(f"lengkapi: {g.get('n')} bangunan Google, {g.get('dropped')} dibuang; {len(reqs)} permintaan Range")
+    # atribusi: peta, parameter ekspor, laporan (+ rujukan), BACA_SAYA DXF
+    at = await page.evaluate("basemapAttribution()")
+    t.check('Google Open Buildings' in at and 'OpenStreetMap' in at, f'atribusi peta: {at}')
+    pl = ' | '.join(await page.evaluate("exportParamLines('plan')"))
+    t.check('Google Open Buildings' in pl and 'CC BY 4.0' in pl, 'parameter ekspor tanpa atribusi Google')
+    rep = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
+    t.check('Sirko' in rep and 'source.coop/vida' in rep and 'CC BY 4.0' in rep, 'laporan tanpa sumber/rujukan Google Open Buildings')
+    rep_en = await page.evaluate("reportBuild(rpOpts(), {}, 'en')")
+    t.check('Google Open Buildings v3 (Sirko et al., 2021' in rep_en, 'laporan EN tanpa kalimat Google')
+    # mode "semua" + confidence ≥ 0,70, hanya Google (tanpa bangunan OSM) → layer baru menggantikan denah
+    await page.click('#btnOsm'); await page.wait_for_timeout(300)
+    await page.evaluate("document.querySelectorAll('#osmCats input').forEach(c => c.checked = ['major', 'gob'].includes(c.value)); gobSyncUI(); osmUpdateInfo(); $('#gobConf').value = '0.7'; 0")
+    t.check(await page.evaluate("$('#gobModeRow').hidden"), 'baris mode tampil padahal bangunan OSM tidak dicentang')
+    await page.click('#osmGo'); await page.wait_for_timeout(300)
+    await page.click('#askBtns button:has-text("Ganti denah")'); await idle(page)
+    g2 = await page.evaluate("rpLastRun('osm').gob")
+    exp2 = gob_expect(bb, 0.70, False)
+    t.check(g2 and g2['n'] == exp2[0] and g2['dropped'] == 0 and g2['mode'] == 'all' and abs(g2['minConf'] - 0.7) < 1e-9, f'confidence 0,70 tanpa OSM: {g2} ≠ {exp2}')
+    t.check(await page.evaluate("!S.layers.some(l => l.name === 'OSM_BANGUNAN') && S.layers.some(l => l.name === 'GOOGLE_BANGUNAN')"), 'layer setelah ganti denah salah')
+    # tidak ada bangunan Microsoft: total = G1 + G2 saja (diuji lewat jumlah di atas) dan cache dikosongkan
+    t.check(await page.evaluate("GOB.cache.size === 0"), 'cache petak Google tidak dikosongkan')
+    # area > 4 km + Google → dialog peringatan yang sama dengan bangunan OSM; "Unduh tanpa bangunan" melepas keduanya
+    await page.click('#btnOsm'); await page.wait_for_timeout(300)
+    await page.evaluate("document.querySelectorAll('#osmCats input').forEach(c => c.checked = ['major', 'gob'].includes(c.value)); gobSyncUI(); osmSetWidth(5000, false)")
+    t.check('nge-lag atau hang' in await page.inner_text('#osmInfo'), 'peringatan > 4 km tidak tampil untuk bangunan Google')
+    await page.click('#osmGo'); await page.wait_for_timeout(300)
+    t.check('nge-lag atau hang' in await page.inner_text('#askBody'), 'dialog > 4 km tidak muncul untuk bangunan Google')
+    await page.click('#askBtns button:has-text("Batal")'); await page.wait_for_timeout(200)
+    await page.evaluate("osmClose()")
+    # gagal jaringan → pesan jelas, tidak ada layer setengah jadi
+    await page.unroute(re.compile(r'https://data\.source\.coop/.*'))
+    await page.route(re.compile(r'https://data\.source\.coop/.*'), lambda r: r.abort())
+    nl = await page.evaluate('S.layers.length')
+    await page.click('#btnOsm'); await page.wait_for_timeout(300)
+    await page.evaluate("document.querySelectorAll('#osmCats input').forEach(c => c.checked = c.value === 'gob'); gobSyncUI(); osmSetWidth(1000, false)")
+    await page.click('#osmGo'); await page.wait_for_timeout(300)
+    if await page.evaluate("!document.querySelector('#askModal').hidden"): await page.click('#askBtns button:has-text("Tambahkan sebagai layer baru")')
+    await idle(page); await page.wait_for_timeout(300)
+    msgs = ' | '.join(await page.evaluate("[...document.querySelectorAll('.toast')].map(x => x.innerText)"))
+    t.check('bangunan Google gagal' in msgs and await page.evaluate('S.layers.length') == nl, f'galat unduh Google tidak dijelaskan / layer berubah: {msgs[-300:]}')
+    page.errs = [e for e in page.errs if 'data.source.coop' not in e and 'Failed to fetch' not in e and 'ERR_FAILED' not in e]
+    t.fail += page.errs; await page.close()
+
+async def sc_netpanel(b, t):
+    """1.25.0: panel Periksa & rapikan bisa dilipat, dipindah sisi, digeser, dan diingat"""
+    page = await new_page(b)
+    await page.evaluate("localStorage.removeItem('sr_netpanel')")
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(300)
+    await page.evaluate("openStep('stepAxial')"); await page.click('#btnNetAx'); await page.wait_for_timeout(300)
+    r0 = await page.evaluate("(() => { const r = $('#netPanel').getBoundingClientRect(); return [r.left, r.top, r.height, innerWidth]; })()")
+    t.check(r0[0] > r0[3] / 2 and r0[2] > 300, f'posisi awal panel {r0}')
+    # lipat: hanya kepala, isi tersembunyi; alat di belakangnya bisa diklik
+    await page.click('#netFold'); await page.wait_for_timeout(150)
+    r = await page.evaluate("(() => { const p = $('#netPanel'), r = p.getBoundingClientRect(); return [p.classList.contains('folded'), r.height, getComputedStyle(p.querySelector('.netbody')).display, JSON.parse(localStorage.getItem('sr_netpanel')).folded]; })()")
+    t.check(r[0] and r[1] < 80 and r[2] == 'none' and r[3], f'lipat panel {r}')
+    # buka lagi lewat tombol "Periksa jaringan" → otomatis terbuka
+    await page.click('#btnNetAx'); await page.wait_for_timeout(200)
+    t.check(not await page.evaluate("$('#netPanel').classList.contains('folded')"), 'panel tidak terbuka saat Periksa jaringan diklik')
+    # pindah sisi
+    await page.click('#netDock'); await page.wait_for_timeout(150)
+    r = await page.evaluate("[$('#netPanel').getBoundingClientRect().left, JSON.parse(localStorage.getItem('sr_netpanel')).side]")
+    t.check(r[0] < 40 and r[1] == 'left', f'pindah ke kiri {r}')
+    # seret kepala panel ke kanan 300 px dan turun 50 px
+    hb = await page.evaluate("(() => { const r = $('#netTitle').getBoundingClientRect(); return [r.right + 40, r.top + r.height / 2]; })()")
+    await page.mouse.move(hb[0], hb[1]); await page.mouse.down(); await page.mouse.move(hb[0] + 150, hb[1] + 25, steps=4); await page.mouse.move(hb[0] + 300, hb[1] + 50, steps=4); await page.mouse.up()
+    await page.wait_for_timeout(100)
+    r = await page.evaluate("(() => { const r = $('#netPanel').getBoundingClientRect(); return [r.left, r.top, r.bottom <= innerHeight]; })()")
+    t.check(abs(r[0] - 312) < 6 and r[2], f'seret panel {r}')
+    # klik ganda kepala = kembali ke posisi sisi
+    await page.mouse.dblclick(hb[0] + 300, hb[1] + 50); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("$('#netPanel').getBoundingClientRect().left") < 40, 'klik ganda tidak mengembalikan posisi')
+    await page.click('#netDock'); await page.evaluate("localStorage.removeItem('sr_netpanel')")
+    t.fail += page.errs; await page.close()
+
+
+async def sc_selconn(b, t):
+    """1.25.0: klik garis → "Garis ini saja" / "Semua yang tersambung"; info kelompok; sambungkan ke utama; hapus; undo"""
+    page = await new_page(b)
+    await page.evaluate("localStorage.removeItem('sr_selconn_pop')")
+    # jaringan utama: huruf T bersimpul; kelompok terpisah: huruf L kecil, 4 m dari tengah garis utama
+    await page.evaluate("""(() => { resetAll();
+      const L1 = addLayer('JALAN', [-100, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, -100], 'axial');
+      const L2 = addLayer('JALAN_B', [50, 4, 50, 40, 50, 40, 90, 40], 'axial');
+      S.units = 'meter'; geometryChanged('all', true); zoomFit(); refreshAll(); })()""")
+    await page.wait_for_timeout(300)
+    await page.evaluate("setTool('select')")
+    # 1. klik garis kelompok terpisah → pilihan kecil muncul
+    await canvas_click(page, 50, 20)
+    t.check(await page.locator('#selConnPop').count() == 1 and await page.evaluate("S.planSel.size") == 1, 'pilihan kecil tidak muncul setelah klik garis')
+    await page.click('#selConnPop button[data-a="conn"]'); await page.wait_for_timeout(200)
+    r = await page.evaluate("[S.planSel.size, SC.info && SC.info.isMain, SC.info && SC.info.nComps, SC.info && +SC.info.comps[0].gap.d.toFixed(3), $('#selConnPop') === null]")
+    t.check(r == [2, False, 2, 4.0, True], f'pilih semua yang tersambung {r}')
+    info = await page.inner_text('#selInfo')
+    t.check('terpisah dari kelompok utama' in info and 'Sambungkan ke kelompok utama' in info, f'info kelompok tidak tampil: {info[:200]}')
+    # 2. garis ini saja
+    await page.click('#selOnlyThis'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("S.planSel.size") == 1, 'garis ini saja tidak mengembalikan pilihan')
+    # 3. sambungkan ke utama → satu kelompok
+    await page.click('#selConnBtn'); await page.wait_for_timeout(150)
+    await page.click('#selConnJoin'); await page.wait_for_timeout(200)
+    r = await page.evaluate("(() => { const D = netCollect(); const R = Geo.netCheck(D.segs, netOpts(D, 'axial', 5)); return [R.comps.length, D.segs.length / 4]; })()")
+    t.check(r == [1, 6], f'sambungkan ke utama {r}')
+    # 4. undo
+    await page.keyboard.press('Control+z'); await page.wait_for_timeout(150)
+    r = await page.evaluate("(() => { const D = netCollect(); const R = Geo.netCheck(D.segs, netOpts(D, 'axial', 5)); return [R.comps.length, D.segs.length / 4]; })()")
+    t.check(r == [2, 5], f'undo sambungan {r}')
+    # 5. model As jalan: garis utama dipecah di titik sambung
+    await canvas_click(page, 50, 20); await page.click('#selConnPop button[data-a="conn"]'); await page.wait_for_timeout(150)
+    await page.select_option('#selConnModel', 'node'); await page.wait_for_timeout(150)
+    await page.click('#selConnJoin'); await page.wait_for_timeout(200)
+    r = await page.evaluate("(() => { const D = netCollect(); const R = Geo.netCheck(D.segs, netOpts(D, 'node', 5)); return [R.comps.length, D.segs.length / 4]; })()")
+    t.check(r == [1, 7], f'sambungan model as jalan (garis utama dipecah) {r}')
+    await page.keyboard.press('Control+z'); await page.wait_for_timeout(150)
+    # 6. hapus kelompok
+    await canvas_click(page, 70, 40); await page.click('#selConnPop button[data-a="conn"]'); await page.wait_for_timeout(150)
+    await page.click('#selConnDel'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("netCollect().segs.length / 4") == 3, 'hapus kelompok gagal')
+    # 7. jangan tampilkan lagi
+    await canvas_click(page, 0, -50)
+    await page.click('#selConnPopOff'); await page.keyboard.press('Escape')
+    await canvas_click(page, 0, -60)
+    t.check(await page.locator('#selConnPop').count() == 0 and await page.evaluate("localStorage.getItem('sr_selconn_pop')") == 'off', 'pilihan kecil masih muncul setelah dimatikan')
+    await page.evaluate("localStorage.removeItem('sr_selconn_pop')")
+    t.fail += page.errs; await page.close()
+
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -2094,6 +2362,9 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Verifikasi ulang perhitungan di laporan (validator independen)', sc_recheck),
              ('Ekspor untuk publikasi (parameter, SVG, scatter)', sc_export),
              ('Periksa & rapikan jaringan (celah, jembatan, undo, laporan)', sc_netcheck),
+             ('Saran gabung titik semu (oranye, simpangan)', sc_netmerge),
+             ('Panel periksa jaringan: lipat, pindah sisi, geser', sc_netpanel),
+             ('Pilih garis tersambung (pilihan kecil, sambungkan, hapus, undo)', sc_selconn),
              ('Peta satelit + garis sirkulasi tambahan (snap, belah, segmen, undo, laporan)', sc_sirkulasi),
              ('Log aplikasi (durasi, jeda layar, ditolak, ekspor, laporan)', sc_log),
              ('Ganti jenis/layer garis dari panel Terpilih', sc_relayer),
@@ -2103,7 +2374,9 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Unduh OSM bertahap (petak 2 km, peringatan bangunan, lanjutkan)', sc_osm_tiles),
              ('Ekspor gambar dasar untuk depthmapX (ZIP DXF)', sc_dxf_depthmap),
              ('Laporan: peta lokasi bertingkat + citra satelit', sc_locmaps),
-             ('Zoom berdampingan + lengkapi peta OSM', sc_zoom_extend)]
+             ('Zoom berdampingan + lengkapi peta OSM', sc_zoom_extend),
+             ('Bantuan → Kuesioner & tes penelitian (kode peserta, tautan Form)', sc_riset),
+             ('Bangunan Google Open Buildings (FlatGeobuf, lengkapi OSM, confidence, atribusi)', sc_gob)]
 
 async def main():
     async with async_playwright() as p:

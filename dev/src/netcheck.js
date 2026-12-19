@@ -379,7 +379,7 @@
    * Geo.netRepair(lines, opt, ch)
    *   opt sama dengan netCheck; ch = pilihan perbaikan:
    *     { tiny, dup, overlap, gap, cross, bridge: boolean, comps: 'keep'|'connect'|'remove',
-   *       merge: simpangan maks. (−1 = tidak digabung), skip: Set kunci temuan yang tidak diperbaiki }
+   *       merge: simpangan maks. (−1 = tidak digabung), mergeEps: larik simpangan per garis asal (opsional, nilai < 0 = pakai merge), skip: Set kunci temuan yang tidak diperbaiki }
    *   Hasil: { segs, src (indeks garis asal; −1 = garis sambungan baru), level, unlinks [[i,j]],
    *            links [[i,j]], changes [{type, x, y, tx, ty, d}], before, after }
    *   Urutan tahap: 1 bersihkan (≈0, ganda, tumpang tindih) → 2 celah & persilangan →
@@ -554,7 +554,9 @@
       const fixed = new Set();
       const unlSrc = new Set(unl.flatMap(u => [u[0], u[1]])), lnkSrc = new Set(lnk.flatMap(u => [u[0], u[1]]));
       pk.idx.forEach((i, k) => { if (LEV[i] !== 0 || unlSrc.has(SRC[i]) || lnkSrc.has(SRC[i]) || SRC[i] < 0) fixed.add(k); });
-      const r = Geo.mergeChains(pk.segs, parent, jt, ch.merge, fixed);
+      // simpangan per garis asal (kelas jalan / lebar OSM), bila diberikan
+      const epsArg = ch.mergeEps ? Float64Array.from(pk.idx, i => SRC[i] >= 0 && ch.mergeEps[SRC[i]] >= 0 ? ch.mergeEps[SRC[i]] : ch.merge) : ch.merge;
+      const r = Geo.mergeChains(pk.segs, parent, jt, epsArg, fixed);
       const nC = Array.from(r.segs), nS = [], nL = [];
       for (let k = 0; k < r.parent.length; k++) { const i = pk.idx[r.parent[k]]; nS.push(SRC[i]); nL.push(LEV[i]); }
       mergeInfo = { pieces: pk.idx.length, lines: r.parent.length, joined: r.joined, eps: ch.merge };

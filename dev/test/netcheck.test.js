@@ -113,5 +113,31 @@ for (const model of ['axial', 'node']) {
   valCheck(Pr.segs, Pr.after, model, 0, 'acak ' + model + ' sesudah');
 }
 
+/* ---- 1.23.0: kelas jalan OSM, tag width, simpangan per garis ---- */
+{
+  const o = [110.3658, -7.7926], d = 1 / 111320, c = Math.cos(o[1] * Math.PI / 180);
+  const W = (id, tags, pts) => ({ type: 'way', id, tags, geometry: pts.map(p => ({ lat: o[1] + p[1] * d, lon: o[0] + p[0] * d / c })) });
+  const json = { elements: [W(1, { highway: 'primary' }, [[0, 0], [100, 0]]), W(2, { highway: 'secondary', width: '9 m' }, [[0, 50], [100, 50], [200, 50]]),
+    W(3, { highway: 'tertiary' }, [[0, 90], [50, 90]]), W(4, { highway: 'residential', width: '5,5' }, [[0, 100], [100, 100]]), W(5, { highway: 'service' }, [[0, 120], [10, 120]]),
+    W(6, { highway: 'footway', width: '3ft' }, [[0, 200], [50, 200]])] };
+  const r = Geo.parseOverpass(json, { origin: o, cats: new Set(['major', 'minor', 'foot']), bbox: [o[1] - 300 * d, o[0] - 300 * d, o[1] + 300 * d, o[0] + 300 * d] });
+  const names = [...r.layers.keys()].sort().join(',');
+  ok(names === 'OSM_JALAN_KOLEKTOR,OSM_JALAN_LINGKUNGAN,OSM_JALAN_LOKAL,OSM_JALAN_SERVIS,OSM_JALAN_UTAMA,OSM_JALUR_PEJALAN', 'layer per kelas jalan: ' + names);
+  const K = r.layers.get('OSM_JALAN_KOLEKTOR');
+  ok(K.cls === 'kolektor' && K.wid.length === 2 && K.wid[0] === 9 && K.wid[1] === 9, 'tag width 9 m per garis');
+  ok(r.layers.get('OSM_JALAN_LINGKUNGAN').wid[0] === 5.5 && isNaN(r.layers.get('OSM_JALUR_PEJALAN').wid[0]) && isNaN(r.layers.get('OSM_JALAN_UTAMA').wid[0]), 'width 5,5 dibaca; 3ft (bukan meter) diabaikan');
+  ok(Geo.layerClass({ name: 'OSM_JALAN_LINGKUNGAN (rapi)' }) === 'lingkungan' && Geo.layerClass({ name: 'OSM_JALAN_UTAMA_JEMBATAN' }) === 'arteri' && Geo.layerClass({ name: 'DINDING' }) === null, 'kelas dari nama layer (proyek lama, rapi, jembatan)');
+  ok(Geo.ROAD_CLASSES.every(c => c.eps > 0) && Geo.roadClassOfHw('living_street').k === 'lingkungan', 'tabel kelas');
+  // simpangan per garis: dua jalan bertikungan 2,5 m; jalan A (eps 3) diluruskan, jalan B (eps 1) tidak
+  const segs = new Float64Array([0, 0, 100, 2.5, 100, 2.5, 200, 0, 0, 100, 100, 102.5, 100, 102.5, 200, 100]);
+  const par = Int32Array.from([0, 1, 2, 3]);
+  const m1 = Geo.mergeChains(segs, par, 1e-6, Float64Array.from([3, 3, 1, 1]), null);
+  ok(m1.joined === 1 && m1.parent.length === 3, 'mergeChains per garis: hanya jalan berkelas lebar digabung');
+  const m2 = Geo.mergeChains(segs, par, 1e-6, Float64Array.from([3, 1, 3, 3]), null);
+  ok(m2.joined === 1, 'rantai campuran memakai simpangan terkecil (tidak digabung): ' + m2.joined);
+  const P = Geo.netRepair(segs, { model: 'axial', tol: 0, snap: 1 }, Object.assign({ merge: 1, skip: new Set(), comps: 'keep' }, { mergeEps: Float64Array.from([3, 3, -1, -1]) }));
+  ok(P.mergeInfo && P.mergeInfo.joined === 1 && P.segs.length / 4 === 3, 'netRepair mergeEps (−1 = nilai umum)');
+}
+
 console.log(fails ? `${fails} uji GAGAL` : 'Semua uji pemeriksa jaringan lulus');
 process.exit(fails ? 1 : 0);

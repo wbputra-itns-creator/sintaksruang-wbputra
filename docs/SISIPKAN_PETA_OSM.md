@@ -33,13 +33,18 @@ Fitur ini (sejak SintaksRuang 1.2; pemilih area berbentuk kotak tetap sejak 1.3.
 
    | Data | Tag OSM | Nama layer | Peran |
    |---|---|---|---|
-   | Jalan utama | `highway` = motorway, trunk, primary, secondary, tertiary (+ `_link`) | `OSM_JALAN_UTAMA` | Axial / As jalan |
-   | Jalan lokal & lingkungan | `highway` = residential, unclassified, living_street, service, road | `OSM_JALAN_LINGKUNGAN` | Axial / As jalan |
+   | Jalan utama | `highway` = motorway, trunk, primary (+ `_link`) | `OSM_JALAN_UTAMA` (jalan arteri) | Axial / As jalan |
+   | | `highway` = secondary (+ `_link`) | `OSM_JALAN_KOLEKTOR` (jalan kolektor) | Axial / As jalan |
+   | | `highway` = tertiary (+ `_link`) | `OSM_JALAN_LOKAL` (jalan lokal) | Axial / As jalan |
+   | Jalan lingkungan & servis | `highway` = residential, unclassified, living_street, road | `OSM_JALAN_LINGKUNGAN` | Axial / As jalan |
+   | | `highway` = service | `OSM_JALAN_SERVIS` (jalan servis / akses) | Axial / As jalan |
    | Jalur pejalan kaki & sepeda | `highway` = pedestrian, footway, path, steps, cycleway, corridor, track | `OSM_JALUR_PEJALAN` | Axial / As jalan |
    | Bangunan | `building` (way dan multipolygon) | `OSM_BANGUNAN` | Dinding |
    | Sungai & badan air | `natural=water`, `waterway` = river, canal, stream, drain | `OSM_AIR` | Abaikan |
    | Rel kereta | `railway` = rail, light_rail, subway, tram | `OSM_REL` | Abaikan |
    | Taman & ruang hijau | `leisure` = park, garden, …; `landuse` = grass, forest, … | `OSM_TAMAN` | Abaikan |
+
+   Sejak 1.23.0 jalan disimpan **satu layer per kelas jalan** (lihat tabel). Nama kelas dan lebar tipikalnya tampil di daftar layer, misalnya *Jalan kolektor ± 8–10 m*. Lebar tipikal ini **perkiraan aplikasi**: tag `highway` di OSM menyatakan *fungsi* jalan, bukan lebarnya. Bila sebuah jalan punya tag `width` (lebar terukur, meter), nilai itu juga disimpan dan dipakai saat menggabungkan potongan jalan (lihat [PERIKSA_JARINGAN.md](PERIKSA_JARINGAN.md)). Proyek lama dengan layer `OSM_JALAN_UTAMA` gabungan tetap terbaca (dianggap kelas arteri).
 
 5. Klik **Sisipkan ke denah**. Bila sudah ada denah, Anda bisa memilih **Ganti denah** atau **Tambahkan sebagai layer baru**.
 
@@ -177,3 +182,7 @@ Data jalan OSM dibuat sukarelawan, jadi tidak selalu saling tersambung: ada jala
 - **Header Cloudflare.** Situs memakai `Cross-Origin-Embedder-Policy: require-corp` (untuk memori bersama). Ubin dimuat dengan `crossOrigin="anonymous"`, dan server OSM mengirim `Access-Control-Allow-Origin: *`, sehingga tetap bisa dimuat dan ekspor PNG tidak terblokir. Tidak perlu mengubah `_headers`.
 - **Posisi geografis** disimpan di file proyek (`geoRef.origin = [bujur, lintang]`), bersama status peta latar.
 - **Pengujian:** uji unit (`npm test`, bagian "OSM") memeriksa proyeksi, pemotongan, kategori, dan kueri. Uji browser memakai jawaban tiruan dari server OSM: alur cari → titik pusat & lebar area (klik peta, ketik koordinat, pilihan cepat, batas 50–2.000 m) → sisipkan → analisis segmen → ekspor PNG → simpan/muat proyek → sisipan kedua, serta pesan galat saat tidak ada koneksi. Skenario *Server OSM cadangan* menguji: server utama menjawab "Query timed out" → pindah server; semua server menolak area > 600 m → area dipecah dan hasilnya identik dengan unduhan normal; semua Overpass rusak untuk bangunan → API OSM; server lambat → hedging; semua sibuk → tunggu lalu berhasil; tanpa internet → pesan jelas; batal → berhenti < 2 detik.
+
+## Bangunan Google Open Buildings (1.25.0)
+
+Bangunan OSM belum lengkap? Centang **Bangunan Google Open Buildings** di jendela yang sama. Cara pakai, sumber data, lisensi (CC BY 4.0 / ODbL), dan validasinya ada di [BANGUNAN_GOOGLE.md](BANGUNAN_GOOGLE.md).

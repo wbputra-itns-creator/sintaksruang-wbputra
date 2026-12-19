@@ -77,22 +77,140 @@ function netRunCheck(quiet) {
   const D = netCollect();
   if (!D.segs.length) { if (!quiet) toast('Belum ada garis berperan "Axial / As jalan". Ubah peran layer di panel kiri.', 'warn', 7000); NET.R = null; netRender(); return null; }
   NET.model = $('#netModel').value;
+  netSyncEps();
   const snap = netSnap(D.segs);
   const t0 = performance.now();
   const R = Geo.netCheck(D.segs, netOpts(D, NET.model, snap));
   R.ms = performance.now() - t0;
   NET.R = R; NET.D = D; NET.sig = netSigNow(D, NET.model, snap); NET.prev = null; NET.sel = -1; NET.csel = -1;
   NET.skip = new Set([...NET.skip].filter(k => R.issues.some(o => o.key === k)));
+  netMergeProbe();
   if (!quiet) logRun('netcheck', Object.assign(netSummary(R), { ms: Math.round(R.ms) }));
   netRender(); requestDraw();
   return R;
 }
 function netStale() { if (!NET.R) return true; const D = netCollect(); return netSigNow(D, NET.model, NET.R.snap) !== NET.sig; }
 
+const NET_EPS_LADDER = [1, 2, 3, 5, 10];
+function netMergeEps() { const v = parseFloat(String($('#netMergeEps').value).replace(',', '.')); return isFinite(v) && v >= 0 ? v : 1; }
+/* simpangan bawaan untuk garis TANPA kelas jalan: data bermeter (OSM / bergeoreferensi) pada model Axial = 3 m,
+   model As jalan dan denah CAD = 1 satuan. Garis berkelas jalan memakai tabel kelas (netClsEps). */
+function netDefaultEps(model) { return (netIsOsm() || S.geoRef) && model === 'axial' ? 3 : 1; }
+function netSyncEps() { const el = $('#netMergeEps'); if (el && el.dataset.user !== '1') el.value = fmtDec(netDefaultEps($('#netModel').value)); }
+
+/* ---------- kelas jalan & simpangan per kelas (sejak 1.23.0) ----------
+   Kunci kelas: kelas OSM (Geo.ROAD_CLASSES, mis. 'lingkungan') atau 'k:<jenis>' untuk garis sirkulasi tambahan (PATH_KINDS).
+   Nilai bawaan = perkiraan setengah lebar tipikal; pengguna bisa mengubahnya (disimpan di perangkat, sr_cls_eps). */
+function netClsInfo(key) {
+  if (key.startsWith('k:')) { const K = typeof PATH_KINDS !== 'undefined' && PATH_KINDS[key.slice(2)]; return K && K.eps ? { key, label: tr('Tambahan – ') + tr(K.label), osm: K.osm || '', width: K.width || '', eps: K.eps, color: K.color } : null; }
+  const C = Geo.roadClass(key); return C ? { key, label: tr(C.label), osm: C.osm, width: C.width, eps: C.eps, color: C.color } : null;
+}
+function netLayerClsKey(L) { const c = Geo.layerClass(L); if (c) return c; if (L.added && typeof PATH_KINDS !== 'undefined' && PATH_KINDS[L.added] && PATH_KINDS[L.added].eps) return 'k:' + L.added; return ''; }
+function netClsUser() { if (!NET.clsUser) { try { NET.clsUser = JSON.parse(localStorage.getItem('sr_cls_eps') || '{}') || {}; } catch (e) { NET.clsUser = {}; } } return NET.clsUser; }
+function netClsEps(key) { const u = netClsUser()[key]; if (isFinite(u) && u >= 0) return +u; const I = netClsInfo(key); return I ? I.eps : NaN; }
+function netSetClsEps(key, v) { const U = netClsUser(); if (isFinite(v) && v >= 0) U[key] = v; else delete U[key]; try { localStorage.setItem('sr_cls_eps', JSON.stringify(U)); } catch (e) { /* abaikan */ } }
+/* simpangan per garis: lebar terukur OSM / 2  >  kelas jalan  >  nilai umum (−1) */
+function netLineEps(D) {
+  const n = D.segs.length >> 2, eps = new Float64Array(n).fill(-1), src = new Array(n).fill('');
+  let any = false;
+  const keyOfLid = new Map(); for (const L of S.layers) keyOfLid.set(L.id, netLayerClsKey(L));
+  for (let i = 0; i < n; i++) {
+    const w = S.osmW && S.osmW.size ? S.osmW.get(lineKey(D.segs, i)) : 0;
+    if (w > 0) { eps[i] = w / 2; src[i] = 'w'; any = true; continue; }
+    const k = keyOfLid.get(D.lid[i]) || '';
+    if (k) { const e = netClsEps(k); if (isFinite(e)) { eps[i] = e; src[i] = k; any = true; } }
+  }
+  return { eps, src, any };
+}
+
+/* ---------- saran gabung titik semu (penanda oranye) ----------
+   Titik semu = simpul tempat tepat 2 ujung garis bertemu tanpa garis lain (jalan berkelok yang dipotong-potong).
+   Untuk setiap titik semu dihitung apakah titik itu hilang bila potongan segaris digabung (Geo.mergeChains,
+   Douglas–Peucker, sama dengan perapian). Titik oranye penuh = ikut digabung; lingkaran oranye kosong = belokan
+   nyata (menyimpang lebih dari simpangan maks.), tetap menjadi batas garis. */
+function netMergeProbe() {
+  NET.mp = null;
+  const R = NET.R, D = NET.D;
+  if (!R || !D || !R.N || R.N > 60000 || !R.pseudo) return null;
+  const segs = D.segs, N = segs.length >> 2, jt = R.jt;
+  const parent = new Int32Array(N); for (let i = 0; i < N; i++) parent[i] = i;
+  const fixed = new Set(); for (let i = 0; i < N; i++) if (D.lev[i]) fixed.add(i);
+  const { nodes } = Geo.endpointNodes(segs, jt);
+  const E = [];
+  for (const nd of nodes) {
+    if (nd.ends.length !== 2) continue;
+    const a = nd.ends[0] >> 1, b = nd.ends[1] >> 1;
+    if (a === b || fixed.has(a) || fixed.has(b)) continue;
+    E.push(nd.ends[0], nd.ends[1]);
+  }
+  const eps = netMergeEps(), LE = netLineEps(D);
+  const arr = LE.any ? Float64Array.from(LE.eps, v => v >= 0 ? v : eps) : null;
+  const ladder = LE.any ? null : NET_EPS_LADDER.map(e => ({ eps: e, n: Geo.mergeChains(segs, parent, jt, e, fixed).joined }));
+  const r = Geo.mergeChains(segs, parent, jt, arr || eps, fixed);
+  const ends = new Set(); for (let k = 0; k < r.segs.length; k += 2) ends.add(r.segs[k] + ',' + r.segs[k + 1]);
+  const px = e => segs[4 * (e >> 1) + 2 * (e & 1)], py = e => segs[4 * (e >> 1) + 2 * (e & 1) + 1];
+  const m = E.length >> 1, xs = new Float64Array(m), ys = new Float64Array(m), on = new Uint8Array(m);
+  let n = 0;
+  const byC = new Map(), bend = [];
+  for (let j = 0; j < m; j++) {
+    const e1 = E[2 * j], e2 = E[2 * j + 1];
+    xs[j] = px(e1); ys[j] = py(e1);
+    on[j] = !ends.has(px(e1) + ',' + py(e1)) && !ends.has(px(e2) + ',' + py(e2)) ? 1 : 0;
+    n += on[j];
+    // per kelas jalan (atau "lebar OSM" / "tanpa kelas"): aturan sama, hanya simpangannya yang berbeda
+    const k = LE.src[e1 >> 1] || '', o = byC.get(k) || { total: 0, n: 0, lines: 0 }; o.total++; o.n += on[j]; byC.set(k, o);
+    if (!on[j]) {
+      const ax = px(e1 ^ 1), ay = py(e1 ^ 1), bx = px(e2 ^ 1), by = py(e2 ^ 1), L = Math.hypot(bx - ax, by - ay);
+      if (L > 0) bend.push(Math.abs((bx - ax) * (ys[j] - ay) - (by - ay) * (xs[j] - ax)) / L);
+    }
+  }
+  // kelas yang ada di data (walau tanpa titik semu) tetap ditampilkan di tabel
+  for (let i = 0; i < N; i++) { const k = LE.src[i] || ''; const o = byC.get(k) || { total: 0, n: 0, lines: 0 }; o.lines++; byC.set(k, o); }
+  bend.sort((a, b) => a - b);
+  NET.mp = { eps, xs, ys, on, n, total: m, joined: r.joined, lines: r.parent.length, ladder, byC, cls: LE.any, bendMed: bend.length ? bend[bend.length >> 1] : NaN };
+  return NET.mp;
+}
+/* tampilkan saran oranye: bila kotak "Gabungkan" dicentang, atau data as jalan dipakai untuk model Axial */
+function netMergeShow() { return !!(NET.mp && NET.R && ($('#netFixMerge').checked || NET.R.reasons.some(r => r.code === 'centre'))); }
+/* tabel kelas jalan: padanan OSM, lebar tipikal (perkiraan), simpangan (bisa diubah), jumlah titik semu digabung */
+function netClsTableHTML(M) {
+  const u = S.units || 'satuan';
+  const order = [...Geo.ROAD_CLASSES.map(c => c.k), ...(typeof PATH_KINDS !== 'undefined' ? Object.keys(PATH_KINDS).map(k => 'k:' + k) : []), 'w', ''];
+  const rows = [...M.byC].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, o]) => {
+    const cnt = `${fmtInt(o.n)} / ${fmtInt(o.total)}`;
+    if (k === 'w') return `<tr><td colspan="2"><b>${tr('Lebar terukur dari OSM')}</b> <small>(${tr('tag width')}; ${fmtInt(o.lines)} ${tr('garis')})</small></td><td>${tr('½ lebar')}</td><td>${cnt}</td></tr>`;
+    if (!k) return `<tr><td colspan="2"><b>${tr('Garis tanpa kelas jalan')}</b> <small>(${fmtInt(o.lines)} ${tr('garis')})</small></td><td>${fmtDec(M.eps)} ${escapeHtml(u)}</td><td>${cnt}</td></tr>`;
+    const I = netClsInfo(k); if (!I) return '';
+    const v = netClsEps(k), def = Math.abs(v - I.eps) < 1e-9;
+    return `<tr><td><span class="netdot" style="background:${I.color}"></span><b>${escapeHtml(I.label)}</b>${I.osm ? `<br><small>OSM: ${escapeHtml(I.osm)}</small>` : ''}</td><td><small>± ${escapeHtml(I.width)} m</small></td><td><input type="text" inputmode="decimal" class="netclseps" data-cls="${escapeHtml(k)}" value="${fmtDec(v)}" title="${escapeHtml(tr('Simpangan maks. untuk kelas ini (bawaan') + ' ' + fmtDec(I.eps) + ' m)')}"${def ? '' : ' style="font-weight:600"'}></td><td>${cnt}</td></tr>`;
+  }).join('');
+  return `<table class="kvt netcls"><tr><th>${tr('Kelas jalan')}</th><th>${tr('Lebar tipikal*')}</th><th>${tr('Simpangan')}</th><th>${tr('Digabung')}</th></tr>${rows}</table>
+    <p class="small">${tr('* Perkiraan aplikasi, bukan data OSM: tag highway di OSM menyatakan fungsi jalan, bukan lebarnya, dan padanan dengan fungsi jalan Indonesia juga perkiraan. Simpangan bawaan = sekitar setengah lebar tipikal. Ubah angkanya bila lebar jalan di lokasi Anda berbeda (mis. jalan 12 m → 6 m). Bila jalan punya tag width di OSM, setengah lebar terukur itu yang dipakai. Nilai yang dipakai tercatat di laporan.')}</p>`;
+}
+function netMergeHintHTML() {
+  const M = NET.mp; if (!M) return '';
+  const u = S.units || 'satuan', on = $('#netFixMerge').checked;
+  const head = on
+    ? `<b>${tr('Saran (oranye di peta)')}:</b> ${fmtInt(M.n)} ${tr('dari')} ${fmtInt(M.total)} ${tr('titik semu ikut digabung')} (${fmtInt(NET.R.N)} → ${fmtInt(M.lines)} ${tr('garis')}).`
+    : `<b>${tr('Saran (oranye di peta)')}:</b> ${fmtInt(M.total)} ${tr('titik semu. Centang "Gabungkan potongan segaris" untuk meluruskannya.')}`;
+  const kept = M.total - M.n;
+  const bend = kept && isFinite(M.bendMed) ? `<p>${tr(`${fmtInt(kept)} titik semu tetap karena belokan jalan di sekitarnya lebih besar dari simpangan maks. (besar belokan setempat, nilai tengah: ${fmtDec(+M.bendMed.toPrecision(2))} ${u}).`)}</p>` : '';
+  let body = '';
+  if (M.cls) body = netClsTableHTML(M);
+  else {
+    const lad = M.ladder.map(o => `<button type="button" class="btn tiny${Math.abs(o.eps - M.eps) < 1e-9 ? ' on' : ''}" data-eps="${o.eps}">${fmtDec(o.eps)} ${escapeHtml(u)} → ${fmtInt(o.n)}</button>`).join(' ');
+    body = `<p>${tr('Coba nilai (jumlah titik semu yang digabung):')}</p><div class="netlad">${lad}</div>
+      <p>${tr('Nilai yang dianjurkan untuk analisis axial: sekitar setengah lebar jalan, yaitu 2–3 m untuk jalan lingkungan/gang dan 4–5 m untuk jalan besar. Dengan nilai ini garis lurus hasil gabungan tetap berada di dalam badan jalan. Nilai lebih besar meluruskan tikungan yang sebenarnya menghalangi pandangan. Untuk analisis segmen cukup 1 m supaya bentuk jalan tidak berubah.')}</p>`;
+  }
+  return `<p>${head}</p><p>${tr('Titik oranye penuh = ikut digabung; lingkaran oranye kosong = belokan nyata yang tetap menjadi batas garis.')}</p>${body}${bend}`;
+}
+
+
 /* ---------- panel ---------- */
 function netOpen(from, R) {
   NET.from = from || NET.from || 'axial';
   const p = $('#netPanel'); p.hidden = false; NET.open = true;
+  if (p.classList.contains('folded')) netPanelFold(false);   // dibuka lewat tombol "Periksa jaringan" → tampilkan isinya
   $('#netModel').value = netModelFor(NET.from);
   netSyncFixOpts();
   if (R && !netStale()) { NET.R = R; netRender(); requestDraw(); return; }
@@ -110,7 +228,14 @@ function netStatusHTML(R) {
   const li = R.reasons.map(r => {
     if (r.code === 'issues') return `<li class="bad">${fmtInt(r.n)} masalah gambar yang bisa dirapikan otomatis (daftar di bawah).</li>`;
     if (r.code === 'comps') return `<li class="${r.level}">Jaringan terpecah menjadi ${fmtInt(r.n)} kelompok yang tidak saling tersambung; ${pct(r.share)} panjang garis berada di luar kelompok utama. ${r.level === 'bad' ? 'Nilai global (mis. Integration Rn, NACH) antar-kelompok tidak sebanding.' : 'Kelompok kecil ini biasanya potongan di tepi area.'}</li>`;
-    if (r.code === 'centre') return `<li class="note">${pct(r.share)} sambungan berupa titik semu (potongan jalan berkelok): ini data <b>as jalan</b>, bukan garis axial. Untuk data seperti ini pakai analisis <b>Segmen</b> (sumber "As jalan"), atau centang "Gabungkan potongan segaris" sebelum analisis axial.</li>`;
+    if (r.code === 'centre') {
+      const M = NET.mp, u = S.units || 'satuan';
+      let t = `${pct(r.share)} sambungan berupa titik semu (potongan jalan berkelok): ini data <b>as jalan</b>, bukan garis axial. Untuk data seperti ini pakai analisis <b>Segmen</b> (sumber "As jalan"), atau centang "Gabungkan potongan segaris" sebelum analisis axial.`;
+      if (M && M.total) t += ' ' + (M.n
+        ? tr(`${fmtInt(M.n)} dari ${fmtInt(M.total)} titik semu masih bisa diluruskan dengan simpangan ${fmtDec(M.eps)} ${u} (titik oranye penuh di peta).`)
+        : tr(`Semua ${fmtInt(M.total)} titik semu yang tersisa adalah belokan nyata (menyimpang lebih dari ${fmtDec(M.eps)} ${u}). Pada peta axial ini wajar: setiap belokan jalan menjadi garis axial baru, sama seperti bila digambar tangan. Garis-garisnya tetap tersambung ujung ke ujung.`));
+      return `<li class="note">${t}</li>`;
+    }
     if (r.code === 'edge') return `<li class="info">${fmtInt(r.n)} ujung buntu berada di batas area unduhan (efek tepi, bukan salah gambar).</li>`;
     if (r.code === 'empty') return '<li class="bad">Belum ada garis berperan Axial / As jalan.</li>';
     return '';
@@ -171,6 +296,7 @@ function netRender() {
   $('#netList').innerHTML = R && R.N ? netListHTML(R) : '';
   $('#netFix').hidden = !(R && R.N);
   $('#netPrevInfo').innerHTML = NET.prev ? netPrevHTML(NET.prev) : '';
+  const mh = $('#netMergeHint'); if (mh) { const h = R && R.N && NET.mp && $('#netModel').value === 'axial' || ($('#netFixMerge').checked && NET.mp) ? netMergeHintHTML() : ''; mh.innerHTML = h; mh.hidden = !h; }
   $('#netApply').disabled = !(R && R.N);
   $('#netUndo').hidden = !S.undo.some(u => u.type === 'netfix');
 }
@@ -179,8 +305,15 @@ function netRender() {
 function netChoices() {
   const g = id => $('#' + id).checked;
   let merge = -1;
-  if (g('netFixMerge')) { const v = parseFloat(String($('#netMergeEps').value).replace(',', '.')); merge = isFinite(v) && v >= 0 ? v : 1; }
-  return { tiny: g('netFixTiny'), dup: g('netFixDup'), overlap: g('netFixDup'), gap: g('netFixGap'), cross: g('netFixCross'), bridge: g('netFixBridge'), comps: $('#netComps').value, merge, skip: new Set(NET.skip) };
+  let LE = null, clsEps;
+  if (g('netFixMerge')) {
+    merge = netMergeEps();
+    if (NET.D) { LE = netLineEps(NET.D); if (LE.any) { clsEps = {}; LE.src.forEach(k => { if (k && clsEps[k] === undefined) clsEps[k] = k === 'w' ? 'width/2' : netClsEps(k); }); } else LE = null; }
+  }
+  const ch = { tiny: g('netFixTiny'), dup: g('netFixDup'), overlap: g('netFixDup'), gap: g('netFixGap'), cross: g('netFixCross'), bridge: g('netFixBridge'), comps: $('#netComps').value, merge, clsEps, skip: new Set(NET.skip) };
+  // larik simpangan per garis: tidak ikut JSON/log (bisa puluhan ribu angka); tabel per kelas (clsEps) yang dicatat
+  if (LE) Object.defineProperty(ch, 'mergeEps', { value: LE.eps, enumerable: false });
+  return ch;
 }
 function netRepairNow() {
   if (!NET.R || netStale()) netRunCheck(true);
@@ -189,6 +322,12 @@ function netRepairNow() {
   const t0 = performance.now();
   const P = Geo.netRepair(NET.D.segs, netOpts(NET.D, NET.model, R.snap), ch);
   P.ms = performance.now() - t0; P.ch = ch;
+  // garis asli yang tidak muncul utuh lagi di hasil (diganti/diluruskan/dipotong/dihapus) → oranye di pratinjau
+  const outK = new Set(); for (let i = 0; i < P.segs.length / 4; i++) outK.add(lineKey(P.segs, i));
+  const ends = new Set(); for (let k = 0; k < P.segs.length; k += 2) ends.add(P.segs[k] + ',' + P.segs[k + 1]);
+  P.gone = []; for (let i = 0; i < NET.D.segs.length / 4; i++) if (!outK.has(lineKey(NET.D.segs, i))) P.gone.push(i);
+  P.goneNodes = [];
+  if (NET.mp && ch.merge >= 0) for (let j = 0; j < NET.mp.total; j++) if (!ends.has(NET.mp.xs[j] + ',' + NET.mp.ys[j])) P.goneNodes.push(j);
   NET.prev = P; NET.prevSig = NET.sig + JSON.stringify(Object.assign({}, ch, { skip: [...ch.skip] }));
   return P;
 }
@@ -198,13 +337,14 @@ function netPrevHTML(P) {
   const c = netChangeCounts(P), A = P.after;
   const items = Object.keys(c).map(k => `<li>${fmtInt(c[k])} ${tr(NET_CH_TXT[k] || k)}</li>`).join('') || `<li>${tr('Tidak ada yang perlu diubah.')}</li>`;
   const st = tr({ ok: 'Siap dianalisis', note: 'Siap, dengan catatan', bad: 'Belum siap' }[A.status] || A.status);
-  return `<div class="netprev"><b>Pratinjau</b> (garis hijau = hasil, merah = dihapus/dipindah):<ul>${items}</ul>
+  return `<div class="netprev"><b>Pratinjau</b> (${tr('garis hijau = hasil; oranye = garis asli yang diganti, mis. potongan berkelok yang diluruskan; titik oranye = titik semu yang hilang; merah = dihapus/dipindah')}):<ul>${items}</ul>
     <p>Setelah dirapikan: <b>${st}</b> · ${fmtInt(A.N)} garis · ${fmtInt(A.comps.length)} kelompok${Object.keys(A.counts).length ? ' · sisa temuan ' + Object.entries(A.counts).map(([k, v]) => tr(NET_TYPES[k].t).split(':')[0].toLowerCase() + ' ' + fmtInt(v)).join(', ') : ''}.</p></div>`;
 }
 function netPreview() {
   const P = netRepairNow(); if (!P) return;
   netRender(); requestDraw();
-  toast(`Pratinjau: ${fmtInt(P.changes.length)} perubahan. Periksa di peta, lalu klik "Terapkan".`, 'ok', 6000);
+  const nCh = Object.values(netChangeCounts(P)).reduce((a, b) => a + b, 0);
+  toast(`Pratinjau: ${fmtInt(nCh)} perubahan. Periksa di peta, lalu klik "Terapkan".`, 'ok', 6000);
 }
 /* tulis hasil ke layer baru; layer asli → Abaikan + disembunyikan (bisa dikembalikan dengan Ctrl+Z) */
 function netApply() {
@@ -231,6 +371,7 @@ function netApply() {
     if (segs.length) {
       const N = addLayer(L.name.replace(/ \(rapi\)$/, '') + ' (rapi)', segs, 'axial', L.color);
       if (L.osm) N.osm = true; if (Geo.layerLevel(L)) N.level = Geo.layerLevel(L);
+      if (Geo.layerClass(L)) N.cls = Geo.layerClass(L);
       if (L.added) { N.added = L.added; N.addedSrc = L.addedSrc; N.addedTime = L.addedTime; N.splitPts = L.splitPts; }   // garis sirkulasi tambahan (app21) tetap ditandai
       // urutan layer: tepat setelah layer asal
       S.layers.splice(S.layers.indexOf(N), 1); S.layers.splice(S.layers.indexOf(L) + 1, 0, N);
@@ -238,6 +379,8 @@ function netApply() {
     }
     L.role = 'ignore'; L.visible = false;
   }
+  // lebar terukur OSM (tag width) ikut ke garis hasil
+  if (S.osmW && S.osmW.size) for (let k = 0; k < P.src.length; k++) { if (P.src[k] < 0) continue; const w = S.osmW.get(lineKey(D.segs, P.src[k])); if (w) S.osmW.set(lineKey(P.segs, k), w); }
   if (conn.length) { const N = addLayer('SAMBUNGAN (rapi)', conn, 'axial', '#20c997'); added.push(N.id); }
   // link/unlink: yang merujuk garis lama diganti dengan hasil perapian (pada potongan yang tepat)
   S.links = S.links.filter(l => !(oldKeys.has(l.a) || oldKeys.has(l.b)));
@@ -342,9 +485,18 @@ function netDraw(g, T, exporting) {
   // pratinjau perapian
   if (NET.prev) {
     const P = NET.prev, ps = P.segs;
+    if (P.gone && P.gone.length) {
+      g.strokeStyle = '#f76707'; g.lineWidth = 4; g.globalAlpha = 0.9; g.setLineDash([7, 4]); g.beginPath();
+      for (const i of P.gone) { g.moveTo(T.X(s[4 * i]), T.Y(s[4 * i + 1])); g.lineTo(T.X(s[4 * i + 2]), T.Y(s[4 * i + 3])); }
+      g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    }
     g.strokeStyle = '#2b8a3e'; g.lineWidth = 2.2; g.globalAlpha = 0.9; g.beginPath();
     for (let k = 0; k < ps.length; k += 4) { g.moveTo(T.X(ps[k]), T.Y(ps[k + 1])); g.lineTo(T.X(ps[k + 2]), T.Y(ps[k + 3])); }
     g.stroke(); g.globalAlpha = 1;
+    if (P.goneNodes && P.goneNodes.length && NET.mp) {
+      g.fillStyle = '#f76707'; g.strokeStyle = '#fff'; g.lineWidth = 1.2;
+      for (const j of P.goneNodes) { const X = T.X(NET.mp.xs[j]), Y = T.Y(NET.mp.ys[j]); if (X < -9 || Y < -9 || X > T.W + 9 || Y > T.H + 9) continue; g.beginPath(); g.arc(X, Y, 4, 0, 2 * Math.PI); g.fill(); g.stroke(); }
+    }
     for (const c of P.changes) {
       if (!isFinite(c.x)) continue;
       const X = T.X(c.x), Y = T.Y(c.y);
@@ -354,6 +506,19 @@ function netDraw(g, T, exporting) {
       if (c.tx !== undefined) { g.setLineDash([3, 3]); g.strokeStyle = '#e03131'; g.beginPath(); g.moveTo(X, Y); g.lineTo(T.X(c.tx), T.Y(c.ty)); g.stroke(); g.setLineDash([]); }
     }
     g.restore(); return;
+  }
+  // saran gabung: titik semu (oranye penuh = ikut digabung, lingkaran kosong = belokan nyata yang tetap)
+  if (netMergeShow()) {
+    const M = NET.mp, mOn = $('#netFixMerge').checked;
+    g.lineWidth = 1.5;
+    for (let j = 0; j < M.total; j++) {
+      const X = T.X(M.xs[j]), Y = T.Y(M.ys[j]);
+      if (X < -9 || Y < -9 || X > T.W + 9 || Y > T.H + 9) continue;
+      g.beginPath(); g.arc(X, Y, 4, 0, 2 * Math.PI);
+      if (mOn && M.on[j]) { g.fillStyle = '#f76707'; g.strokeStyle = '#fff'; g.globalAlpha = 1; g.fill(); g.stroke(); }
+      else { g.strokeStyle = '#f76707'; g.globalAlpha = 0.85; g.stroke(); }
+    }
+    g.globalAlpha = 1;
   }
   // temuan
   R.issues.forEach((o, i) => {
@@ -447,6 +612,12 @@ function rpSecNet(o) {
   if (fix) {
     const c = fix.changes || {};
     h += `<p>${RL('Perapian otomatis yang diterapkan', 'Automatic repairs applied')} (${new Date(fix.time).toLocaleString(rpLoc(), { dateStyle: 'short', timeStyle: 'short' })}): ${Object.keys(c).map(k => rpInt(c[k]) + ' ' + RL(NET_CH_TXT[k] || k, { tiny: 'zero-length lines removed', dup: 'duplicate lines removed', overlap: 'overlapping lines trimmed', gap: 'gaps closed', cross: 'crossings given a junction node', bridge: 'bridges/tunnels unlinked', compLinked: 'components linked (new line)', compRemoved: 'small components removed', merge: 'collinear pieces merged' }[k] || k)).join('; ') || '–'}. ${RL('Celah hanya ditutup bila jaraknya ≤ jarak cari celah: garis diperpanjang searah garis sampai mengenai garis lain, atau disambung ke titik terdekat; aplikasi tidak menambah jalan yang tidak ada di data. Layer asli disimpan (peran Abaikan).', 'Gaps were closed only when shorter than the search distance: the line was extended along its direction until it met another line, or snapped to the nearest point; no streets absent from the data were added. Original layers were kept (role Ignore).')}</p>`;
+    const chx = fix.choices || {};
+    if (chx.merge >= 0 && fix.mergeInfo) {
+      const ce = chx.clsEps || {}, uu = S.units || 'm';
+      const parts = Object.keys(ce).map(k => k === 'w' ? RL('jalan dengan tag OSM width: setengah lebar terukur', 'streets with an OSM width tag: half the measured width') : (() => { const I = netClsInfo(k); return I ? `${escapeHtml(I.label)}${I.osm ? ' (OSM ' + escapeHtml(I.osm) + ')' : ''} ${rpN(+ce[k], 2)} ${escapeHtml(uu)}` : ''; })()).filter(Boolean);
+      h += `<p>${RL('Potongan jalan segaris digabung dengan penyederhanaan Douglas–Peucker (Geo.mergeChains): titik sambung semu dibuang bila menyimpang tidak lebih dari simpangan maks.', 'Collinear street pieces were merged with Douglas–Peucker simplification (Geo.mergeChains): pseudo-nodes were removed when they deviated no more than the max. deviation')} (${rpInt(fix.mergeInfo.pieces)} → ${rpInt(fix.mergeInfo.lines)} ${RL('garis', 'lines')}). ${parts.length ? RL('Simpangan per kelas jalan', 'Deviation per street class') + ': ' + parts.join('; ') + '; ' + RL('garis lain', 'other lines') + ' ' + rpN(chx.merge, 2) + ' ' + escapeHtml(uu) + '. ' + RL('Nilai per kelas adalah asumsi peneliti/aplikasi (± setengah lebar jalan tipikal), bukan data OpenStreetMap: tag highway menyatakan fungsi jalan, bukan lebarnya.', 'The per-class values are assumptions of the researcher/app (about half the typical street width), not OpenStreetMap data: the highway tag states the street function, not its width.') : RL('Simpangan maks.', 'Max. deviation') + ' ' + rpN(chx.merge, 2) + ' ' + escapeHtml(uu) + '.'}</p>`;
+    }
   }
   if (ack) h += `<p class="note">${RL(`Analisis dijalankan meskipun pemeriksaan menyatakan data belum siap (${rpInt(ack.comps)} kelompok; ${Object.entries(ack.counts || {}).map(([k, v]) => k + ' ' + v).join(', ') || 'tanpa temuan gambar'}). Ini keputusan pengguna; tafsirkan nilai global dengan hati-hati.`, `The analysis was run although the check reported the data as not ready (${rpInt(ack.comps)} components; ${Object.entries(ack.counts || {}).map(([k, v]) => k + ' ' + v).join(', ') || 'no drawing issues'}). This was the user's decision; interpret global values with care.`)}</p>`;
   if (R && model === 'axial' && R.pseudoRatio > 0.2) h += `<p class="note">${RL(`${pc(R.pseudoRatio)} sambungan berupa titik semu (potongan jalan berkelok): data ini adalah as jalan, bukan peta axial (garis pandang terpanjang). Nilai axial dari data seperti ini tidak setara dengan peta axial depthmapX; analisis segmen lebih tepat.`, `${pc(R.pseudoRatio)} of joints are pseudo-nodes (pieces of curving streets): these are road-centre lines, not an axial map (longest lines of sight). Axial values from such data are not equivalent to a depthmapX axial map; segment analysis is more appropriate.`)}</p>`;
@@ -477,8 +648,41 @@ if (typeof INFO !== 'undefined') {
 }
 
 /* ---------- pasang ---------- */
+/* ---------- panel bisa dilipat, dipindah sisi, dan digeser (sejak 1.25.0) ----------
+   Lipat (▾) = hanya kepala panel yang tampil, sehingga alat di belakangnya bisa dipakai; penanda di peta tetap.
+   ⇆ = pindah ke sisi kiri/kanan layar. Seret kepala panel = geser bebas (dibatasi di dalam layar);
+   klik ganda kepala panel = kembali ke posisi semula. Sisi & lipatan diingat di perangkat (sr_netpanel). */
+function netPanelSave() { const p = $('#netPanel'); try { localStorage.setItem('sr_netpanel', JSON.stringify({ side: p.classList.contains('left') ? 'left' : 'right', folded: p.classList.contains('folded') })); } catch (e) { /* abaikan */ } }
+function netPanelReset() { const p = $('#netPanel'); p.style.left = p.style.top = p.style.right = p.style.bottom = p.style.height = ''; p.classList.remove('moved'); }
+function netPanelFold(on) { const p = $('#netPanel'); p.classList.toggle('folded', on === undefined ? !p.classList.contains('folded') : !!on); netPanelSave(); }
+function netPanelDock(side) { const p = $('#netPanel'); netPanelReset(); p.classList.toggle('left', side === undefined ? !p.classList.contains('left') : side === 'left'); netPanelSave(); }
+function netPanelDrag() {
+  const p = $('#netPanel'), head = p.querySelector('.osmhead');
+  let st = null;
+  head.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button, .ib, input, select')) return;
+    const r = p.getBoundingClientRect();
+    st = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, h: r.height };
+    head.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  head.addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const W = window.innerWidth, H = window.innerHeight, w = p.offsetWidth;
+    const x = Math.max(0, Math.min(W - w, e.clientX - st.dx)), y = Math.max(0, Math.min(H - 48, e.clientY - st.dy));
+    p.classList.add('moved');
+    p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.right = 'auto'; p.style.bottom = 'auto';
+    p.style.height = Math.max(160, Math.min(st.h, H - y - 12)) + 'px';
+  });
+  const end = (e) => { if (st && e.pointerId === st.id) { st = null; try { head.releasePointerCapture(e.pointerId); } catch (er) { /* abaikan */ } } };
+  head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  head.addEventListener('dblclick', (e) => { if (!e.target.closest('button, .ib')) netPanelReset(); });
+  try { const o = JSON.parse(localStorage.getItem('sr_netpanel') || '{}'); if (o.side === 'left') p.classList.add('left'); if (o.folded) p.classList.add('folded'); } catch (e) { /* abaikan */ }
+}
 function netInit() {
   const p = $('#netPanel'); if (!p) return;
+  $('#netFold').onclick = () => netPanelFold();
+  $('#netDock').onclick = () => netPanelDock();
+  netPanelDrag();
   $('#netClose').onclick = netClose;
   $('#netRun').onclick = () => netRunCheck(false);
   $('#netModel').onchange = () => { netSyncFixOpts(); netRunCheck(true); };
@@ -488,6 +692,21 @@ function netInit() {
   $('#netUndo').onclick = () => { if (S.undo.length && S.undo[S.undo.length - 1].type === 'netfix') undo(); else toast('Perapian bukan langkah terakhir; tekan Ctrl+Z beberapa kali.', 'warn'); };
   $('#netCsv').onclick = netCSV;
   $('#netFixMerge').onchange = () => { $('#netMergeEps').disabled = !$('#netFixMerge').checked; NET.prev = null; requestDraw(); netRender(); };
+  let epsT = 0;
+  $('#netMergeEps').addEventListener('input', () => { $('#netMergeEps').dataset.user = '1'; clearTimeout(epsT); epsT = setTimeout(() => { NET.prev = null; netMergeProbe(); netRender(); requestDraw(); }, 250); });
+  $('#netMergeHint').addEventListener('change', (e) => {
+    const inp = e.target.closest('input.netclseps'); if (!inp) return;
+    const v = parseFloat(String(inp.value).replace(',', '.'));
+    const I = netClsInfo(inp.dataset.cls);
+    netSetClsEps(inp.dataset.cls, isFinite(v) && v >= 0 && !(I && Math.abs(v - I.eps) < 1e-9) ? v : NaN);
+    NET.prev = null; netMergeProbe(); netRender(); requestDraw();
+  });
+  $('#netMergeHint').onclick = (e) => {
+    const b = e.target.closest('button[data-eps]'); if (!b) return;
+    const el = $('#netMergeEps'); el.value = fmtDec(+b.dataset.eps); el.dataset.user = '1';
+    $('#netFixMerge').checked = true; el.disabled = false;
+    NET.prev = null; netMergeProbe(); netRender(); requestDraw();
+  };
   $$('#netFix input, #netFix select').forEach(el => { if (el.id !== 'netFixMerge') el.addEventListener('change', () => { if (NET.prev) { NET.prev = null; netRender(); requestDraw(); } }); });
   $('#netList').onclick = (e) => {
     const cb = e.target.closest('input[data-k]');

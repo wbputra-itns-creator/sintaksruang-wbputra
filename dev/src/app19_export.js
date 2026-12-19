@@ -34,6 +34,7 @@ function exportParamLines(A, opt) {
     out.push(XL('Sumber denah: ', 'Plan source: ') + (S.fileName || XL('(digambar di aplikasi)', '(drawn in the app)')) + (S.units ? XL('; satuan ', '; units ') + S.units : ''));
     const osm = rpLastRun('osm');
     if (osm) out.push('OpenStreetMap: ' + plain(rpSettingsText(osm)));
+    if (typeof gobPresent === 'function' && gobPresent()) out.push(XL('Atribusi bangunan: ', 'Building attribution: ') + gobAttr());   // 1.25.0
     if (typeof locLine === 'function' && locLine()) out.push(locLine(XL(false, true)));   // koordinat lokasi (app23)
     // analisis utama terakhir untuk peta ini + step depth / agen yang dijalankan sesudahnya
     const types = EXP_RUNS[A] || [];

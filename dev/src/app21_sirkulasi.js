@@ -60,13 +60,24 @@ function basemapTileError(src) {
 }
 
 /* ---------- jenis sirkulasi ---------- */
+/* osm/width/eps (sejak 1.23.0): padanan kelas jalan OSM, lebar tipikal (perkiraan) dan simpangan gabung bawaan
+   (± setengah lebar) — dipakai panel Periksa & rapikan dan ditampilkan di alat gambar / panel Terpilih */
 var PATH_KINDS = {
-  gang: { label: 'Gang', color: '#ff9f1c' },
-  setapak: { label: 'Jalan setapak', color: '#f15bb5' },
-  lingkungan: { label: 'Jalan lingkungan', color: '#00f5d4' },
-  kendaraan: { label: 'Jalan kendaraan', color: '#fee440' },
-  lain: { label: 'Sirkulasi lain', color: '#00bbf9' }
+  gang: { label: 'Gang', color: '#ff9f1c', osm: 'footway / path', width: '1,5–3', eps: 1, desc: 'lorong sempit antar-rumah, umumnya hanya pejalan kaki & motor' },
+  setapak: { label: 'Jalan setapak', color: '#f15bb5', osm: 'footway / path', width: '1–2', eps: 1, desc: 'jalur pejalan kaki (taman, kampus, pematang)' },
+  lingkungan: { label: 'Jalan lingkungan', color: '#00f5d4', osm: 'residential', width: '5–7', eps: 3, desc: 'jalan di permukiman, bisa dilalui mobil' },
+  kendaraan: { label: 'Jalan kendaraan', color: '#fee440', osm: 'tertiary', width: '7–8', eps: 4, desc: 'jalan penghubung antar-kawasan (setara jalan lokal)' },
+  lain: { label: 'Sirkulasi lain', color: '#00bbf9', desc: 'jenis lain (mis. koridor, jembatan penyeberangan); simpangan gabung memakai nilai umum' }
 };
+/* teks penjelasan kelas jalan (untuk title/tooltip & baris keterangan) */
+function pathKindText(k) {
+  const K = PATH_KINDS[k]; if (!K) return '';
+  return tr(K.label) + (K.desc ? ': ' + tr(K.desc) : '') + (K.width ? '. ' + tr('Lebar tipikal') + ' ± ' + K.width + ' m' : '') + (K.osm ? ' (' + tr('setara OSM') + ' ' + K.osm + ')' : '') + '.';
+}
+function roadClassText(c) {
+  const C = Geo.roadClass(c); if (!C) return '';
+  return tr(C.label) + ' — OSM highway=' + C.osm.split(', ').join(' / ') + '. ' + tr('Lebar tipikal') + ' ± ' + C.width + ' m (' + tr('perkiraan') + ').';
+}
 var PATH = { kind: 'gang', cross: true };
 var PATH_EPS = 1e-9;
 function pathLayerName(kind) { return 'Tambahan – ' + PATH_KINDS[kind].label; }
@@ -413,9 +424,14 @@ function pathReportRef() {
 (function pathInit() {
   const sel = $('#pathKind');
   if (sel) {
-    sel.innerHTML = Object.entries(PATH_KINDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    sel.innerHTML = Object.entries(PATH_KINDS).map(([k, v]) => `<option value="${k}" title="${escapeHtml(pathKindText(k))}">${v.label}${v.width ? ' (± ' + v.width + ' m)' : ''}</option>`).join('');
     sel.value = PATH.kind;
-    sel.addEventListener('change', e => { PATH.kind = e.target.value; if (S.tool !== 'drawPath') setTool('drawPath'); requestDraw(); });
+    // keterangan jenis garis: elemen dibuat lewat JS (bukan teks statis index.html) agar ikut digambar ulang saat ganti bahasa
+    if (!$('#pathKindDesc')) { const d = document.createElement('p'); d.className = 'small muted'; d.id = 'pathKindDesc'; sel.closest('.btnrow').insertAdjacentElement('afterend', d); }
+    const syncDesc = () => { const d = $('#pathKindDesc'); if (d) d.textContent = pathKindText(PATH.kind); };
+    PATH.syncDesc = syncDesc;
+    syncDesc();
+    sel.addEventListener('change', e => { PATH.kind = e.target.value; syncDesc(); if (S.tool !== 'drawPath') setTool('drawPath'); requestDraw(); });
   }
   const cr = $('#pathCross'); if (cr) cr.addEventListener('change', e => { PATH.cross = e.target.checked; });
   const info = $('#pathInfo'); if (info) info.addEventListener('change', e => { if (e.target.id === 'pathUse') pathToggleUse(e.target.checked); });
@@ -456,15 +472,18 @@ function pathSelPanel() {
   const u = S.units ? ' ' + S.units : '';
   let h = n === 1 ? `<b>${tr('Garis')}</b> ${tr('di layer')} <em>${escapeHtml(one.name)}</em><br>${tr('Panjang')}: <b>${fmt(len)}</b>${u}`
     : `<b>${fmtInt(n)}</b> ${tr('ruas garis terpilih')}, ${tr('total')} <b>${fmt(len)}</b>${u}${one ? `<br>${tr('Layer')}: <em>${escapeHtml(one.name)}</em>` : `<br>${tr('dari')} ${by.size} ${tr('layer')}`}`;
+  if (typeof scPanelHTML === 'function') h += scPanelHTML();   // garis ini saja / semua yang tersambung (app30)
   // pilihan jenis / layer tujuan
   const cur = one ? (one.added ? 'k:' + one.added : 'l:' + one.id) : '';
-  let opt = `<optgroup label="${escapeHtml(tr('Jenis sirkulasi (garis tambahan)'))}">` + Object.entries(PATH_KINDS).map(([k, v]) => `<option value="k:${k}"${cur === 'k:' + k ? ' selected' : ''}>${escapeHtml(tr(v.label))}</option>`).join('') + '</optgroup>';
+  let opt = `<optgroup label="${escapeHtml(tr('Jenis sirkulasi (garis tambahan)'))}">` + Object.entries(PATH_KINDS).map(([k, v]) => `<option value="k:${k}"${cur === 'k:' + k ? ' selected' : ''} title="${escapeHtml(pathKindText(k))}">${escapeHtml(tr(v.label))}${v.width ? ' (± ' + v.width + ' m)' : ''}</option>`).join('') + '</optgroup>';
   const others = S.layers.filter(L => !L.added);
-  if (others.length) opt += `<optgroup label="${escapeHtml(tr('Layer data'))}">` + others.map(L => `<option value="l:${L.id}"${cur === 'l:' + L.id ? ' selected' : ''}>${escapeHtml(L.name)}</option>`).join('') + '</optgroup>';
+  const clsLbl = L => { const c = Geo.layerClass(L), C = c && Geo.roadClass(c); return C ? ' — ' + tr(C.label) + ' (± ' + C.width + ' m)' : ''; };
+  if (others.length) opt += `<optgroup label="${escapeHtml(tr('Layer data'))}">` + others.map(L => `<option value="l:${L.id}"${cur === 'l:' + L.id ? ' selected' : ''} title="${escapeHtml(roadClassText(Geo.layerClass(L)))}">${escapeHtml(L.name + clsLbl(L))}</option>`).join('') + '</optgroup>';
   if (!one) opt = `<option value="" selected>${escapeHtml(tr('(campuran)'))}</option>` + opt;
   h += `<div class="selform"><label for="selKind">${tr('Jenis / layer garis')}</label><select id="selKind">${opt}</select>`;
   if (one) h += `<label for="selRole">${tr('Peran layer')}</label><select id="selRole">${['wall', 'axial', 'ignore'].map(r => `<option value="${r}"${one.role === r ? ' selected' : ''}>${escapeHtml(tr(ROLE_LABEL[r]))}</option>`).join('')}</select>`;
   h += `<button type="button" class="btn sm" id="selChain">${tr('Pilih seluruh ruas garis ini')}</button></div>`;
+  if (one) { const t = one.added ? pathKindText(one.added) : roadClassText(Geo.layerClass(one)); if (t) h += `<p class="small clsdesc">${escapeHtml(t)}</p>`; }
   h += `<small>${tr('Jenis garis hanya label untuk mengelompokkan dan mencatat. Analisis axial/segmen menghitung semua garis berperan Axial / As jalan dengan cara yang sama.')} ${one ? tr('Peran berlaku untuk seluruh layer.') : ''} ${tr('Delete = hapus, Ctrl+Z = batal.')}</small>`;
   return h;
 }

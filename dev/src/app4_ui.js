@@ -36,11 +36,20 @@ function refreshLayers() {
     row.dataset.id = L.id;
     row.innerHTML = `<input type="checkbox" ${L.visible ? 'checked' : ''} title="Tampilkan / sembunyikan">
       <span class="sw" style="background:${L.color}"></span>
-      <span class="nm" title="${escapeHtml(L.name)}">${escapeHtml(L.name)}<small>${(L.segs.length / 4).toLocaleString(LOC())} garis</small></span>
+      <span class="nm" title="${escapeHtml(L.name + (layerClassText(L) ? '\n' + layerClassText(L) : ''))}">${escapeHtml(L.name)}<small>${(L.segs.length / 4).toLocaleString(LOC())} garis</small>${layerClassShort(L) ? `<small class="cls">${escapeHtml(layerClassShort(L))}</small>` : ''}</span>
       <span><select title="Peran layer">${['wall', 'axial', 'ignore'].map(r => `<option value="${r}" ${r === L.role ? 'selected' : ''}>${ROLE_LABEL[r]}</option>`).join('')}</select>
       <button class="del" title="Hapus layer">×</button></span>`;
     box.appendChild(row);
   }
+}
+/* kelas jalan layer (OSM atau garis sirkulasi tambahan), untuk daftar layer (sejak 1.23.0) */
+function layerClassText(L) {
+  if (L.added && typeof pathKindText === 'function') return pathKindText(L.added);
+  const c = Geo.layerClass(L); return c && typeof roadClassText === 'function' ? roadClassText(c) : '';
+}
+function layerClassShort(L) {
+  if (L.added && typeof PATH_KINDS !== 'undefined' && PATH_KINDS[L.added] && PATH_KINDS[L.added].width) return tr(PATH_KINDS[L.added].label) + ' ± ' + PATH_KINDS[L.added].width + ' m';
+  const C = Geo.roadClass(Geo.layerClass(L)); return C ? tr(C.label) + ' ± ' + C.width + ' m' : '';
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 $('#layerList').addEventListener('change', (e) => {
@@ -401,8 +410,8 @@ function unpackAttrs(M, a) { M.attrs = new Map(); M.attrNames = []; if (!a) retu
 /** Objek proyek lengkap (dipakai Simpan proyek dan simpan otomatis app25). */
 function projectObject() {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
-    layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, level: L.level || 0, added: L.added || undefined, addedSrc: L.addedSrc || undefined, addedTime: L.addedTime || undefined, splitPts: L.splitPts && L.splitPts.length ? L.splitPts : undefined, segs: L.segs.map(v => +v.toPrecision(12)) })),
-    geoRef: S.geoRef, loc: S.locManual || undefined, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
+    layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, level: L.level || 0, cls: L.cls || undefined, added: L.added || undefined, addedSrc: L.addedSrc || undefined, addedTime: L.addedTime || undefined, splitPts: L.splitPts && L.splitPts.length ? L.splitPts : undefined, segs: L.segs.map(v => +v.toPrecision(12)) })),
+    geoRef: S.geoRef, osmW: S.osmW && S.osmW.size ? [...S.osmW] : undefined, loc: S.locManual || undefined, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
   if (S.isoPath) P.isoPath = { pts: S.isoPath.pts.map(p => [+p[0].toPrecision(12), +p[1].toPrecision(12)]), speed: S.isoPath.speed };
   if (S.vga) {
     const V = S.vga, cells = [];
@@ -430,7 +439,7 @@ async function loadProject(P) {
   if (!P || P.app !== PROJECT_ID) { toast('Bukan file proyek ' + APP_NAME + '.', 'err'); return; }
   const ok = await withBusy('Memuat proyek', async () => {
   resetAll();
-  for (const L of P.layers || []) { const nl = addLayer(L.name, L.segs, L.role, L.color); nl.visible = L.visible !== false; if (L.osm) nl.osm = true; if (L.level) nl.level = L.level;
+  for (const L of P.layers || []) { const nl = addLayer(L.name, L.segs, L.role, L.color); nl.visible = L.visible !== false; if (L.osm) nl.osm = true; if (L.level) nl.level = L.level; if (L.cls && Geo.roadClass(L.cls)) nl.cls = L.cls;
     if (L.added && typeof PATH_KINDS !== 'undefined' && PATH_KINDS[L.added]) { nl.added = L.added; nl.addedSrc = Array.isArray(L.addedSrc) ? L.addedSrc.map(String) : []; nl.addedTime = String(L.addedTime || '');
       nl.splitPts = Array.isArray(L.splitPts) ? L.splitPts.filter(p => Array.isArray(p) && p.length === 2 && p.every(v => isFinite(+v))).map(p => [+p[0], +p[1]]) : []; } }
   if (P.geoRef && Array.isArray(P.geoRef.origin) && P.geoRef.origin.length === 2 && P.geoRef.origin.every(isFinite)) S.geoRef = { origin: P.geoRef.origin.map(Number), source: String(P.geoRef.source || '') };
@@ -457,6 +466,7 @@ async function loadProject(P) {
       if (P.vga.attrs) { vgaIndex(); unpackAttrs(V, P.vga.attrs); }
     }
   }
+  S.osmW = new Map(Array.isArray(P.osmW) ? P.osmW.filter(e => Array.isArray(e) && typeof e[0] === 'string' && +e[1] > 0).map(e => [e[0], +e[1]]) : []);
   S.links = Array.isArray(P.links) ? P.links.filter(l => l && (l.type === 'unlink' || l.type === 'link') && typeof l.a === 'string' && typeof l.b === 'string').map(l => ({ type: l.type, a: l.a, b: l.b, x: +l.x || 0, y: +l.y || 0 })) : [];
   if (P.axial) {
     const lines = Float64Array.from(P.axial.lines), G = Geo.axialGraph(lines, P.axial.tol || 0, resolveLinks(lines));
@@ -729,6 +739,7 @@ function showHelp(tab) {
   $('#helpBody').innerHTML = typeof h === 'function' ? h() : (h || '');
   $('#helpModal').classList.toggle('vbwide', tab === 'validasi');
   if (tab === 'validasi' && typeof VB !== 'undefined') VB.bind();
+  if (tab === 'riset' && typeof RS !== 'undefined') RS.bind();
 }
 
 /* =====================================================================

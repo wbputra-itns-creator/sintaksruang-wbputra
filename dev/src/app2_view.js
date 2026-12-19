@@ -149,6 +149,7 @@ function renderPane(g, W, H, view, exporting) {
   if (typeof drawIsoPath === 'function') drawIsoPath(g, T, exporting);
   drawLinks(g, T);
   if (typeof netDraw === 'function') netDraw(g, T, exporting);
+  if (typeof scDraw === 'function') scDraw(g, T, exporting);
   if (typeof exDraw === 'function') exDraw(g, T);   // cincin kedalaman "Jelaskan nilai ini" (app24)
   drawSelection(g, T);
   if (S.agents && A === 'vga') drawAgents(g, T);
@@ -470,6 +471,7 @@ function undo() {
   if (u.type === 'path') { if (typeof pathUndo === 'function') pathUndo(u); toast('Garis sirkulasi terakhir dibatalkan.'); refreshAll(); return; }
   if (u.type === 'relayer') { if (typeof pathUndo === 'function') pathUndo(u); toast('Perubahan jenis/layer garis dibatalkan.'); refreshAll(); return; }
   if (u.type === 'osmext') { if (typeof osmExtendUndo === 'function') osmExtendUndo(u); toast('Pelengkapan peta OSM dibatalkan; garis baru dihapus, gambar lama tetap.'); refreshAll(); return; }
+  if (u.type === 'selconn') { if (typeof scUndo === 'function') scUndo(u); toast('Garis sambungan kelompok dibatalkan.'); refreshAll(); return; }
   if (u.type === 'netfix') { if (typeof netUndo === 'function') netUndo(u); toast('Perapian jaringan dibatalkan; layer asli dikembalikan.'); refreshAll(); return; }
   toast(u.type === 'add' ? 'Garis terakhir yang digambar dibatalkan.' : 'Penghapusan dibatalkan; garis dikembalikan.');
   if (u.type === 'add') {
@@ -595,7 +597,7 @@ cv.addEventListener('pointerup', (e) => {
   const wx = toWX(e.offsetX), wy = toWY(e.offsetY);
   if (typeof JG !== 'undefined' && JG && JG.pick && jgPickAt(wx, wy)) return;   // pilih ruang 1 / gabungkan ruang (J-graph)
   switch (S.tool) {
-    case 'select': pickAt(wx, wy, e.shiftKey || e.ctrlKey || e.metaKey); break;
+    case 'select': pickAt(wx, wy, e.shiftKey || e.ctrlKey || e.metaKey); if (typeof scAfterPick === 'function') scAfterPick(e); break;
     case 'fill': fillAt(wx, wy); break;
     case 'isovist': isovistAt(wx, wy); break;
     case 'isopath': iaClick(wx, wy); break;

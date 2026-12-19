@@ -149,6 +149,7 @@ function i18nSyncSwitch() {
 }
 /* gambar ulang semua bagian dinamis dalam bahasa baru */
 function i18nRerender() {
+  if (typeof PATH !== 'undefined' && PATH.syncDesc) PATH.syncDesc();
   const call = (name, ...a) => { try { const f = window[name]; if (typeof f === 'function') f(...a); } catch (e) { console.warn('i18n', name, e); } };
   try { if (typeof Menu !== 'undefined') Menu.init(); } catch (e) { console.warn(e); }
   call('refreshAll'); call('syncCoresLabel'); call('iaSpeedOptions'); call('iaUI'); call('goalRender', true); call('goalGridRender'); call('upmRender'); call('drawLegend'); call('drawScatter'); call('refreshScatterSelects');

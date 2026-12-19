@@ -2472,3 +2472,105 @@ li9azmqrriti	New area directly west of the existing map
 stg7vvymozxh	New area directly east of the existing map
 hd9hkh17dok1k	Map extension undone; new lines removed, old drawing kept.
 1tohp77196c97x	<ul class="small"><li><b>Extend the existing map</b>: only the part outside the old area is added to the same OSM layers; the old drawing (including lines you edited) is not overwritten, and roads at the area boundary are joined automatically.</li><li><b>Add as new layers</b>: the whole new area goes into separate layers (may overlap the old one).</li><li><b>Replace plan</b>: the current plan and analysis results are deleted.</li></ul>
+ddgqmttd46uv	{0} pseudo-nodes stay because the street bends around them by more than the max. deviation (local bend size, median: {1} {2}).
+1hx28u214k2zf9	Per layer (merged / all pseudo-nodes). The rule is the same for every layer and street type; only the size of the bend matters:
+1uxh6na1egfhk4	Suggestion (orange on the map)
+1ds9tle1hf5f89	with deviation
+x7ncjm1nsbu6w	pseudo-nodes are merged
+bqufkuxsuf1s	pseudo-nodes. Tick "Merge collinear pieces" to straighten them.
+hmudxqwxgbr8	Filled orange dot = will be merged; empty orange ring = a real bend that stays a line break.
+3jzxq6zgsfsk	Try a value (number of pseudo-nodes merged):
+1izky4jfidrnh	{0} of joints are pseudo-nodes (pieces of curving streets): these are <b>road-centre lines</b>, not axial lines. For such data use <b>Segment</b> analysis (source "Road centre line"), or tick "Merge collinear pieces" before axial analysis.
+1ied5fb7omz2i	{0} of {1} pseudo-nodes can still be straightened with deviation {2} {3} (filled orange dots on the map).
+inglfw1ftpb8w	All {0} remaining pseudo-nodes are real bends (deviating more than {1} {2}). On an axial map this is normal: every bend in a street starts a new axial line, just as when drawn by hand. The lines are still connected end to end.
+o3ylowvqi5ug	green lines = result; orange = original lines that are replaced, e.g. curving pieces that were straightened; orange dots = pseudo-nodes removed; red = removed/moved
+1aalymm1b7gldu	<div class="netprev"><b>Preview</b> ({0}):<ul>{1}</ul>\n    <p>After repair: <b>{2}</b> · {3} lines · {4} components{5}.</p></div>
+i66vp01ls6eec	Recommended value for axial analysis: about half the street width, i.e. 2–3 m for local streets/alleys and 4–5 m for main roads. With this value the merged straight line stays inside the street. A larger value straightens bends that actually block the view. For segment analysis 1 m is enough so the street shape does not change.
+=Tambahan – 	Added – 
+=Lebar terukur dari OSM	Measured width from OSM
+=½ lebar	½ width
+=Garis tanpa kelas jalan	Lines without a street class
+=Simpangan maks. untuk kelas ini (bawaan	Max. deviation for this class (default
+=Kelas jalan	Street class
+=Lebar tipikal*	Typical width*
+1sv6ify1x04k1r	* App estimate, not OSM data: the OSM highway tag states the street function, not its width, and the match with Indonesian road functions is also an estimate. Default deviation = about half the typical width. Change the number if street widths at your site differ (e.g. a 12 m street → 6 m). If a street has a width tag in OSM, half of that measured width is used. The values used are recorded in the report.
+=Simpangan	Deviation
+=Digabung	Merged
+=lorong sempit antar-rumah, umumnya hanya pejalan kaki & motor	narrow lane between houses, usually pedestrians & motorbikes only
+=jalur pejalan kaki (taman, kampus, pematang)	footpath (park, campus, field path)
+=jalan di permukiman, bisa dilalui mobil	street in a residential area, passable by car
+=jalan penghubung antar-kawasan (setara jalan lokal)	street linking districts (like a local road)
+=jenis lain (mis. koridor, jembatan penyeberangan); simpangan gabung memakai nilai umum	other type (e.g. corridor, footbridge); merge deviation uses the general value
+=Lebar tipikal	Typical width
+=perkiraan	estimate
+=setara OSM	OSM equivalent
+=Jalan utama: arteri, kolektor, lokal (OSM primary, secondary, tertiary)	Main roads: arterial, collector, local (OSM primary, secondary, tertiary)
+=Jalan lingkungan & servis (OSM residential, service)	Neighbourhood & service streets (OSM residential, service)
+=Jalan arteri	Arterial road
+=Jalan kolektor	Collector road
+=Jalan lokal	Local road
+=Jalan servis / akses	Service / access road
+=Jalur pejalan kaki, sepeda & gang	Footpaths, cycleways & alleys
+=jalan arteri	arterial road
+=jalan kolektor	collector road
+=jalan lokal	local road
+=jalan lingkungan	neighbourhood street
+=jalan servis / akses	service / access road
+=jalur pejalan kaki, sepeda & gang	footpaths, cycleways & alleys
+=gang	alley (gang)
+=jalan setapak	footpath
+=jalan kendaraan	vehicle road
+# 1.25.0 Google Open Buildings
+14tngm21ax1jxv	FlatGeobuf library (lib/flatgeobuf-geojson.min.js) could not be loaded
+18j8owl1csam1o	Google buildings: tile {0}/{1} done
+1cc2ps1v4fo8r	No Google Open Buildings in this area (at the chosen confidence). Try another area or lower the confidence threshold.
+1cjrkz7iksqt3	Building footprints detected by Google from satellite imagery (CC BY 4.0 licence). Usually far more complete than OSM buildings in Indonesia.
+u6w9s31wf7tzj	Only where there is no OSM building
+1fgun2ogmy6i8	If OSM buildings are also ticked
+1htm8uaue3f0s	Google Open Buildings data for country {0} was not found on Source Cooperative.
+1lkbobh1s1mga8	{0} buildings
+1lopm5irjwm3f	Minimum confidence
+1n2l84n1u23hnv	Google Open Buildings
+1p7pjs5oo4vxx	Looking up the country of this area…
+1s1k34mqs8w3f	0.80 (strictest)
+1tnpqlvi9agob	Take all (may overlap)
+1tu503j4ddec9	= how sure the model is that the polygon is a real building: higher means fewer false buildings but more real buildings missed. Data © Google, CC BY 4.0; read directly from Source Cooperative (VIDA copy, ODbL). Your plan is not sent anywhere.
+44nf2y1ukolwp	Google buildings
+6ophfjojvygj	<span class="err">⚠ Buildings for an area larger than {0} × {1} m are not recommended: there may be hundreds of thousands of polygons, so the download takes very long and the browser may lag or hang (freeze) when it runs out of memory. Untick <b>Buildings</b> (OSM and Google) if you only need the street network, or make the area smaller.</span>
+9c4a0u7k6qnb	Google buildings download failed
+dzv28w1un9jat	Google buildings go to layer
+jl7a2o194w1aj	{0} of {1} tiles are kept temporarily: click "Insert into plan" again to continue (do not reload the page).
+kslpsm12s5h4l	0.65 (all data)
+ocf72kkzlwzr	FlatGeobuf library incomplete
+qf7qfcxbm3oa	Google buildings: {0} in layer GOOGLE_BANGUNAN (confidence ≥ {1}){2}. Credit Google Open Buildings (CC BY 4.0) in your report.
+qlp8zjraws0b	0.70 (more certain)
+rt9odl67adcq	This area is outside Google Open Buildings v3 coverage (South & Southeast Asia, Africa, Latin America & Caribbean), or its country was not recognised.
+vv12ei1qrzqeo	Downloading Google Open Buildings
+=; {0} dibuang karena sudah ada bangunan OSM	; {0} removed because an OSM building already exists
+=Pindah ke sisi lain layar (kiri/kanan)	Move to the other side of the screen (left/right)
+=Lipat / buka panel (peta dan alat di belakangnya bisa dipakai)	Fold / unfold the panel (the map and tools behind it stay usable)
+1n8s1n61n6lrgk	Road centre line (connected only at shared nodes)
+1tmeder1rafhc6	Axial (connected where lines cross or touch)
+17enjade0gfeq	There are no lines with the "Axial / Road centre" role yet.
+13cltaq1l8kzl7	The selected line is not a visible Axial / Road centre line. Connected selection only works for network lines.
+1cql9ojpggzpq	{0} connected lines selected (main component).
+hffscqb7z547	{0} connected lines selected: this component is SEPARATE from the main component.
+tqz0086houxx	This line only
+bljt994q56gn	Select everything connected
+1cmlnnz129r1lc	Connected according to
+k0lglz7gjknl	Axial (crossing)
+1myevxx18qlr6h	Road centre (nodes)
+1er5ccxlivbw1	Connected component
+1xro4wy17yx2kv	The whole network is connected as one component.
+tzwt2b1rlxtjx	This is the main component; the network has {0} components.
+wn8q4h11xj7nu	This component is separate from the main component
+buit0c1bnaraf	shortest gap
+1yz2hymskd6ya	Delete this component
+h3nvgg10xr4jg	Connect to the main component
+wc8agz10xf1b6	This component is far from the main component, so the app does not guess the connection. Draw a connecting line yourself (Draw circulation line) if it is connected on site, or delete it if it is not part of the study area.
+bd3qx614cjqye	Connect = add one straight line across the shortest gap to the main component (dashed orange line on the map). Check on site/satellite imagery whether a street really exists there. Ctrl+Z undoes.
+4h5nsdr02frt	The lines changed since the selection. Click "Select everything connected" again.
+1mrklz71ruf38d	Component connected with a new {0}{1} line to the main component. Ctrl+Z to undo.
+9fd0w948de1t	Everything connected
+wel60412g5g40	don't show again (the buttons stay in the Selected panel)
+=Garis sambungan kelompok dibatalkan.	Component connection line undone.

@@ -94,7 +94,9 @@ function drawBasemap(g, T, exporting) {
 function basemapAttribution() {
   const parts = [];
   if (basemapReady() && typeof BASEMAPS !== 'undefined' && S.basemap.src !== 'osm') parts.push(tr((BASEMAPS[S.basemap.src] || BASEMAPS.osm).attr));
-  if ((basemapReady() && (!S.basemap.src || S.basemap.src === 'osm')) || S.layers.some(l => l.osm)) parts.push(tr(OSM_ATTR));
+  const gob = typeof gobPresent === 'function' && gobPresent();
+  if ((basemapReady() && (!S.basemap.src || S.basemap.src === 'osm')) || S.layers.some(l => l.osm && !(gob && l.name.startsWith(Geo.GOB.layer)))) parts.push(tr(OSM_ATTR));
+  if (gob) parts.push(gobAttr());   // 1.25.0: bangunan Google Open Buildings (CC BY 4.0 / ODbL) — wajib dicantumkan
   return parts.join(' · ');
 }
 function drawOsmAttribution(g, W, H) {
@@ -149,12 +151,15 @@ const OSM_W_BLD_MAX = 4000;
 function osmTileN(w) { return Math.max(1, Math.ceil(w / OVP.tileM - 1e-9)); }
 /* perkiraan kasar lama unduh (detik): ±6 s per kueri jalan, ±12 s per kueri bangunan, 2 kueri sekaligus, + jeda antarpetak */
 function osmEstimateSec(cats, w) {
+  const gob = cats.has('gob'); cats = osmOvpCats(cats);
   const nT = osmTileN(w), heavy = [...cats].some(c => !['major', 'minor', 'foot', 'rail'].includes(c));
   const light = [...cats].some(c => ['major', 'minor', 'foot', 'rail'].includes(c));
   const sub = heavy ? Math.pow(Math.max(1, Math.ceil(w / nT / OVP_TILE_BLD - 1e-9)), 2) : 0;
   const jobs = nT * nT * ((light ? 1 : 0) + sub);
-  return (nT * nT * ((light ? 6 : 0) + sub * 12) + (nT > 1 ? jobs * OVP.gap / 1000 : 0)) / OVP_PAR;
+  return (nT * nT * ((light ? 6 : 0) + sub * 12) + (nT > 1 ? jobs * OVP.gap / 1000 : 0)) / OVP_PAR + (gob ? nT * nT * 3 : 0);
 }
+/* 1.25.0: kategori yang diambil lewat Overpass (tanpa "gob" = Google Open Buildings, yang diunduh terpisah) */
+function osmOvpCats(cats) { return new Set([...cats].filter(c => c !== 'gob')); }
 function osmFmtEst(sec) {
   return sec < 60 ? 'kurang dari 1 menit' : sec < 3600 ? `±${fmtInt(Math.ceil(sec / 60))} menit` : `±${(sec / 3600).toLocaleString(LOC(), { maximumFractionDigits: 1 })} jam`;
 }
@@ -305,12 +310,12 @@ function osmUpdateInfo() {
     $('#osmGo').disabled = true; return;
   }
   const w = OP.width, km2 = w * w / 1e6, nf = (v, d) => v.toLocaleString(LOC(), { maximumFractionDigits: d });
-  const nT = osmTileN(w), bld = cats.has('building');
+  const nT = osmTileN(w), bld = cats.has('building') || cats.has('gob');
   let h = trHTML(`Kotak <b>${fmtInt(w)} × ${fmtInt(w)} m</b> (${nf(km2, km2 < 1 ? 2 : 1)} km²) · radius <b>${fmtInt(w / 2)} m</b> dari titik pusat.`);
   if (nT > 1 && cats.size) h += '<br>' + trHTML(`Area besar: diunduh bertahap dalam <b>${nT} × ${nT} = ${nT * nT} petak</b> ±${fmtInt(w / nT)} m (garis tipis di kotak oranye). Perkiraan kasar: ${tr(osmFmtEst(osmEstimateSec(cats, w)))}, tergantung kesibukan server.`);
-  if (bld && w > OSM_W_BLD_MAX) h += '<br>' + trHTML(`<span class="err">⚠ Bangunan untuk area lebih dari ${fmtInt(OSM_W_BLD_MAX)} × ${fmtInt(OSM_W_BLD_MAX)} m tidak disarankan: bisa ratusan ribu poligon, sehingga unduhan sangat lama dan browser berisiko nge-lag atau hang (macet) karena kehabisan memori. Hilangkan centang <b>Bangunan</b> bila hanya perlu jaringan jalan, atau perkecil area.</span>`);
+  if (bld && w > OSM_W_BLD_MAX) h += '<br>' + trHTML(`<span class="err">⚠ Bangunan untuk area lebih dari ${fmtInt(OSM_W_BLD_MAX)} × ${fmtInt(OSM_W_BLD_MAX)} m tidak disarankan: bisa ratusan ribu poligon, sehingga unduhan sangat lama dan browser berisiko nge-lag atau hang (macet) karena kehabisan memori. Hilangkan centang <b>Bangunan</b> (OSM maupun Google) bila hanya perlu jaringan jalan, atau perkecil area.</span>`);
   else if (bld && w > OSM_W_DENSE) h += trHTML(`<br><span class="warn">Bangunan di pusat kota padat bisa puluhan ribu: pengambilan bisa lambat. Disarankan ≤ ${fmtInt(OSM_W_DENSE)} m bila bangunan ikut diambil.</span>`);
-  const kept = nT > 1 && cats.size ? osmCachedJobs(cats, osmAreaBBox()) : 0;
+  const kept = nT > 1 && osmOvpCats(cats).size ? osmCachedJobs(osmOvpCats(cats), osmAreaBBox()) : 0;
   if (kept) h += '<br>' + trHTML(`<span class="ok">${fmtInt(kept[0])} dari ${fmtInt(kept[1])} bagian dari unduhan sebelumnya sudah tersimpan: klik <b>Sisipkan ke denah</b> untuk mengunduh sisanya saja.</span>`);
   info.innerHTML = h;
   const ext = $('#osmExt'); if (ext) ext.hidden = !osmAreas().length;
@@ -731,12 +736,13 @@ async function osmInsert() {
   if (!bb) { toast('Pilih titik pusat dulu: cari tempat, ketik koordinat, atau klik peta.', 'warn'); return; }
   if (!cats.size) { toast('Pilih minimal satu jenis data.', 'warn'); return; }
   // 1.20.0: bangunan untuk area > 4.000 m → peringatan risiko lag/hang; keputusan tetap di tangan pengguna
-  if (cats.has('building') && OP.width > OSM_W_BLD_MAX) {
+  if ((cats.has('building') || cats.has('gob')) && OP.width > OSM_W_BLD_MAX) {
     const v = await ask('Bangunan untuk area luas', trHTML(`<p>Anda akan mengunduh <b>bangunan</b> untuk area <b>${fmtInt(OP.width)} × ${fmtInt(OP.width)} m</b>, lebih dari batas yang disarankan (${fmtInt(OSM_W_BLD_MAX)} × ${fmtInt(OSM_W_BLD_MAX)} m).</p><ul><li>Di kota padat jumlahnya bisa <b>ratusan ribu poligon</b>; unduhan bisa memakan waktu ${tr(osmFmtEst(osmEstimateSec(cats, OP.width)))} atau lebih.</li><li><b>Risiko browser nge-lag atau hang (macet)</b>, bahkan tab bisa tertutup karena kehabisan memori. Simpan proyek yang sedang terbuka lebih dulu.</li><li>VGA dan isovist pada area seluas ini juga tidak praktis. Untuk analisis segmen/axial skala kota, jaringan jalan saja sudah cukup.</li></ul>`),
       [{ label: 'Batal', value: null }, { label: 'Tetap unduh bangunan', value: 'keep' }, { label: 'Unduh tanpa bangunan', value: 'drop', kind: 'primary' }]);
     if (!v) return;
     if (v === 'drop') {
-      cats.delete('building'); const cb = $('#osmCats input[value="building"]'); if (cb) cb.checked = false; osmUpdateInfo();
+      for (const k of ['building', 'gob']) { cats.delete(k); const cb = $('#osmCats input[value="' + k + '"]'); if (cb) cb.checked = false; }
+      if (typeof gobSyncUI === 'function') gobSyncUI(); osmUpdateInfo();
       if (!cats.size) { toast('Pilih minimal satu jenis data.', 'warn'); return; }
     }
   }
@@ -755,22 +761,31 @@ async function osmInsert() {
   }
   const origin = (mode === 'add' || mode === 'extend') && S.geoRef ? S.geoRef.origin : OP.center.slice();
   osmClose();
-  let res = null, servers = [], tiles = 1, tileM = null;
-  const ok = await withBusy('Mengunduh data OpenStreetMap', async (prog) => {
-    prog(0, 'Menghubungi server OpenStreetMap…');
-    let dl;
-    try { dl = await osmDownload(cats, bb, prog); }
-    catch (e) { throw e.cancel ? new Error('dibatalkan') : new Error(ovpErrText(e)); }
+  let res = null, servers = [], tiles = 1, tileM = null, gobRun = null;
+  // 1.25.0: "gob" (Google Open Buildings) tidak lewat Overpass; diunduh sesudah data OSM (app29_gob.js)
+  const ocats = osmOvpCats(cats), wantGob = cats.has('gob');
+  const ok = await withBusy(ocats.size ? 'Mengunduh data OpenStreetMap' : 'Mengunduh bangunan Google Open Buildings', async (prog) => {
+    const pOsm = wantGob && ocats.size ? (p, t) => prog(p * 0.6, t) : prog;
+    let dl = { elements: [], servers: [], tiles: osmTileN(OP.width) * osmTileN(OP.width), tileM: bboxSizeM(bb)[0] / osmTileN(OP.width) };
+    if (ocats.size) {
+      pOsm(0, 'Menghubungi server OpenStreetMap…');
+      try { dl = await osmDownload(ocats, bb, pOsm); }
+      catch (e) { throw e.cancel ? new Error('dibatalkan') : new Error(ovpErrText(e)); }
+    }
     servers = dl.servers; tiles = dl.tiles; tileM = dl.tiles > 1 ? dl.tileM : null;
-    prog(0.97, `Mengubah ${fmtInt(dl.elements.length)} objek OSM menjadi garis…`);
+    prog(wantGob ? (ocats.size ? 0.6 : 0) : 0.97, `Mengubah ${fmtInt(dl.elements.length)} objek OSM menjadi garis…`);
     await nextPaint();
-    res = Geo.parseOverpass({ elements: dl.elements }, { origin, cats, bbox: bb });
+    res = Geo.parseOverpass({ elements: dl.elements }, { origin, cats: ocats, bbox: bb });
+    if (wantGob) {
+      const p0 = ocats.size ? 0.6 : 0;
+      gobRun = await gobAddToResult(res, bb, origin, dl.elements, (p, t) => prog(p0 + p * (0.97 - p0), t), ocats.has('building'));
+    }
   }, { note: `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m · ` + Array.from(cats).map(c => tr(Geo.OSM_CATS[c].label)).join(', ') + (osmTileN(OP.width) > 1 ? tr(` · unduh bertahap ${Math.pow(osmTileN(OP.width), 2)} petak`) : '') });
   if (!ok || !res) { osmOpen(); return; }
-  if (!res.layers.size) { toast('Tidak ada data OSM untuk jenis yang dipilih di area ini. Coba area lain atau jenis data lain.', 'warn', 8000); osmOpen(); return; }
+  if (!res.layers.size) { toast(wantGob && !ocats.size ? 'Tidak ada bangunan Google Open Buildings di area ini (dengan confidence yang dipilih). Coba area lain atau turunkan batas confidence.' : 'Tidak ada data OSM untuk jenis yang dipilih di area ini. Coba area lain atau jenis data lain.', 'warn', 8000); osmOpen(); return; }
   OVP.cache.clear();   // unduh bertahap selesai: bagian sementara tidak diperlukan lagi
   try { localStorage.setItem('sr_osm_last', JSON.stringify({ lon: OP.center[0], lat: OP.center[1], w: OP.width })); } catch (e) { /* abaikan */ }
-  const runInfo = Object.assign({ center: OP.center.slice(), width: OP.width, bbox: bb.map(v => +(+v).toFixed(9)), cats: [...cats], counts: res.counts, servers }, tiles > 1 ? { tiles, tileM: Math.round(tileM * 10) / 10 } : {});
+  const runInfo = Object.assign({ center: OP.center.slice(), width: OP.width, bbox: bb.map(v => +(+v).toFixed(9)), cats: [...cats], counts: res.counts, servers }, tiles > 1 ? { tiles, tileM: Math.round(tileM * 10) / 10 } : {}, gobRun ? { gob: gobRun } : {});
   if (mode === 'extend') { osmExtendApply(res, runInfo); return; }
   if (mode === 'replace') resetAll();
   await importLayers(res, 'OpenStreetMap', mode === 'add' ? 'add' : null);
@@ -786,8 +801,9 @@ async function osmInsert() {
   // kawasan kota: properti isovist per sel bisa lama (ribuan dinding). Centang TIDAK diubah — mahasiswa yang memutuskan
   // (mis. studi jalur evakuasi justru membutuhkannya); cukup diberi tahu bila sedang tercentang.
   const isoOn = !!res.counts.building && $('#vgaIso').checked;
-  const parts = Object.entries(res.counts).map(([k, v]) => `${tr(Geo.OSM_CATS[k].label).toLowerCase()} ${fmtInt(v)}`);
-  toast(tr(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).`) + (roads ? tr(' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).') : '') + tr(' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).')
+  const parts = Object.entries(res.counts).map(([k, v]) => `${k === 'gob' ? 'bangunan Google' : tr(Geo.OSM_CATS[k].label).toLowerCase()} ${fmtInt(v)}`);
+  toast((ocats.size ? tr(`Data OSM disisipkan: ${parts.join(', ')} (server: ${servers.join(', ') || '–'}).`) : '')
+    + (gobRun ? (ocats.size ? ' ' : '') + tr(`Bangunan Google: ${fmtInt(gobRun.n)} di layer GOOGLE_BANGUNAN (confidence ≥ ${gobRun.minConf.toFixed(2)})${gobRun.mode === 'fill' ? `; ${fmtInt(gobRun.dropped)} dibuang karena sudah ada bangunan OSM` : ''}. Cantumkan atribusi Google Open Buildings (CC BY 4.0) di laporan.`) : '') + (roads ? tr(' Jalan diberi peran "Axial / As jalan"; sumber analisis segmen diatur ke "As jalan" (sambungan di titik simpul OSM).') : '') + tr(' Peta latar OSM ditampilkan (Tampilan → Peta latar OSM).')
     + (isoOn ? tr(' "Properti isovist" (VGA) tercentang: untuk kawasan kota perhitungannya bisa lama; perkiraan waktunya ditampilkan sebelum VGA berjalan.') : ''), 'ok', 14000);
   refreshAll(); requestDraw();
   if (roads && typeof netAfterOsm === 'function') netAfterOsm();
@@ -800,6 +816,7 @@ function osmExtendApply(res, runInfo) {
   let nNew = 0, nSnap = 0;
   const per = [];
   for (const l of res.layers.values()) {
+    osmStoreWidths(l.segs, l.wid);   // garis yang terpotong batas area kehilangan lebarnya (kunci koordinat berubah)
     const segs = Geo.clipOutsideRects(l.segs, rects);
     if (!segs.length) continue;
     const old = S.layers.find(L => L.name === l.name);
@@ -812,7 +829,8 @@ function osmExtendApply(res, runInfo) {
     else {
       const L = addLayer(l.name, segs, l.role);
       if (l.color && l.color >= 1 && l.color <= 255) L.color = aciColor(l.color);
-      L.osm = true; if (l.level) L.level = l.level;
+      else if (typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color)) L.color = l.color;
+      L.osm = true; if (l.level) L.level = l.level; if (l.cls) L.cls = l.cls;
       added.push(L.id);
     }
     nNew += segs.length / 4;

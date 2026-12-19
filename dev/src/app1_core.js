@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.25.0';
 const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
@@ -19,7 +19,7 @@ const S = {
   vga: null, axial: null, seg: null, iso: null,
   isoPath: null,             // jalur animasi isovist { pts: [[x, y], …], speed }
   sel: new Set(),            // indeks elemen terpilih pada peta aktif
-  links: [], linkPick: null, // link/unlink garis axial (kunci koordinat)
+  links: [], linkPick: null, osmW: new Map(), // link/unlink garis axial (kunci koordinat)
   geoRef: null,              // { origin: [lon0, lat0] } bila koordinat = meter lokal dari lintang/bujur
   basemap: { on: false, opacity: 0.6, src: 'osm' },
   models: [],                // model regresi tersimpan (UPM); tetap ada walau denah diganti
@@ -426,8 +426,11 @@ async function importLayers(res, fname, mode) {
   for (const l of layers) {
     const L = addLayer(l.name, l.segs, l.role || (res.defaultRole && guessRole(l.name) === 'wall' ? res.defaultRole : undefined));
     if (l.color && l.color >= 1 && l.color <= 255) L.color = aciColor(l.color);
+    else if (typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color)) L.color = l.color;
     if (res.osm) L.osm = true;
     if (l.level) L.level = l.level;   // jembatan (+1) / terowongan (−1) dari OSM, untuk pemeriksa jaringan
+    if (l.cls) L.cls = l.cls;         // kelas jalan OSM (Geo.ROAD_CLASSES)
+    osmStoreWidths(l.segs, l.wid);
   }
   // posisi geografis (untuk peta latar OSM dan sisipan OSM berikutnya)
   if (replace) S.geoRef = res.geographic && res.origin ? { origin: res.origin.slice(), source: res.osm ? 'osm' : 'geojson' } : null;
@@ -447,6 +450,13 @@ async function importLayers(res, fname, mode) {
   zoomFit();
   openStep('stepPlan');
   refreshAll();
+}
+/* lebar jalan terukur dari tag OSM width=* (meter), disimpan per garis dengan kunci koordinat (lineKey),
+   sehingga tetap cocok walau urutan layer berubah; garis yang bentuknya berubah kehilangan lebarnya (kembali ke kelas). */
+function osmStoreWidths(segs, wid) {
+  if (!wid || !wid.length) return;
+  if (!S.osmW) S.osmW = new Map();
+  for (let i = 0; i < wid.length && 4 * i + 3 < segs.length; i++) if (wid[i] > 0) S.osmW.set(lineKey(segs, i), wid[i]);
 }
 function aciColor(i) {
   const base = { 1: '#ff4d4d', 2: '#ffe14d', 3: '#4dff6a', 4: '#4de8ff', 5: '#5b7bff', 6: '#ff5bf0', 7: '#e8eef7', 8: '#8a8f98', 9: '#c0c4cc' };
@@ -486,7 +496,7 @@ function resetAll() {
   if (typeof jgClear === 'function') jgClear(true);
   if (typeof iaReset === 'function') iaReset();
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
-  S.links = []; S.linkPick = null;
+  S.links = []; S.linkPick = null; S.osmW = new Map();
   S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = []; S.locManual = null;
   if (typeof syncBasemapUI === 'function') syncBasemapUI();
   ['plan', 'vga', 'axial', 'seg'].forEach(m => S.disp[m] = defDisp());

@@ -364,6 +364,7 @@ const MENU_DEFS = [
     { label: 'Menyiapkan file DXF', act: () => showHelp('dxf') },
     { label: 'Pintasan papan ketik', act: () => showHelp('pintasan') },
     { label: VL('Validasi dengan depthmapX (hasil & uji ulang)', 'Validation against depthmapX (results & re-run)'), act: () => showHelp('validasi'), hint: VL('Tabel selisih per kolom vs depthmapXcli 0.8.0/0.10.0, toleransi, penyebab selisih, dan uji ulang langsung di browser ini', 'Per-column differences vs depthmapXcli 0.8.0/0.10.0, tolerances, causes, and a live re-test in this browser') },
+    { label: RSL('Kuesioner & tes penelitian (pre/post-test, SUS)…', 'Research questionnaire & tests (pre/post-test, SUS)…'), act: () => showHelp('riset'), hint: RSL('Buat kode peserta anonim lalu buka Google Form pre-test, post-test, atau SUS dengan kode sudah terisi', 'Make an anonymous participant code, then open the pre-test, post-test or SUS Google Form with the code filled in') },
     '-',
     { label: 'Log aplikasi (perintah & durasi)…', act: () => ALOG.open(), hint: 'Riwayat perintah: tanggal, jam mulai, durasi HH:MM:SS, status; ekspor CSV/JSON' },
     { label: 'Periksa pembaruan', act: () => updCheck(true) },

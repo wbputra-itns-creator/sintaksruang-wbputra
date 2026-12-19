@@ -1,5 +1,83 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.25.0 — Desember 2026
+
+<!-- notes-en
+- New: Google Open Buildings in "Insert OSM map". Building footprints detected from satellite imagery (CC BY 4.0) go to layer GOOGLE_BANGUNAN (role Wall); usually far more complete than OSM buildings in Indonesia
+- Options: minimum confidence (0.65–0.80) and, when OSM buildings are also ticked, Google only where there is no OSM building (default) or take all
+- Read directly in the browser from the VIDA FlatGeobuf copy on Source Cooperative (only the part inside the area is fetched); your plan is not sent anywhere
+- Attribution is added automatically to the map corner, PNG/SVG/CSV exports, the depthmapX base-drawing ZIP and the A4 report (with references)
+- Network check panel: fold it (▾), move it to the other side (⇆) or drag it by its header so it no longer covers the tools behind it
+- Select connected lines: click a street line and choose "This line only" or "Everything connected"; the Selected panel shows whether it is the main or a separate component and offers Delete or Connect to the main component (undoable)
+-->
+
+### Baru
+
+- **Bangunan Google Open Buildings** di **File → Sisipkan peta OSM**: jejak bangunan hasil deteksi citra satelit Google (CC BY 4.0) masuk ke layer **GOOGLE_BANGUNAN** dengan peran Dinding. Di banyak kota Indonesia data ini jauh lebih lengkap daripada bangunan OSM.
+  - **Confidence minimal** 0,65 (semua data) sampai 0,80 (paling ketat);
+  - bila bangunan OSM juga dicentang: **Google hanya di tempat tanpa bangunan OSM** (bawaan) atau **ambil semua**;
+  - diunduh per petak ≤ 2 km; petak yang gagal bisa diulang tanpa mengunduh ulang yang sudah berhasil;
+  - peringatan area bangunan > 4 × 4 km tetap berlaku.
+- Data dibaca langsung dari browser (salinan FlatGeobuf VIDA di Source Cooperative): hanya potongan di dalam kotak area yang diambil. Tidak ada server perantara, dan denah Anda tidak dikirim ke mana pun.
+- **Atribusi otomatis** di pojok peta, ekspor PNG/SVG/CSV, ZIP gambar dasar depthmapX, dan laporan A4 (kalimat sumber data, bagian Metode, dan daftar pustaka Sirko dkk. 2021 & VIDA 2024).
+- **Pilih garis yang tersambung**: klik satu garis jalan dengan alat Pilih → pilihan kecil **Garis ini saja** / **Semua yang tersambung**. Panel Terpilih menunjukkan apakah kelompok itu kelompok utama atau terpisah (dengan celah terpendek, garis putus-putus oranye), lalu menawarkan **Hapus kelompok ini** atau **Sambungkan ke kelompok utama**. Keputusan tetap di tangan pengguna; Ctrl+Z membatalkan.
+
+### Perbaikan
+
+- **Panel Periksa & rapikan jaringan tidak lagi menutupi alat di belakangnya**: tombol **▾** melipat panel (hanya kepala yang tampil), **⇆** memindahkan panel ke sisi kiri/kanan, kepala panel bisa **diseret**, dan **klik ganda** kepala panel mengembalikan posisinya. Sisi dan lipatan diingat di perangkat.
+
+### Diuji
+
+- Poligon yang dibaca aplikasi identik dengan CSV asli Google v3 (kotak 1 × 1 km di Pontianak: 2.182 = 2.182 bangunan, selisih titik maks 1,4 × 10⁻¹⁴°); bangunan Microsoft di berkas VIDA dibuang. Rincian: `docs/BANGUNAN_GOOGLE.md`.
+- Uji otomatis baru `dev/test/gob.test.js` dan skenario e2e *Bangunan Google Open Buildings*, *Panel periksa jaringan* dan *Pilih garis yang tersambung*.
+
+## 1.24.0 — Desember 2026
+
+<!-- notes-en
+- Help → Research questionnaire & tests: make an anonymous participant code and open the pre-test, post-test or SUS Google Form with the code already filled in
+- Class code from the link (?kelas=…), and ?riset=1 opens the page directly
+- Optional app-usage summary (number of analyses, sessions, processing time) sent with the SUS form; plans and results are never sent
+- Google Apps Script that creates the three forms, answer key and a summary sheet (pre/post score, normalized gain, SUS score)
+-->
+
+### Baru
+
+- **Bantuan → Kuesioner & tes penelitian**: mahasiswa membuat **kode peserta anonim** (2 huruf nama ibu + tanggal lahir + 2 angka HP, contoh `SI0715`), lalu membuka Google Form **Pre-test**, **Post-test**, atau **Kuesioner SUS** dengan kode, kode kelas, dan versi aplikasi sudah terisi. Hanya kodenya yang disimpan di browser; nama, tanggal, dan nomor HP tidak disimpan dan tidak dikirim.
+- **Kode kelas dari tautan**: `sintaksruang.iclass.id/?kelas=ARS-2026A&riset=1` mengisi kode kelas dan langsung membuka halaman kuesioner.
+- **Ringkasan pemakaian** (opsional, bisa dimatikan): jumlah perintah, jumlah analisis VGA/isovist/axial/segmen, jumlah sesi, dan total waktu proses dari *Log aplikasi* ikut dikirim di kuesioner SUS. Denah dan hasil analisis tidak pernah dikirim.
+- **Google Apps Script** `docs/riset/SintaksRuang_Formulir.gs`: membuat 3 formulir (persetujuan, kode peserta, 15 soal konsep dengan kunci, 10 butir SUS) dan sheet *Rekap* (skor pre/post, normalized gain, skor per kelompok, skor SUS), *Kunci*, dan *Tautan* (isi `riset_config.js`).
+- Alamat formulir diatur di `public/riset_config.js`, terpisah dari `index.html`, jadi bisa diganti tanpa build.
+
+### Diuji
+
+- e2e baru *Bantuan → Kuesioner & tes penelitian*: `?kelas` & `?riset=1`, tombol nonaktif bila belum diatur, pembentuk kode dan validasinya, isian asal dihapus dari layar dan tidak disimpan, tautan pre-filled (kode, kelas, versi), ringkasan log di SUS dan bisa dimatikan, tersimpan setelah muat ulang, bahasa Inggris. 34 skenario.
+- Script Apps Script diuji dengan tiruan layanan Google (FormApp/SpreadsheetApp): kunci jawaban per formulir, urutan pilihan, rekap skor, gain, dan SUS.
+
+## 1.23.0 — Desember 2026
+
+<!-- notes-en
+- Merge collinear pieces: orange suggestions on the map (filled dot = will be merged, ring = real bend that stays), orange preview of replaced lines, and a clear explanation that remaining pseudo-nodes are real bends that stay connected
+- OSM streets now go into one layer per street class (arterial, collector, local, neighbourhood, service, footpath); the class and its typical width are shown in the layer list, the line-type dropdown and the drawing tool
+- Merge deviation per street class (about half the typical street width, editable, marked as an estimate); half the OSM width tag is used when present; the values are written to the report
+-->
+
+### Perbaikan
+
+- **Gabungkan potongan segaris tidak menggabung apa pun** dengan simpangan 1: bukan galat program. Simpangan 1 m terlalu kecil untuk data OSM, karena titik OSM biasanya dipasang tepat di tikungan yang menyimpang lebih dari 1 m. Simpangan bawaan sekarang mengikuti **kelas jalan** (± setengah lebar tipikal), dan aplikasi memperlihatkan di peta titik mana yang digabung dan mana yang tidak.
+- Pesan status pratinjau menghitung jumlah potongan yang digabung (dulu selalu "1 perubahan").
+
+### Baru
+
+- **Saran oranye** di panel *Periksa & rapikan jaringan*: titik oranye penuh = titik semu yang akan digabung; lingkaran oranye kosong = belokan nyata yang tetap menjadi batas garis. Pratinjau menggambar garis asli yang diganti dengan **oranye putus-putus** di bawah garis hijau hasil; legenda menjelaskan semua warna.
+- **Layer OSM per kelas jalan**: arteri (`OSM_JALAN_UTAMA`), kolektor (`OSM_JALAN_KOLEKTOR`), lokal (`OSM_JALAN_LOKAL`), lingkungan, servis (`OSM_JALAN_SERVIS`), pejalan kaki/sepeda/gang. Nama kelas, padanan tag OSM, dan lebar tipikal tampil di daftar layer, dropdown *Jenis / layer garis* (panel Terpilih), dan alat *Gambar garis sirkulasi* (dengan penjelasan singkat tiap jenis).
+- **Simpangan per kelas jalan** (tabel di panel, bisa diubah, ditandai *perkiraan*): arteri 6 m, kolektor 5 m, lokal 4 m, lingkungan 3 m, servis 2 m, pejalan/gang 1 m. Bila jalan punya tag OSM `width`, dipakai setengah lebar terukur. Nilai yang dipakai dan pernyataan bahwa nilainya asumsi tercatat di laporan (bab *Kesiapan data jaringan*).
+- Status *titik semu* menjelaskan berapa yang masih bisa diluruskan, atau bahwa sisanya belokan nyata yang wajar pada peta axial (tetap tersambung ujung ke ujung).
+
+### Diuji
+
+- `npm test`: uji baru untuk layer per kelas, tag `width` (termasuk `5,5` dan `3ft` yang diabaikan), kelas dari nama layer lama, `Geo.mergeChains` dengan simpangan per garis, dan `Geo.netRepair` dengan `mergeEps`.
+- e2e baru *Saran gabung titik semu*: kelas di daftar layer, jumlah titik semu per kelas, ubah simpangan kelas, pratinjau oranye (piksel oranye di peta), terapkan, sisa = belokan nyata, laporan mencatat asumsi, proyek menyimpan kelas & lebar, penjelasan di alat gambar. 33 skenario.
+
 ## 1.22.0 — Desember 2026
 
 <!-- notes-en
