@@ -30,12 +30,18 @@ function contentBBox() {
   if (S.seg) arrs.push(S.seg.segs);
   return Geo.bboxOf(arrs);
 }
+/* lebar satu panel peta: separuh kanvas saat tampilan Bandingkan (berdampingan) aktif (1.21.0) */
+function paneW() { return compareActive() ? CW / 2 : CW; }
+/* skala "paskan" untuk isi sekarang (dipakai batas zoom); null bila belum ada isi */
+function fitK() {
+  const bb = contentBBox(); if (!bb) return null;
+  const w = Math.max(bb.x1 - bb.x0, 1e-6), h = Math.max(bb.y1 - bb.y0, 1e-6), pad = 60;
+  return Math.min((Math.max(paneW(), 2 * pad + 1) - 2 * pad) / w, (Math.max(CH, 2 * pad + 1) - 2 * pad) / h) || 1;
+}
 function zoomFit() {
   const bb = contentBBox();
   if (!bb) { S.view = { cx: 0, cy: 0, k: 1 }; requestDraw(); return; }
-  const w = Math.max(bb.x1 - bb.x0, 1e-6), h = Math.max(bb.y1 - bb.y0, 1e-6);
-  const pad = 60;
-  S.view.k = Math.min((CW - 2 * pad) / w, (CH - 2 * pad) / h) || 1;
+  S.view.k = fitK();
   S.view.cx = (bb.x0 + bb.x1) / 2; S.view.cy = (bb.y0 + bb.y1) / 2;
   requestDraw();
 }
@@ -463,6 +469,7 @@ function undo() {
   const u = S.undo.pop(); if (!u) { toast('Tidak ada yang bisa dibatalkan.'); return; }
   if (u.type === 'path') { if (typeof pathUndo === 'function') pathUndo(u); toast('Garis sirkulasi terakhir dibatalkan.'); refreshAll(); return; }
   if (u.type === 'relayer') { if (typeof pathUndo === 'function') pathUndo(u); toast('Perubahan jenis/layer garis dibatalkan.'); refreshAll(); return; }
+  if (u.type === 'osmext') { if (typeof osmExtendUndo === 'function') osmExtendUndo(u); toast('Pelengkapan peta OSM dibatalkan; garis baru dihapus, gambar lama tetap.'); refreshAll(); return; }
   if (u.type === 'netfix') { if (typeof netUndo === 'function') netUndo(u); toast('Perapian jaringan dibatalkan; layer asli dikembalikan.'); refreshAll(); return; }
   toast(u.type === 'add' ? 'Garis terakhir yang digambar dibatalkan.' : 'Penghapusan dibatalkan; garis dikembalikan.');
   if (u.type === 'add') {
@@ -606,17 +613,42 @@ cv.addEventListener('dblclick', (e) => {
 });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('pointerleave', () => { $('#coords').textContent = 'x: –, y: –'; mouse.inside = false; if (S.tool === 'isopath') requestDraw(); });
+/* zoom dengan titik di bawah kursor tetap di tempat.
+   1.21.0: (1) pada tampilan Bandingkan, titik pusat dihitung terhadap panel tempat kursor berada (sebelumnya
+   terhadap tengah seluruh kanvas, sehingga peta melompat keluar layar); (2) zoom dibatasi 1/20 sampai 20.000 ×
+   skala "paskan", agar gambar tidak mengecil menjadi titik/hilang. */
+const ZOOM_OUT_MAX = 20, ZOOM_IN_MAX = 20000;
 function zoomAt(sx, sy, f) {
-  const wx = toWX(sx), wy = toWY(sy);
-  S.view.k = Math.max(1e-9, Math.min(1e9, S.view.k * f));
-  S.view.cx = wx - (sx - CW / 2) / S.view.k; S.view.cy = wy - (CH / 2 - sy) / S.view.k;
+  const wx = toWX(sx), wy = toWY(sy), kf = fitK();
+  let k = S.view.k * f;
+  if (kf) k = Math.max(kf / ZOOM_OUT_MAX, Math.min(kf * ZOOM_IN_MAX, k));
+  S.view.k = Math.max(1e-9, Math.min(1e9, k));
+  const pw = paneW(), px = compareActive() ? sx % pw : sx;
+  S.view.cx = wx - (px - pw / 2) / S.view.k; S.view.cy = wy - (CH / 2 - sy) / S.view.k;
+}
+/* roda mouse & cubit trackpad (browser mengirim cubit sebagai 'wheel' + ctrlKey).
+   Laju per kejadian dibatasi: satu takik roda ≈ ×1,16; cubit mengikuti jari; gulir inersia trackpad
+   (deltaY besar beruntun) tidak lagi melempar zoom terlalu jauh. */
+function wheelFactor(e) {
+  let dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  if (e.ctrlKey) dy = Math.max(-25, Math.min(25, dy)) * 4;   // cubit: delta kecil → dibuat setara gulir halus
+  else dy = Math.max(-100, Math.min(100, dy));
+  return Math.exp(-dy * 0.0015);
 }
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-  zoomAt(e.offsetX, e.offsetY, Math.exp(-dy * 0.0015));
+  zoomAt(e.offsetX, e.offsetY, wheelFactor(e));
   requestDraw();
 }, { passive: false });
+/* Safari (macOS) mengirim cubit trackpad sebagai gesture*, bukan wheel+ctrlKey */
+let gestS = null;
+cv.addEventListener('gesturestart', (e) => { e.preventDefault(); gestS = 1; });
+cv.addEventListener('gesturechange', (e) => {
+  e.preventDefault(); if (gestS === null || !(e.scale > 0)) return;
+  const r = cv.getBoundingClientRect(), f = Math.max(0.8, Math.min(1.25, e.scale / gestS));
+  zoomAt(e.clientX - r.left, e.clientY - r.top, f); gestS = e.scale; requestDraw();
+});
+cv.addEventListener('gestureend', (e) => { e.preventDefault(); gestS = null; });
 function updateCoords() {
   let t = 'x: ' + fmt(mouse.wx, 2) + ', y: ' + fmt(mouse.wy, 2);
   if (S.active === 'vga' && S.vga && S.vga.cellIdx && S.disp.vga.attr) {
@@ -655,8 +687,8 @@ window.addEventListener('keydown', (e) => {
     case '4': setActive('seg'); break;
     case ']': stepAttr(1); break;
     case '[': stepAttr(-1); break;
-    case '+': case '=': zoomAt(CW / 2, CH / 2, 1.25); requestDraw(); break;
-    case '-': zoomAt(CW / 2, CH / 2, 0.8); requestDraw(); break;
+    case '+': case '=': zoomAt(paneW() / 2, CH / 2, 1.25); requestDraw(); break;
+    case '-': zoomAt(paneW() / 2, CH / 2, 0.8); requestDraw(); break;
   }
 });
 window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; setTool(S.tool); } });

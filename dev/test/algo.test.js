@@ -715,5 +715,27 @@ function setupVGA(walls, s, seedX, seedY) {
   const s2 = cmp(runT8(flipped), 'urutan segmen (semua garis dibalik)');
   console.log(`urutan segmen seperti depthmapX: ${s1} dan ${s2} dari ${F.segs.length} segmen identik (Tulip 8, n dan R3 langkah)`);
 }
+// ---- 1.21.0: lengkapi peta OSM — potong di luar area lama + tempel ujung ----
+{
+  const old = [0, 0, 100, 100];
+  // ruas melintasi tepi kanan (x = 100), ruas di dalam, ruas di luar, ruas melewati kotak dari kiri ke kanan
+  const segs = [50, 50, 150, 50, 10, 10, 20, 20, 120, 0, 130, 10, -50, 20, 150, 20];
+  const out = Geo.clipOutsideRects(segs, [old]);
+  ok(out.length === 16, 'clipOutsideRects: jumlah potongan ' + out.length / 4);
+  ok(out[0] === 100 && out[1] === 50 && out[2] === 150 && out[3] === 50, 'clipOutsideRects: potongan di luar dimulai tepat di tepi x = 100');
+  ok(out[4] === 120 && out[7] === 10, 'clipOutsideRects: ruas di luar utuh');
+  ok(out[8] === -50 && out[10] === 0 && out[12] === 100 && out[14] === 150, 'clipOutsideRects: ruas menembus kotak terbelah dua');
+  // potongan bagian dalam (seperti impor lama) dan bagian luar bertemu di titik yang sama persis
+  const inside = Geo.clipSeg(50, 50, 150, 50, old);
+  ok(inside[2] === out[0] && inside[3] === out[1], 'clipOutsideRects: titik sambung = titik potong impor lama');
+  // dua kotak: bagian di antara keduanya tersisa
+  const two = Geo.clipOutsideRects([-10, 5, 310, 5], [[0, 0, 100, 10], [200, 0, 300, 10]]);
+  ok(two.length === 12 && two[4] === 100 && two[6] === 200, 'clipOutsideRects: dua kotak');
+  ok(Geo.clipOutsideRects([0, 0, 100.0005, 0], [[0, -1, 100, 1]]).length === 0, 'clipOutsideRects: sisa < 1 mm dibuang');
+  const ns = [100 + 1e-9, 50 - 2e-9, 150, 50], ref = [50, 50, 100, 50];
+  const n = Geo.snapEnds(ns, ref, 5e-3);
+  ok(n === 1 && ns[0] === 100 && ns[1] === 50 && ns[2] === 150, 'snapEnds: ujung ditempel ke titik lama, ujung lain tetap');
+  console.log('lengkapi peta OSM: potong di luar area lama & tempel ujung OK');
+}
 console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');
 process.exit(fails ? 1 : 0);

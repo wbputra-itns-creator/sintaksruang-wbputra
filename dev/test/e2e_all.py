@@ -1547,6 +1547,32 @@ async def sc_sirkulasi(b, t):
     # 9. Periksa jaringan: garis tambahan yang lepas terdeteksi sebagai kelompok terpisah
     await page.evaluate("openStep('stepSeg')"); await page.click('#btnNetSeg'); await page.wait_for_timeout(300)
     t.check(await page.evaluate("NET.R.comps.length") >= 2, 'garis tambahan yang lepas tidak terdeteksi Periksa jaringan')
+    # 10. klik kelompok terpisah: tampilan peta TETAP, garis kelompok berpendar oranye terus-menerus (1.22.0)
+    await page.evaluate("zoomFit()"); await page.wait_for_timeout(150)
+    v0 = await page.evaluate("[S.view.cx, S.view.cy, S.view.k]")
+    await page.click('#netList li[data-c="1"] span'); await page.wait_for_timeout(250)
+    st = await page.evaluate("[S.view.cx, S.view.cy, S.view.k, NET.csel, !!NET.glowRaf, $('#netList li[data-c=\"1\"]').classList.contains('sel')]")
+    t.check(st[:3] == v0 and st[3] == 1 and st[4] and st[5], f'klik kelompok mengubah tampilan / tidak memilih {v0} {st}')
+    samp = '''(() => { const R = NET.R, s = NET.D.segs; let i = 0; while (R.comp[i] !== 1) i++;
+      const T = makeT(CW, CH, S.view), X = Math.round(T.X((s[4 * i] + s[4 * i + 2]) / 2) * DPR), Y = Math.round(T.Y((s[4 * i + 1] + s[4 * i + 3]) / 2) * DPR), r = Math.round(16 * DPR);
+      const d = gx.getImageData(X - r, Y - r, 2 * r + 1, 2 * r + 1).data; let n = 0, sum = 0;
+      for (let k = 0; k < d.length; k += 4) { const o = d[k] > 200 && d[k + 1] > 90 && d[k + 1] < 215 && d[k + 2] < 120; if (o) { n++; sum += 255 - d[k + 2]; } }
+      return [n, sum]; })()'''
+    vals = []
+    for _ in range(8):
+        vals.append(await page.evaluate(samp)); await page.wait_for_timeout(150)
+    ns = [v[0] for v in vals]
+    t.check(min(ns) > 20 and max(ns) - min(ns) > 10, f'garis kelompok tidak berpendar oranye / tidak berdenyut {ns}')
+    # klik lagi → pendar mati, tampilan tetap
+    await page.click('#netList li[data-c="1"] span'); await page.wait_for_timeout(250)
+    st = await page.evaluate("[S.view.cx, S.view.cy, S.view.k, NET.csel, !!NET.glowRaf]")
+    t.check(st == v0 + [-1, False] and (await page.evaluate(samp))[0] < min(ns), f'klik lagi tidak mematikan pendar {st}')
+    # klik ganda → perbesar ke kelompok (cara lama, opsional)
+    await page.dblclick('#netList li[data-c="1"] span'); await page.wait_for_timeout(250)
+    z = await page.evaluate("(() => { const b = NET.R.comps[1].bbox; return [NET.csel, Math.hypot(S.view.cx - (b[0] + b[2]) / 2, S.view.cy - (b[1] + b[3]) / 2), S.view.k > " + str(v0[2]) + "]; })()")
+    t.check(z[0] == 1 and z[1] < 1e-6 and z[2], f'klik ganda tidak memperbesar ke kelompok {z}')
+    await page.click('#netClose'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("[NET.csel, !!NET.glowRaf]") == [-1, False], 'menutup panel tidak menghentikan pendar')
     t.fail += page.errs; await page.close()
 async def sc_log(b, t):
     page = await new_page(b)
@@ -1961,6 +1987,100 @@ async def sc_locmaps(b, t):
         ISLAND['el'] = None
     t.fail += page.errs; await page.close()
 
+async def sc_zoom_extend(b, t):
+    """1.21.0: zoom roda/cubit di tampilan berdampingan + lengkapi peta OSM yang ada (sambung, tanpa menimpa)."""
+    page = await new_page(b)
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(800); await idle(page)
+    await page.evaluate("openStep('stepSeg')"); await page.click('#btnRunSeg'); await idle(page)
+    await page.evaluate("setActive('seg'); S.compare.on = true; S.compare.attr2 = S.seg.attrNames.find(n => n !== S.disp.seg.attr); refreshAll(); zoomFit(); 0")
+    await page.wait_for_timeout(300)
+    t.check(await page.evaluate('compareActive()'), 'tampilan berdampingan tidak aktif')
+    box = await page.evaluate("(() => { const r = cv.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    # titik di panel kanan; titik dunia di bawah kursor harus tetap sesudah zoom out/in
+    sx, sy = round(box[2] * 0.8), round(box[3] * 0.4); box[0], box[1] = round(box[0]), round(box[1])
+    w0 = await page.evaluate(f"[toWX({sx}), toWY({sy})]")
+    await page.mouse.move(box[0] + sx, box[1] + sy)
+    for _ in range(3): await page.mouse.wheel(0, 120); await page.wait_for_timeout(30)
+    w1 = await page.evaluate(f"[toWX({sx}), toWY({sy})]")
+    t.check(abs(w1[0] - w0[0]) < 1e-6 * max(1, abs(w0[0])) and abs(w1[1] - w0[1]) < 1e-6 * max(1, abs(w0[1])), f'panel kanan: titik di bawah kursor bergeser saat zoom {w0} → {w1}')
+    # zoom out ekstrem (gulir inersia besar): gambar tetap terlihat, skala tidak di bawah 1/20 × paskan
+    for _ in range(60): await page.mouse.wheel(0, 2000)
+    await page.wait_for_timeout(200)
+    r = await page.evaluate("(() => { const bb = contentBBox(), k = S.view.k, kf = fitK(), pw = paneW(); const T = makeT(pw, CH, S.view); return { k, kf, w: (bb.x1 - bb.x0) * k, inside: T.X(bb.x1) > 0 && T.X(bb.x0) < pw && T.Y(bb.y0) > 0 && T.Y(bb.y1) < CH }; })()")
+    t.check(r['k'] >= r['kf'] / 20 * 0.999 and r['w'] > 5 and r['inside'], f'zoom out ekstrem: gambar hilang/terlalu kecil {r}')
+    # satu takik roda ≈ ×1,16 (tidak melompat)
+    await page.evaluate("zoomFit(); 0"); k0 = await page.evaluate('S.view.k')
+    await page.mouse.wheel(0, -100); await page.wait_for_timeout(50)
+    k1 = await page.evaluate('S.view.k')
+    t.check(1.1 < k1 / k0 < 1.2, f'laju zoom satu takik {k1 / k0:.3f}')
+    # cubit trackpad (wheel + ctrlKey, delta kecil) → zoom halus
+    await page.evaluate("zoomFit(); 0"); k0 = await page.evaluate('S.view.k')
+    await page.evaluate(f"cv.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 3, ctrlKey: true, clientX: {box[0] + sx}, clientY: {box[1] + sy}, bubbles: true, cancelable: true }}))")
+    k1 = await page.evaluate('S.view.k')
+    t.check(0.9 < k1 / k0 < 1.0, f'cubit: laju zoom {k1 / k0:.3f}')
+    await page.evaluate("S.compare.on = false; refreshAll(); 0")
+    # ---- lengkapi peta OSM yang ada ----
+    await page.click('#btnOsm'); await page.wait_for_timeout(300)
+    await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(500)
+    await page.click('#osmWChips button[data-w="1000"]')
+    await page.evaluate("document.querySelectorAll('#osmCats input').forEach(c => c.checked = ['major','minor','building'].includes(c.value)); osmUpdateInfo()")
+    await page.click('#osmGo'); await ask_ok(page)   # denah contoh → ganti denah (primer)
+    for _ in range(80):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('S.busy') and await page.evaluate('S.layers.some(l => l.osm)'): break
+    before = await page.evaluate("Object.fromEntries(S.layers.map(l => [l.name, l.segs.slice()]))")
+    await page.click('#btnOsm'); await page.wait_for_timeout(400)
+    t.check(await page.evaluate("!document.querySelector('#osmExt').hidden"), 'tombol Sambung tidak tampil padahal ada peta OSM')
+    await page.click('#osmExt button[data-dir="e"]'); await page.wait_for_timeout(200)
+    c = await page.evaluate("Geo.lonLatToLocal(OP.center[0], OP.center[1], S.geoRef.origin)")
+    t.check(abs(c[0] - 1000) < 0.01 and abs(c[1]) < 0.01, f'Sambung → Timur: pusat baru {c} (harus 1000, 0)')
+    await page.click('#osmGo'); await page.wait_for_timeout(300)
+    btn = await page.inner_text('#askBtns .btn.primary')
+    t.check('Lengkapi' in btn, f'tombol utama dialog bukan "Lengkapi peta yang ada": {btn}')
+    await page.click('#askBtns .btn.primary')
+    for _ in range(80):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('S.busy') and await page.evaluate("(S.runs || []).filter(r => r.type === 'osm').length === 2"): break
+    r = await page.evaluate("""(before) => {
+      const out = { same: true, grew: 0, dup: 0, x1: -Infinity, seam: 0, seamOk: 0 };
+      for (const L of S.layers) {
+        const b = before[L.name] || [];
+        for (let i = 0; i < b.length; i++) if (L.segs[i] !== b[i]) out.same = false;
+        out.grew += (L.segs.length - b.length) / 4;
+        const seen = new Set();
+        for (let k = 0; k < L.segs.length; k += 4) {
+          const p = L.segs[k].toFixed(4) + ',' + L.segs[k + 1].toFixed(4), q = L.segs[k + 2].toFixed(4) + ',' + L.segs[k + 3].toFixed(4), key = p < q ? p + ';' + q : q + ';' + p;
+          if (seen.has(key)) out.dup++; seen.add(key);
+          out.x1 = Math.max(out.x1, L.segs[k], L.segs[k + 2]);
+        }
+        if (L.role !== 'axial') continue;
+        // ujung jalan di batas x = 500: ujung baru harus sama persis dengan ujung lama
+        const ends = new Set(); for (let k = 0; k < b.length; k += 2) if (Math.abs(b[k] - 500) < 1e-6) ends.add(b[k] + ',' + b[k + 1]);
+        for (let k = b.length; k < L.segs.length; k += 2) if (Math.abs(L.segs[k] - 500) < 1e-6) { out.seam++; if (ends.has(L.segs[k] + ',' + L.segs[k + 1])) out.seamOk++; }
+      }
+      return out; }""", before)
+    t.check(r['same'], 'lengkapi: garis lama berubah')
+    t.check(r['grew'] > 0 and r['dup'] == 0, f"lengkapi: {r['grew']} garis baru, {r['dup']} garis ganda")
+    t.check(abs(r['x1'] - 1500) < 0.01, f"lengkapi: tepi timur peta {r['x1']} (harus 1500)")
+    t.check(r['seam'] > 0 and r['seam'] == r['seamOk'], f"lengkapi: ujung jalan di batas tidak tersambung {r['seamOk']}/{r['seam']}")
+    t.note(f"lengkapi peta: +{r['grew']} garis, {r['seam']} ujung jalan tersambung di batas")
+    # area yang sama sekali lagi → tidak ada yang ditambahkan
+    await page.click('#btnOsm'); await page.wait_for_timeout(300)
+    await page.evaluate("const o = Geo.localToLonLat(250, 0, S.geoRef.origin); osmSetCenter(o[0], o[1], true); osmSetWidth(400, false); 0")
+    await page.evaluate("document.querySelectorAll('.toast').forEach(x => x.remove())")
+    await page.click('#osmGo'); await page.wait_for_timeout(300); await page.click('#askBtns .btn.primary')
+    for _ in range(60):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('S.busy'): break
+    await page.wait_for_timeout(300)
+    t.check('sudah seluruhnya tercakup' in ' '.join(await page.evaluate("[...document.querySelectorAll('.toast')].map(x => x.innerText)")), 'area di dalam peta lama: tanpa pesan')
+    await page.evaluate("osmClose(); 0")
+    # undo mengembalikan peta sebelum dilengkapi
+    await page.evaluate("undo(); 0")
+    r2 = await page.evaluate("(before) => S.layers.every(L => before[L.name] && L.segs.length === before[L.name].length) && Object.keys(before).length === S.layers.length", before)
+    t.check(r2, 'Ctrl+Z tidak mengembalikan peta sebelum dilengkapi')
+    t.fail += page.errs; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -1982,7 +2102,8 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Bantuan → Validasi dengan depthmapX (uji ulang, CSV pengguna)', sc_validasi),
              ('Unduh OSM bertahap (petak 2 km, peringatan bangunan, lanjutkan)', sc_osm_tiles),
              ('Ekspor gambar dasar untuk depthmapX (ZIP DXF)', sc_dxf_depthmap),
-             ('Laporan: peta lokasi bertingkat + citra satelit', sc_locmaps)]
+             ('Laporan: peta lokasi bertingkat + citra satelit', sc_locmaps),
+             ('Zoom berdampingan + lengkapi peta OSM', sc_zoom_extend)]
 
 async def main():
     async with async_playwright() as p:

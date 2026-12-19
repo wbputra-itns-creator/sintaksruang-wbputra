@@ -2,14 +2,14 @@
  * app20_netcheck.js — PERIKSA & RAPIKAN JARINGAN GARIS (sejak 1.11.0)
  * Antarmuka untuk Geo.netCheck / Geo.netRepair (netcheck.js):
  *   - panel mengambang #netPanel (peta tetap terlihat): status kesiapan, ringkasan, daftar temuan
- *     (klik = zoom ke lokasi), kelompok terpisah, pilihan perapian, pratinjau, terapkan, CSV;
+ *     (klik = zoom ke lokasi), kelompok terpisah (klik = berpendar oranye, tampilan tetap; klik ganda = zoom), pilihan perapian, pratinjau, terapkan, CSV;
  *   - penanda di peta (netDraw, dipanggil dari renderPane);
  *   - pemeriksaan otomatis sebelum analisis axial/segmen (netGuard) dan setelah sisip OSM;
  *   - Undo (Ctrl+Z) mengembalikan layer asli;
  *   - bab "Kesiapan data jaringan" di laporan (rpSecNet), dengan verifikasi brute force (Val.netTopo).
  * Data asli tidak ditimpa: hasil perapian = layer baru "… (rapi)", layer asli diberi peran Abaikan.
  * ===================================================================== */
-var NET = { R: null, D: null, sig: '', model: 'axial', prev: null, prevSig: '', sel: -1, skip: new Set(), ack: '', from: 'axial', open: false };
+var NET = { R: null, D: null, sig: '', model: 'axial', prev: null, prevSig: '', sel: -1, csel: -1, glowRaf: 0, glowT: 0, skip: new Set(), ack: '', from: 'axial', open: false };
 
 const NET_TYPES = {
   gap: { c: '#f08c00', t: 'Celah: ujung garis hampir menyentuh garis lain' },
@@ -81,7 +81,7 @@ function netRunCheck(quiet) {
   const t0 = performance.now();
   const R = Geo.netCheck(D.segs, netOpts(D, NET.model, snap));
   R.ms = performance.now() - t0;
-  NET.R = R; NET.D = D; NET.sig = netSigNow(D, NET.model, snap); NET.prev = null; NET.sel = -1;
+  NET.R = R; NET.D = D; NET.sig = netSigNow(D, NET.model, snap); NET.prev = null; NET.sel = -1; NET.csel = -1;
   NET.skip = new Set([...NET.skip].filter(k => R.issues.some(o => o.key === k)));
   if (!quiet) logRun('netcheck', Object.assign(netSummary(R), { ms: Math.round(R.ms) }));
   netRender(); requestDraw();
@@ -98,7 +98,7 @@ function netOpen(from, R) {
   if (R && !netStale()) { NET.R = R; netRender(); requestDraw(); return; }
   netRunCheck(false);
 }
-function netClose() { $('#netPanel').hidden = true; NET.open = false; NET.prev = null; requestDraw(); }
+function netClose() { $('#netPanel').hidden = true; NET.open = false; NET.prev = null; netCompSelect(-1); requestDraw(); }
 function netSyncFixOpts() {
   const node = $('#netModel').value === 'node';
   $('#netFixCrossRow').hidden = !node; $('#netFixBridgeRow').hidden = node;
@@ -156,7 +156,7 @@ function netListHTML(R) {
     h += `<h5>${tr('Kelompok terpisah')} (${fmtInt(R.comps.length)})</h5><ol class="netlist comps">`;
     R.comps.slice(0, 60).forEach((c, k) => {
       const col = k ? NET_COMP_COLORS[(k - 1) % NET_COMP_COLORS.length] : '#2f6fe0';
-      h += `<li data-c="${k}"><span class="netdot" style="background:${col}"></span><span>${k ? tr('Kelompok') + ' ' + (k + 1) : tr('Kelompok utama')}: ${fmtInt(c.n)} ${tr('garis')}, ${fmtDec(+c.len.toPrecision(3))}${u}${k ? (c.gap ? tr(' · jarak ke utama') + ` ${fmtDec(+c.gap.d.toPrecision(3))}${u}` : tr(' · jauh dari kelompok utama')) : ''}</span></li>`;
+      h += `<li data-c="${k}" class="${NET.csel === k ? 'sel' : ''}" title="${tr('Klik = garis kelompok ini berpendar oranye (tampilan peta tetap). Klik lagi = matikan. Klik ganda = perbesar ke kelompok.')}"><span class="netdot" style="background:${col}"></span><span>${k ? tr('Kelompok') + ' ' + (k + 1) : tr('Kelompok utama')}: ${fmtInt(c.n)} ${tr('garis')}, ${fmtDec(+c.len.toPrecision(3))}${u}${k ? (c.gap ? tr(' · jarak ke utama') + ` ${fmtDec(+c.gap.d.toPrecision(3))}${u}` : tr(' · jauh dari kelompok utama')) : ''}</span></li>`;
     });
     h += '</ol>';
     if (R.comps.length > 60) h += `<p class="muted small">… dan ${fmtInt(R.comps.length - 60)} kelompok lainnya.</p>`;
@@ -270,6 +270,48 @@ function netZoomTo(x0, y0, x1, y1) {
   if (S.active === 'vga') setActive('plan');
   requestDraw();
 }
+/* Kelompok terpisah: pilih tanpa mengubah tampilan peta; garisnya berpendar oranye terus-menerus
+   sampai dipilih kelompok lain, diklik lagi, atau panel ditutup. */
+function netCompSelect(k) {
+  NET.csel = (NET.R && k >= 0 && k < NET.R.comps.length) ? k : -1;
+  $$('#netList li[data-c]').forEach(li => li.classList.toggle('sel', +li.dataset.c === NET.csel));
+  if (NET.csel >= 0) {
+    const c = NET.R.comps[NET.csel];
+    status(`${NET.csel ? tr('Kelompok') + ' ' + (NET.csel + 1) : tr('Kelompok utama')}: ${fmtInt(c.n)} ${tr('garis')} — ${tr('garisnya berpendar oranye; perbesar peta untuk memeriksa sambungannya.')}`);
+    netGlowStart();
+  } else netGlowStop();
+  requestDraw();
+}
+function netGlowStart() {
+  if (NET.glowRaf) return;
+  let last = 0;
+  const step = (t) => {
+    if (NET.csel < 0 || !NET.open) { NET.glowRaf = 0; requestDraw(); return; }
+    NET.glowRaf = requestAnimationFrame(step);
+    if (t - last < 40) return; /* sekitar 25 gambar per detik cukup untuk denyut halus */
+    last = t; NET.glowT = t; requestDraw();
+  };
+  NET.glowRaf = requestAnimationFrame(step);
+}
+function netGlowStop() { if (NET.glowRaf) cancelAnimationFrame(NET.glowRaf); NET.glowRaf = 0; }
+function netGlowDraw(g, T) {
+  const R = NET.R, s = NET.D.segs, c = NET.csel;
+  const a = 0.5 + 0.5 * Math.sin((NET.glowT || performance.now()) / 1000 * 2 * Math.PI / 1.2);
+  g.beginPath();
+  for (let i = 0; i < R.N; i++) if (R.comp[i] === c) { g.moveTo(T.X(s[4 * i]), T.Y(s[4 * i + 1])); g.lineTo(T.X(s[4 * i + 2]), T.Y(s[4 * i + 3])); }
+  g.strokeStyle = '#ff8c00';
+  g.globalAlpha = 0.18 + 0.3 * a; g.lineWidth = 12 + 10 * a; g.stroke();
+  g.globalAlpha = 0.45 + 0.35 * a; g.lineWidth = 6 + 3 * a; g.stroke();
+  g.globalAlpha = 1; g.strokeStyle = '#ffb347'; g.lineWidth = 2.5; g.stroke();
+  /* kelompok yang sangat kecil di layar: lingkaran berdenyut agar tetap mudah ditemukan */
+  const b = R.comps[c].bbox, X0 = T.X(b[0]), X1 = T.X(b[2]), Y0 = T.Y(b[1]), Y1 = T.Y(b[3]);
+  const ext = Math.max(Math.abs(X1 - X0), Math.abs(Y1 - Y0));
+  if (ext < 40) {
+    g.globalAlpha = 0.35 + 0.5 * a; g.strokeStyle = '#ff8c00'; g.lineWidth = 3;
+    g.beginPath(); g.arc((X0 + X1) / 2, (Y0 + Y1) / 2, 18 + 10 * a, 0, 2 * Math.PI); g.stroke();
+    g.globalAlpha = 1;
+  }
+}
 function netPick(i) {
   const o = NET.R && NET.R.issues[i]; if (!o) return;
   NET.sel = i;
@@ -296,6 +338,7 @@ function netDraw(g, T, exporting) {
     }
     g.globalAlpha = 1;
   }
+  if (NET.csel >= 0 && NET.csel < R.comps.length) netGlowDraw(g, T);
   // pratinjau perapian
   if (NET.prev) {
     const P = NET.prev, ps = P.segs;
@@ -425,7 +468,7 @@ function rpSecNet(o) {
 if (typeof INFO !== 'undefined') {
   INFO.netcheck = ['Periksa & rapikan jaringan', `<p>Analisis axial/segmen hanya benar bila <b>gambarnya</b> benar. depthmapX tidak memeriksa gambar; aplikasi ini memeriksa topologi garis sebelum analisis.</p>
 <p><b>Model sambungan</b> (harus sama dengan analisis yang akan dijalankan):</p><ul><li><b>Axial</b> — dua garis tersambung bila bersilangan atau bersentuhan di mana saja (peta axial, segmen dari axial).</li><li><b>As jalan</b> — tersambung hanya di titik simpul bersama (data GIS/OpenStreetMap, segmen "As jalan"). Jalan yang bersilangan tanpa simpul = jalan layang/terowongan, atau salah gambar.</li></ul>
-<p><b>Yang diperiksa:</b></p><ul><li><b>Celah</b> — ujung garis yang tidak menyentuh apa pun tetapi berjarak ≤ <i>jarak cari celah</i> dari garis lain yang jauh lewat jaringan. Hampir pasti salah gambar (garis kurang panjang, atau kebablasan pada model As jalan). Ujung buntu yang jauh dari garis lain dianggap jalan buntu asli.</li><li><b>Persilangan tanpa titik sambung</b> (model As jalan) — dua jalan selevel bersilangan tanpa simpul.</li><li><b>Jembatan/terowongan</b> (model Axial) — dari tag OSM <code>bridge</code>/<code>tunnel</code>/<code>layer</code> (layer …_JEMBATAN / …_TEROWONGAN): persilangannya bukan simpang, perlu unlink.</li><li><b>Garis ganda / tumpang tindih / ≈ 0</b>.</li><li><b>Kelompok terpisah</b> — bagian jaringan yang tidak tersambung sama sekali. Nilai global antar-kelompok tidak sebanding.</li></ul>
+<p><b>Yang diperiksa:</b></p><ul><li><b>Celah</b> — ujung garis yang tidak menyentuh apa pun tetapi berjarak ≤ <i>jarak cari celah</i> dari garis lain yang jauh lewat jaringan. Hampir pasti salah gambar (garis kurang panjang, atau kebablasan pada model As jalan). Ujung buntu yang jauh dari garis lain dianggap jalan buntu asli.</li><li><b>Persilangan tanpa titik sambung</b> (model As jalan) — dua jalan selevel bersilangan tanpa simpul.</li><li><b>Jembatan/terowongan</b> (model Axial) — dari tag OSM <code>bridge</code>/<code>tunnel</code>/<code>layer</code> (layer …_JEMBATAN / …_TEROWONGAN): persilangannya bukan simpang, perlu unlink.</li><li><b>Garis ganda / tumpang tindih / ≈ 0</b>.</li><li><b>Kelompok terpisah</b> — bagian jaringan yang tidak tersambung sama sekali. Nilai global antar-kelompok tidak sebanding. Klik satu kelompok di daftar: garisnya berpendar oranye terus-menerus <i>tanpa</i> mengubah tampilan peta, lalu perbesar sendiri untuk memeriksa sambungannya. Klik lagi untuk mematikan; klik ganda untuk langsung memperbesar ke kelompok itu.</li></ul>
 <p><b>Status:</b> <i>Siap</i> = tidak ada temuan; <i>Siap dengan catatan</i> = hanya kelompok kecil (&lt; 5% panjang) atau data as jalan pada model axial; <i>Belum siap</i> = ada masalah gambar atau kelompok besar yang terpisah.</p>
 <p><b>Rapikan otomatis</b> selalu bisa dipratinjau dulu dan dibatalkan (Ctrl+Z). Hasilnya layer baru "… (rapi)"; layer asli disembunyikan dengan peran Abaikan. Celah ditutup dengan memperpanjang garis searah (atau ke titik terdekat) hanya bila jaraknya ≤ jarak cari celah. <b>Aplikasi tidak mengarang jalan</b>: celah yang lebih jauh hanya dilaporkan — unduh jenis jalan lain (jalan setapak), perluas area, atau gambar garis sendiri.</p>
 <p><b>Jarak cari celah</b> bawaan: 5 m untuk OSM (ketelitian posisi OSM beberapa meter); untuk denah CAD 2% dari panjang median garis. Terlalu besar → jalan buntu asli ikut disambung; terlalu kecil → celah lolos.</p>
@@ -451,7 +494,12 @@ function netInit() {
     if (cb) { if (cb.checked) NET.skip.delete(cb.dataset.k); else NET.skip.add(cb.dataset.k); NET.prev = null; requestDraw(); return; }
     const li = e.target.closest('li'); if (!li) return;
     if (li.dataset.i !== undefined) netPick(+li.dataset.i);
-    else if (li.dataset.c !== undefined) { const c = NET.R.comps[+li.dataset.c]; if (c) netZoomTo(...c.bbox); }
+    else if (li.dataset.c !== undefined) { const k = +li.dataset.c; if (e.detail < 2) netCompSelect(NET.csel === k ? -1 : k); }
+  };
+  $('#netList').ondblclick = (e) => {
+    const li = e.target.closest('li[data-c]'); if (!li || !NET.R) return;
+    const k = +li.dataset.c, c = NET.R.comps[k]; if (!c) return;
+    netCompSelect(k); netZoomTo(...c.bbox);
   };
   for (const id of ['btnNetAx', 'btnNetSeg']) { const b = $('#' + id); if (b) b.onclick = () => netOpen(id === 'btnNetAx' ? 'axial' : 'seg'); }
 }

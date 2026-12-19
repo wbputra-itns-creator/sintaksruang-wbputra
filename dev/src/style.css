@@ -304,6 +304,9 @@ body.busy{cursor:progress}
 .osminfo .warn{color:#c2410c}
 .osminfo .err{color:#b91c1c;font-weight:600}
 .osminfo .ok{color:#15803d}
+/* 1.21.0: tombol sambung peta OSM yang ada */
+.osmext{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;margin:0 0 6px}
+.osmext span{margin-right:2px;color:#3b4252}
 /* 1.20.0: garis petak unduh bertahap di dalam kotak area */
 .osmrect.tiled{background-image:linear-gradient(to right,rgba(255,122,0,.75) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,122,0,.75) 1px,transparent 1px);background-position:-1px -1px}
 /* 1.20.0: kisi status petak di jendela proses */
@@ -542,6 +545,7 @@ summary > i.doneico{background:#22a559!important;color:#fff!important}
 .netlist{margin:0;padding-left:0;list-style:none;max-height:180px;overflow:auto;border:1px solid #e5e8ee;border-radius:6px}
 .netlist li{display:flex;gap:6px;align-items:center;padding:3px 6px;cursor:pointer;border-bottom:1px solid #f0f2f5;font-size:12px}
 .netlist li:hover{background:#f3f6fb}.netlist li.sel{background:#e7efff}
+.netlist.comps li.sel{background:#fff1e0;box-shadow:inset 3px 0 #ff8c00}
 .netdot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .netprev{background:#f1f8f3;border-radius:6px;padding:6px 10px;margin-top:8px;font-size:12px}.netprev ul{margin:4px 0;padding-left:18px}
 .kvt{border-collapse:collapse;width:100%;font-size:12px}.kvt td{padding:2px 4px;border-bottom:1px solid #f0f2f5}.kvt td:last-child{text-align:right;font-variant-numeric:tabular-nums}

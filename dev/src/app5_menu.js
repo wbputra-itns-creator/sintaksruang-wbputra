@@ -179,8 +179,8 @@ const MENU_DEFS = [
     const d = S.disp[S.active], res = S.active !== 'plan';
     return [
       { label: 'Paskan ke layar', key: 'Z', act: () => $('#btnFit').click() },
-      { label: 'Perbesar', key: '+', act: () => { zoomAt(CW / 2, CH / 2, 1.25); requestDraw(); } },
-      { label: 'Perkecil', key: '−', act: () => { zoomAt(CW / 2, CH / 2, 0.8); requestDraw(); } },
+      { label: 'Perbesar', key: '+', act: () => { zoomAt(paneW() / 2, CH / 2, 1.25); requestDraw(); } },
+      { label: 'Perkecil', key: '−', act: () => { zoomAt(paneW() / 2, CH / 2, 0.8); requestDraw(); } },
       '-',
       { label: 'Latar peta gelap', check: S.bgDark, act: () => $('#btnBg').click() },
       { label: 'Panel langkah (kiri)', check: !$('#app').classList.contains('hide-left'), act: () => togglePanel('left') },

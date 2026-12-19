@@ -1,6 +1,6 @@
 # Handoff — SintaksRuang (aplikasi space syntax di browser)
 
-Status per 19 Desember 2026: **versi 1.20.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
+Status per 19 Desember 2026: **versi 1.22.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
 
 ## Isi aplikasi
 
@@ -181,6 +181,12 @@ Status per 19 Desember 2026: **versi 1.20.0** (seluruh repo untuk GitHub, deploy
   - `app27_dxfdasar.js` (`var DXB`: CRC-32 + ZIP *stored*; `dxbParts/dxbBuild/dxbReadme`, `exportDepthmapDXF`). Diuji dengan depthmapXcli 0.10.0 (lihat `docs/EKSPOR.md` 1a).
   - `app23_lokasi.js`: `locAdmin` (Nominatim reverse zoom=5 + polygon; Overpass `is_in` place=island), `locMultiImage`, `locSatImage`, `locExtraFigures`; opsi laporan `#rpSecLocMulti`, `#rpSecSat`. `LOCX.cache` per titik+bahasa.
   - e2e baru: `sc_osm_tiles`, `sc_dxf_depthmap`, `sc_locmaps`; mock `ISLAND` (is_in) dan ubin `server.arcgisonline.com`. Modul berikutnya mulai `app28`.
+- **1.22.0 — Kelompok terpisah berpendar:** di panel *Periksa & rapikan jaringan*, klik item *Kelompok terpisah* tidak lagi zoom; `NET.csel` dipilih (`netCompSelect`), garisnya berpendar oranye lewat loop `requestAnimationFrame` (`netGlowStart/Stop`, ±25 fps, berhenti saat dipilih ulang/panel ditutup/diperiksa ulang) dan digambar di `netGlowDraw` (kelompok < 40 px diberi lingkaran berdenyut). Klik ganda = `netZoomTo` ke kelompok. Klik temuan (celah dsb.) tetap zoom.
+- **1.21.0 — Perbaikan zoom + lengkapi peta OSM:**
+  - `app2_view.js`: `paneW()`, `fitK()`, `zoomAt` berpusat di panel kursor (tampilan Bandingkan) dan dibatasi 1/20…20.000 × paskan; `wheelFactor` (batas delta, cubit ctrlKey); `gesture*` Safari; `zoomFit` memakai lebar panel.
+  - `geom.js`: `Geo.clipT` (Liang–Barsky, dipakai `clipSeg`), `Geo.clipOutsideRects`, `Geo.snapEnds`.
+  - `app7_osm.js`: `osmBBoxOf`, `osmAreas()` (kotak lokal dari `S.runs` osm; `bbox` kini ikut disimpan), `osmExtendDir` (tombol `#osmExt`), mode dialog `extend` → `osmExtendApply` (undo `osmext` → `osmExtendUndo`).
+  - e2e baru `sc_zoom_extend`.
 
 ## Struktur repo
 
@@ -190,7 +196,7 @@ Status per 19 Desember 2026: **versi 1.20.0** (seluruh repo untuk GitHub, deploy
 - Uji rumus: `node dev/test/algo.test.js` (GIF, isovist, isovist cepat vs lengkap + brute force + analitik + regresi dinding tepi + rentang sudut, penggabungan potongan, J-graph, perbaikan jalur/A*).
 - Uji validator: `node dev/test/validate.test.js`; uji pemeriksa jaringan: `node dev/test/netcheck.test.js`; uji koordinat lokasi: `node dev/test/lokasi.test.js` (`npm test` menjalankan keempatnya).
 - Uji browser: `python dev/test/serve.py 8770 1 public &`, lalu `python dev/test/e2e_all.py URL 2`.
-  - Ada 31 skenario (1.20.0: *Unduh OSM bertahap*, *Ekspor gambar dasar untuk depthmapX*, *Peta lokasi bertingkat + citra satelit*; 1.19.0: *Bantuan → Validasi dengan depthmapX*; 1.18.0: *Jelaskan nilai ini + simpan otomatis*; 1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*; 1.15.0: *Ganti jenis/layer garis*; 1.16.0: *Koordinat lokasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
+  - Ada 32 skenario (1.22.0: *Periksa & rapikan jaringan* ditambah uji kelompok berpendar; 1.21.0: *Zoom berdampingan + lengkapi peta OSM*; 1.20.0: *Unduh OSM bertahap*, *Ekspor gambar dasar untuk depthmapX*, *Peta lokasi bertingkat + citra satelit*; 1.19.0: *Bantuan → Validasi dengan depthmapX*; 1.18.0: *Jelaskan nilai ini + simpan otomatis*; 1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*; 1.15.0: *Ganti jenis/layer garis*; 1.16.0: *Koordinat lokasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
   - Halaman uji mengganti `window.download` dengan penangkap `window.__dl` (jangan pakai `expect_download`).
   - `LANG_UI=en` mendaftar teks yang belum diterjemahkan; beberapa skenario wajar gagal di mode ini.
 - Ekstraksi teks (`npm run i18n:extract`) butuh `acorn` dan `acorn-walk`. Pendeteksi teks Indonesia (`looksIndonesian` di `dev/i18n/hash.js`) bisa melewatkan kalimat pendek. Cek dengan membandingkan teks halaman mode ID vs EN, dan pakai entri templat `=teks` bila perlu. Pesan yang hanya diterjemahkan per kata (mis. "sel" → "cells") tidak terdeteksi sebagai belum diterjemahkan; periksa dengan `trtest`.

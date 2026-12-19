@@ -1107,8 +1107,8 @@ Geo.dms = function (v, isLat, en, dec) {
   const D = Math.floor(t / 3600); t -= D * 3600; const Mi = Math.floor(t / 60); const Sx = t - Mi * 60;
   const sec = Sx.toFixed(dec == null ? 2 : dec); return `${D}°${String(Mi).padStart(2, '0')}′${(Sx < 10 ? '0' : '') + (en ? sec : sec.replace('.', ','))}″ ${h}`;
 };
-// potong ruas ke kotak (Liang–Barsky); kembalikan [x1,y1,x2,y2] atau null
-Geo.clipSeg = function (x1, y1, x2, y2, b) {
+// rentang parameter t ∈ [0, 1] ruas yang berada di dalam kotak b = [x0, y0, x1, y1] (Liang–Barsky); [t0, t1] atau null
+Geo.clipT = function (x1, y1, x2, y2, b) {
   let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
   const P = [-dx, dx, -dy, dy], Q = [x1 - b[0], b[2] - x1, y1 - b[1], b[3] - y1];
   for (let i = 0; i < 4; i++) {
@@ -1116,7 +1116,55 @@ Geo.clipSeg = function (x1, y1, x2, y2, b) {
     const r = Q[i] / P[i];
     if (P[i] < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
   }
-  return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
+  return [t0, t1];
+};
+// potong ruas ke kotak (Liang–Barsky); kembalikan [x1,y1,x2,y2] atau null
+Geo.clipSeg = function (x1, y1, x2, y2, b) {
+  const t = Geo.clipT(x1, y1, x2, y2, b); if (!t) return null;
+  const dx = x2 - x1, dy = y2 - y1;
+  return [x1 + t[0] * dx, y1 + t[0] * dy, x1 + t[1] * dx, y1 + t[1] * dy];
+};
+/* 1.21.0 — "Lengkapi peta OSM yang ada": bagian ruas yang berada di LUAR semua kotak rects ([x0,y0,x1,y1]).
+   Ruas di dalam area lama dibuang agar gambar lama tidak ditimpa dan tidak ada garis ganda; potongan < minLen
+   (bawaan 1 mm) diabaikan. Titik potong memakai rumus Liang–Barsky yang sama dengan pemotongan impor OSM. */
+Geo.clipOutsideRects = function (segs, rects, minLen) {
+  minLen = minLen == null ? 1e-3 : minLen;
+  const out = [];
+  for (let k = 0; k + 3 < segs.length; k += 4) {
+    const x1 = segs[k], y1 = segs[k + 1], x2 = segs[k + 2], y2 = segs[k + 3], dx = x2 - x1, dy = y2 - y1;
+    const iv = [];
+    for (const b of rects) { const t = Geo.clipT(x1, y1, x2, y2, b); if (t && t[1] > t[0]) iv.push(t); }
+    if (!iv.length) { out.push(x1, y1, x2, y2); continue; }
+    iv.sort((a, b) => a[0] - b[0]);
+    const keep = []; let t = 0;
+    for (const [a, b] of iv) { if (a > t) keep.push([t, a]); if (b > t) t = b; }
+    if (t < 1) keep.push([t, 1]);
+    const L = Math.hypot(dx, dy);
+    for (const [a, b] of keep) if ((b - a) * L >= minLen)
+      out.push(a === 0 ? x1 : x1 + a * dx, a === 0 ? y1 : y1 + a * dy, b === 1 ? x2 : x1 + b * dx, b === 1 ? y2 : y1 + b * dy);
+  }
+  return out;
+};
+/* 1.21.0 — tempelkan ujung ruas segs ke ujung ruas ref yang berjarak ≤ tol (grid hash), agar jalan yang
+   melintasi batas area lama/baru tersambung persis (selisih pembulatan ±1e-9 m antar-kotak lintang/bujur).
+   Mengubah segs di tempat; hasil = jumlah titik yang ditempelkan. */
+Geo.snapEnds = function (segs, ref, tol) {
+  tol = tol || 5e-3;
+  const cell = tol * 2, H = new Map(), key = (i, j) => i + ',' + j;
+  for (let k = 0; k + 1 < ref.length; k += 2) {
+    const i = Math.floor(ref[k] / cell), j = Math.floor(ref[k + 1] / cell), kk = key(i, j);
+    if (!H.has(kk)) H.set(kk, []); H.get(kk).push(k);
+  }
+  let n = 0;
+  for (let k = 0; k + 1 < segs.length; k += 2) {
+    const x = segs[k], y = segs[k + 1], i = Math.floor(x / cell), j = Math.floor(y / cell);
+    let best = -1, bd = tol;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const r of H.get(key(i + a, j + b)) || []) {
+      const d = Math.hypot(ref[r] - x, ref[r + 1] - y); if (d <= bd) { bd = d; best = r; }
+    }
+    if (best >= 0 && (ref[best] !== x || ref[best + 1] !== y)) { segs[k] = ref[best]; segs[k + 1] = ref[best + 1]; n++; }
+  }
+  return n;
 };
 /* kategori: fungsi tag -> kunci kategori (atau null) */
 Geo.OSM_CATS = {

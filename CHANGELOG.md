@@ -1,5 +1,51 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.22.0 — Desember 2026
+
+<!-- notes-en
+- Network check: clicking a "Separate group" no longer zooms to it; the view stays as it is and the group's lines glow orange continuously so you can zoom in yourself and inspect each connection. Click again to turn it off; double-click to zoom to the group
+-->
+
+### Perubahan
+
+- **Periksa & rapikan jaringan → Kelompok terpisah**: klik satu kelompok di daftar **tidak lagi memindahkan/zoom peta**. Tampilan tetap seperti sebelumnya (mis. tampilan penuh), dan seluruh garis kelompok itu **berpendar oranye terus-menerus** sehingga Anda bisa memperbesar sendiri dan memeriksa sambungan tiap garis.
+  - klik kelompok yang sama lagi = pendar dimatikan; klik kelompok lain = pendar pindah;
+  - kelompok yang di layar lebih kecil dari ±40 piksel diberi lingkaran berdenyut agar mudah ditemukan;
+  - **klik ganda** = langsung perbesar ke kelompok (perilaku lama, bila diperlukan);
+  - pendar berhenti saat panel ditutup atau pemeriksaan diulang; tidak ikut tergambar saat ekspor gambar.
+- Klik temuan lain (celah, persilangan, garis ganda) tetap memperbesar ke lokasinya seperti sebelumnya.
+
+### Diuji
+
+- e2e *Periksa & rapikan jaringan*: klik kelompok tidak mengubah pusat/skala peta; kelompok terpilih tercatat; piksel oranye muncul di garis kelompok dan intensitasnya berubah dari waktu ke waktu (berdenyut); klik lagi mematikan; klik ganda memperbesar ke kelompok.
+
+## 1.21.0 — Desember 2026
+
+<!-- notes-en
+- Zoom fix: in the side-by-side (Compare) view, zooming now stays centred on the pane under the cursor; wheel/pinch speed is limited and zoom-out stops at 1/20 of "fit", so the drawing no longer disappears
+- Extend an existing OSM map: Join ↑ ↓ ← → buttons place the new area next to the old one, and "Extend the existing map" adds only the part outside the old area, joins roads at the boundary and never overwrites the old drawing (Ctrl+Z to undo)
+-->
+
+### Perbaikan
+
+- **Zoom roda mouse / cubit trackpad**: pada tampilan *Bandingkan* (dua panel berdampingan) titik pusat zoom dulu dihitung dari tengah seluruh kanvas, bukan panel tempat kursor, sehingga peta melompat keluar layar dan tampak hilang. Sekarang zoom berpusat di titik kursor pada panelnya.
+  - laju per kejadian dibatasi (satu takik roda ≈ ×1,16; cubit mengikuti jari; gulir inersia trackpad tidak lagi melempar zoom terlalu jauh);
+  - zoom-out berhenti di 1/20 skala *Paskan* dan zoom-in di 20.000 ×, sehingga gambar tidak mengecil menjadi titik;
+  - cubit trackpad di Safari (macOS) didukung; tombol +/− dan *Paskan* memakai lebar panel pada tampilan berdampingan.
+
+### Baru
+
+- **Lengkapi peta OSM yang ada**: di jendela *Sisipkan peta OSM* ada tombol **Sambung ke peta yang ada: ↑ Utara · ↓ Selatan · ← Barat · → Timur** yang menempatkan area baru tepat di sebelah area lama. Saat menyisipkan, dialog menawarkan **Lengkapi peta yang ada** (selain *Tambahkan sebagai layer baru* dan *Ganti denah*):
+  - hanya bagian di luar area lama yang ditambahkan ke layer OSM dengan nama yang sama;
+  - garis lama (termasuk yang Anda ubah) tidak ditimpa sedikit pun;
+  - jalan yang melintasi batas area disambung otomatis (ujung baru ditempel ke titik lama, toleransi 5 mm);
+  - satu langkah Undo (Ctrl+Z); area yang sudah tercakup penuh tidak menambah apa pun.
+
+### Diuji
+
+- `algo.test.js`: potongan di luar area lama bertemu persis di titik potong impor lama; dua kotak; sisa < 1 mm dibuang; tempel ujung.
+- e2e baru *Zoom berdampingan + lengkapi peta OSM*: titik di bawah kursor tetap saat zoom di panel kanan; zoom-out ekstrem tidak menghilangkan gambar; laju satu takik dan cubit; Sambung → Timur menempatkan pusat 1.000 m di timur; garis lama tidak berubah, 0 garis ganda, ujung jalan di batas tersambung persis; Ctrl+Z.
+
 ## 1.20.0 — Desember 2026
 
 <!-- notes-en

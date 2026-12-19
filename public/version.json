@@ -1,17 +1,12 @@
 {
-  "version": "1.20.0",
-  "build": "00c0d2295f2b",
+  "version": "1.22.0",
+  "build": "3ee5ec29ea0d",
   "date": "Desember 2026",
   "notes": [
-    "Unduh OSM bertahap untuk wilayah luas: lebar area sampai 10.000 m (sebelumnya 2.000 m). Area di atas 2.000 m dipecah menjadi petak ±2.000 m (10.000 m = 25 petak), diunduh satu per satu dengan jeda, lalu digabung tanpa garis ganda.",
-    "Peringatan bangunan > 4.000 m: peringatan merah di pemilih area dan dialog (Batal · Tetap unduh bangunan · Unduh tanpa bangunan) tentang risiko browser nge-lag atau hang.",
-    "File → Ekspor → Gambar dasar untuk depthmapX (ZIP berisi DXF): DXF terpisah untuk VGA (dinding), axial, dan segmen persis seperti yang dianalisis, semua layer asli, file unlink/link untuk depthmapXcli, dan BACA_SAYA.txt (sumber data, proyeksi, langkah GUI, perintah depthmapXcli dengan pengaturan analisis terakhir). Modul dev/src/app27_dxfdasar.js.",
-    "Laporan → Lokasi penelitian: peta lokasi bertingkat (a) pulau → (b) provinsi → (c) area penelitian (nama pulau dan batas provinsi otomatis dari OpenStreetMap/Nominatim) dan citra satelit area penelitian (Esri World Imagery). Keduanya bisa dimatikan di dialog Laporan."
+    "Periksa & rapikan jaringan → Kelompok terpisah: klik satu kelompok di daftar tidak lagi memindahkan/zoom peta. Tampilan tetap seperti sebelumnya (mis. tampilan penuh), dan seluruh garis kelompok itu berpendar oranye terus-menerus sehingga Anda bisa memperbesar sendiri dan memeriksa sambungan tiap garis.",
+    "Klik temuan lain (celah, persilangan, garis ganda) tetap memperbesar ke lokasinya seperti sebelumnya."
   ],
   "notes_en": [
-    "Staged OpenStreetMap download: areas up to 10 × 10 km, split into 2 km tiles (25 tiles), downloaded one by one and merged without duplicate lines; failed tiles can be resumed",
-    "Warning about lag/hang risk when downloading buildings for areas larger than 4 × 4 km",
-    "New export \"Base drawing for depthmapX\": a ZIP with separate DXF files for VGA, axial and segment analysis, unlinks and a README, tested with depthmapXcli",
-    "Report: multi-scale location map (island → province → study area) and satellite imagery of the study area"
+    "Network check: clicking a \"Separate group\" no longer zooms to it; the view stays as it is and the group's lines glow orange continuously so you can zoom in yourself and inspect each connection. Click again to turn it off; double-click to zoom to the group"
   ]
 }

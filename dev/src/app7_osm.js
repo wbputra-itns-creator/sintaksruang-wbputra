@@ -184,10 +184,36 @@ function osmOpen() {
 function osmClose() { $('#osmModal').hidden = true; }
 const osmClampW = w => Math.max(OSM_W_MIN, Math.min(OSM_W_MAX, Math.round(+w || 0)));
 /* [s, w, n, e] dari pusat & lebar */
-function osmAreaBBox() {
-  if (!OP.center) return null;
-  const h = OP.width / 2, a = Geo.localToLonLat(-h, -h, OP.center), b = Geo.localToLonLat(h, h, OP.center);
+function osmBBoxOf(center, width) {
+  const h = width / 2, a = Geo.localToLonLat(-h, -h, center), b = Geo.localToLonLat(h, h, center);
   return [a[1], a[0], b[1], b[0]];
+}
+function osmAreaBBox() { return OP.center ? osmBBoxOf(OP.center, OP.width) : null; }
+/* 1.21.0: area OSM yang sudah ada di denah, sebagai kotak meter lokal [x0, y0, x1, y1] (titik asal S.geoRef).
+   Diambil dari catatan unduhan (S.runs, ikut tersimpan di proyek); kosong bila denah tidak bergeoreferensi. */
+function osmAreas() {
+  if (!S.geoRef || !S.layers.some(l => l.osm)) return [];
+  const o = S.geoRef.origin;
+  return (S.runs || []).filter(r => r.type === 'osm' && Array.isArray(r.center) && r.width > 0).map(r => {
+    const bb = Array.isArray(r.bbox) && r.bbox.length === 4 ? r.bbox : osmBBoxOf(r.center, r.width);
+    const a = Geo.lonLatToLocal(bb[1], bb[0], o), b = Geo.lonLatToLocal(bb[3], bb[2], o);
+    return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  });
+}
+/* tombol "Sambung ke peta yang ada": pusat area baru tepat bersebelahan dengan gabungan area lama, lebar = lebar sekarang */
+function osmExtendDir(dir) {
+  const R = osmAreas(); if (!R.length) return;
+  const U = R.reduce((u, r) => [Math.min(u[0], r[0]), Math.min(u[1], r[1]), Math.max(u[2], r[2]), Math.max(u[3], r[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+  const h = OP.width / 2, cx = (U[0] + U[2]) / 2, cy = (U[1] + U[3]) / 2;
+  const c = { n: [cx, U[3] + h], s: [cx, U[1] - h], e: [U[2] + h, cy], w: [U[0] - h, cy] }[dir];
+  const ll = Geo.localToLonLat(c[0], c[1], S.geoRef.origin);
+  osmSetCenter(ll[0], ll[1], false);
+  // tampilkan area lama dan baru sekaligus
+  const bb = osmAreaBBox(), o = S.geoRef.origin, a = Geo.localToLonLat(U[0], U[1], o), b = Geo.localToLonLat(U[2], U[3], o);
+  const all = [Math.min(bb[0], a[1]), Math.min(bb[1], a[0]), Math.max(bb[2], b[1]), Math.max(bb[3], b[0])];
+  let z = 18; while (z > 2 && (merc.x(all[3], z) - merc.x(all[1], z) > OP.W * 0.8 || merc.y(all[0], z) - merc.y(all[2], z) > OP.H * 0.8)) z--;
+  osmCenter((all[1] + all[3]) / 2, (all[0] + all[2]) / 2, z); osmRender();
+  status(tr({ n: 'Area baru di utara peta yang ada.', s: 'Area baru di selatan peta yang ada.', e: 'Area baru di timur peta yang ada.', w: 'Area baru di barat peta yang ada.' }[dir]) + ' ' + tr('Klik "Sisipkan ke denah", lalu pilih "Lengkapi peta yang ada".'));
 }
 function bboxSizeM(bb) {
   const o = [(bb[1] + bb[3]) / 2, (bb[0] + bb[2]) / 2];
@@ -287,6 +313,7 @@ function osmUpdateInfo() {
   const kept = nT > 1 && cats.size ? osmCachedJobs(cats, osmAreaBBox()) : 0;
   if (kept) h += '<br>' + trHTML(`<span class="ok">${fmtInt(kept[0])} dari ${fmtInt(kept[1])} bagian dari unduhan sebelumnya sudah tersimpan: klik <b>Sisipkan ke denah</b> untuk mengunduh sisanya saja.</span>`);
   info.innerHTML = h;
+  const ext = $('#osmExt'); if (ext) ext.hidden = !osmAreas().length;
   $('#osmGo').disabled = !cats.size;
 }
 function osmCats() { return new Set($$('#osmCats input:checked').map(c => c.value)); }
@@ -716,13 +743,17 @@ async function osmInsert() {
   // tentukan titik asal koordinat
   let mode = 'replace';
   if (S.layers.length) {
+    const canExt = osmAreas().length > 0;
     const v = await ask('Sisipkan peta OSM', `Denah sekarang berisi ${S.layers.length} layer. Apa yang dilakukan dengan data OSM?` +
+      (canExt ? '<ul class="small"><li><b>Lengkapi peta yang ada</b>: hanya bagian di luar area lama yang ditambahkan ke layer OSM yang sama; gambar lama (termasuk garis yang Anda ubah) tidak ditimpa, dan jalan di batas area disambung otomatis.</li><li><b>Tambahkan sebagai layer baru</b>: seluruh area baru masuk layer terpisah (bisa tumpang-tindih dengan yang lama).</li><li><b>Ganti denah</b>: denah dan hasil analisis sekarang dihapus.</li></ul>' : '') +
       (S.geoRef ? '' : '<br><small class="muted">Denah sekarang tidak punya posisi geografis, jadi data OSM yang ditambahkan tidak akan pas posisinya dengan denah lama.</small>'),
-      [{ label: 'Batal', value: null }, { label: 'Tambahkan sebagai layer baru', value: 'add' }, { label: 'Ganti denah', value: 'replace', kind: 'primary' }]);
+      [{ label: 'Batal', value: null }, { label: 'Tambahkan sebagai layer baru', value: 'add' },
+        canExt ? { label: 'Ganti denah', value: 'replace' } : { label: 'Ganti denah', value: 'replace', kind: 'primary' }]
+        .concat(canExt ? [{ label: 'Lengkapi peta yang ada', value: 'extend', kind: 'primary' }] : []));
     if (!v) return;
     mode = v;
   }
-  const origin = mode === 'add' && S.geoRef ? S.geoRef.origin : OP.center.slice();
+  const origin = (mode === 'add' || mode === 'extend') && S.geoRef ? S.geoRef.origin : OP.center.slice();
   osmClose();
   let res = null, servers = [], tiles = 1, tileM = null;
   const ok = await withBusy('Mengunduh data OpenStreetMap', async (prog) => {
@@ -739,9 +770,11 @@ async function osmInsert() {
   if (!res.layers.size) { toast('Tidak ada data OSM untuk jenis yang dipilih di area ini. Coba area lain atau jenis data lain.', 'warn', 8000); osmOpen(); return; }
   OVP.cache.clear();   // unduh bertahap selesai: bagian sementara tidak diperlukan lagi
   try { localStorage.setItem('sr_osm_last', JSON.stringify({ lon: OP.center[0], lat: OP.center[1], w: OP.width })); } catch (e) { /* abaikan */ }
+  const runInfo = Object.assign({ center: OP.center.slice(), width: OP.width, bbox: bb.map(v => +(+v).toFixed(9)), cats: [...cats], counts: res.counts, servers }, tiles > 1 ? { tiles, tileM: Math.round(tileM * 10) / 10 } : {});
+  if (mode === 'extend') { osmExtendApply(res, runInfo); return; }
   if (mode === 'replace') resetAll();
   await importLayers(res, 'OpenStreetMap', mode === 'add' ? 'add' : null);
-  logRun('osm', Object.assign({ center: OP.center.slice(), width: OP.width, cats: [...cats], counts: res.counts, servers }, tiles > 1 ? { tiles, tileM: Math.round(tileM * 10) / 10 } : {}));
+  logRun('osm', Object.assign(runInfo, mode === 'add' ? { mode: 'add' } : {}));
   if (S.geoRef) { S.basemap.on = true; }
   syncBasemapUI();
   const roads = ['major', 'minor', 'foot'].some(c => res.counts[c]);
@@ -758,6 +791,47 @@ async function osmInsert() {
     + (isoOn ? tr(' "Properti isovist" (VGA) tercentang: untuk kawasan kota perhitungannya bisa lama; perkiraan waktunya ditampilkan sebelum VGA berjalan.') : ''), 'ok', 14000);
   refreshAll(); requestDraw();
   if (roads && typeof netAfterOsm === 'function') netAfterOsm();
+}
+/* 1.21.0 — "Lengkapi peta yang ada": tambahkan hanya bagian di luar area OSM lama ke layer dengan nama yang sama.
+   Garis lama tidak diubah sedikit pun. Ujung garis baru yang berjarak ≤ 5 mm dari ujung garis lama (di batas area)
+   ditempelkan ke titik lama, agar jalan yang melintasi batas tersambung. Satu langkah Undo (Ctrl+Z). */
+function osmExtendApply(res, runInfo) {
+  const rects = osmAreas(), before = [], added = [];
+  let nNew = 0, nSnap = 0;
+  const per = [];
+  for (const l of res.layers.values()) {
+    const segs = Geo.clipOutsideRects(l.segs, rects);
+    if (!segs.length) continue;
+    const old = S.layers.find(L => L.name === l.name);
+    if (old) nSnap += Geo.snapEnds(segs, old.segs, 5e-3);
+    per.push({ l, segs, old });
+  }
+  if (!per.length) { toast('Area baru sudah seluruhnya tercakup peta yang ada; tidak ada garis yang ditambahkan. Geser kotak keluar dari area lama (atau pakai tombol Sambung ↑ ↓ ← →).', 'warn', 10000); osmOpen(); return; }
+  for (const { l, segs, old } of per) {
+    if (old) { before.push({ id: old.id, n: old.segs.length }); for (let i = 0; i < segs.length; i++) old.segs.push(segs[i]); }
+    else {
+      const L = addLayer(l.name, segs, l.role);
+      if (l.color && l.color >= 1 && l.color <= 255) L.color = aciColor(l.color);
+      L.osm = true; if (l.level) L.level = l.level;
+      added.push(L.id);
+    }
+    nNew += segs.length / 4;
+  }
+  S.undo.push({ type: 'osmext', before, added, runs: (S.runs || []).length });
+  logRun('osm', Object.assign(runInfo, { mode: 'extend', added: nNew, snapped: nSnap }));
+  OVP.cache.clear();
+  try { localStorage.setItem('sr_osm_last', JSON.stringify({ lon: OP.center[0], lat: OP.center[1], w: OP.width })); } catch (e) { /* abaikan */ }
+  geometryChanged('all', true);
+  syncBasemapUI(); zoomFit(); refreshAll(); requestDraw();
+  toast(tr(`Peta dilengkapi: ${fmtInt(nNew)} garis baru di luar area lama ditambahkan ke ${per.length} layer; gambar lama tidak diubah${nSnap ? `, ${fmtInt(nSnap)} ujung jalan disambung di batas area` : ''}. Hasil analisis perlu dijalankan ulang. Ctrl+Z untuk membatalkan.`), 'ok', 12000);
+  if (per.some(p => p.l.role === 'axial') && typeof netAfterOsm === 'function') netAfterOsm();
+}
+/* Undo "Lengkapi peta yang ada" (dipanggil undo() di app2) */
+function osmExtendUndo(u) {
+  for (const b of u.before) { const L = S.layers.find(l => l.id === b.id); if (L) L.segs.length = b.n; }
+  S.layers = S.layers.filter(l => !u.added.includes(l.id));
+  if (Array.isArray(S.runs) && S.runs.length > u.runs) S.runs.length = u.runs;
+  geometryChanged('all', true);
 }
 function osmInit() {
   // informasi saat "Properti isovist" dicentang pada denah berisi bangunan OSM (keputusan tetap di tangan pengguna)
@@ -782,6 +856,7 @@ function osmInit() {
   $('#osmW').addEventListener('change', e => osmSetWidth(e.target.value, true));
   $$('#osmWChips button').forEach(b => b.addEventListener('click', () => osmSetWidth(+b.dataset.w, true)));
   $('#osmFitBtn').onclick = () => { if (OP.center) osmFitArea(); };
+  $$('#osmExt button').forEach(b => b.addEventListener('click', () => osmExtendDir(b.dataset.dir)));
   $('#osmZin').onclick = () => osmZoomAt(OP.W / 2, OP.H / 2, 1);
   $('#osmZout').onclick = () => osmZoomAt(OP.W / 2, OP.H / 2, -1);
   $$('#osmCats input').forEach(c => c.addEventListener('change', osmUpdateInfo));

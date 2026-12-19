@@ -36,7 +36,7 @@ Rujukan: Hillier & Hanson (1984) untuk peta axial; Turner (2007) *From axial to 
 | **Garis ganda** | garis yang seluruhnya menumpuk di atas garis lain yang segaris | garis yang lebih pendek dihapus |
 | **Tumpang tindih** | dua garis segaris sebagian menumpuk | garis pendek dipangkas sampai ujung garis panjang |
 | **Garis ≈ 0** | panjang ≤ toleransi | dihapus |
-| **Kelompok terpisah** | bagian jaringan yang tidak tersambung sama sekali | pilihan Anda: biarkan, sambungkan bila celah ≤ jarak cari (garis baru di layer `SAMBUNGAN (rapi)`), atau hapus selain kelompok utama |
+| **Kelompok terpisah** | bagian jaringan yang tidak tersambung sama sekali | pilihan Anda: biarkan, sambungkan bila celah ≤ jarak cari (garis baru di layer `SAMBUNGAN (rapi)`), atau hapus selain kelompok utama. Klik kelompok di daftar → garisnya **berpendar oranye** terus-menerus tanpa mengubah tampilan peta (perbesar sendiri untuk memeriksa); klik lagi = matikan; klik ganda = perbesar ke kelompok |
 
 Bukan temuan:
 

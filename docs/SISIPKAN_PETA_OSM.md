@@ -106,6 +106,20 @@ Batas 2.000 m sebelum versi 1.20.0 adalah **batas yang dibuat aplikasi**, bukan 
 
 **Bangunan untuk area > 4.000 m.** Kota padat bisa memiliki ratusan ribu poligon bangunan dalam 10 × 10 km. Unduhan menjadi sangat lama dan browser berisiko *nge-lag*, *hang*, atau tab tertutup karena kehabisan memori. Aplikasi menampilkan peringatan merah di jendela pemilih area dan dialog konfirmasi (*Batal* · *Tetap unduh bangunan* · *Unduh tanpa bangunan*). VGA dan isovist juga tidak praktis di skala ini; untuk analisis segmen/axial skala kota, jaringan jalan saja sudah cukup.
 
+## Lengkapi peta yang sudah ada (sejak 1.21.0)
+
+Bila denah sudah berisi peta OSM, area di sebelahnya bisa ditambahkan tanpa menimpa gambar lama:
+
+1. Buka lagi **🗺 Sisipkan peta dari OpenStreetMap**. Di atas panel info muncul **Sambung ke peta yang ada: ↑ Utara · ↓ Selatan · ← Barat · → Timur**. Tombol ini menempatkan kotak baru (dengan lebar yang sedang dipilih) tepat bersebelahan dengan gabungan area lama. Kotak juga bisa dipindah sendiri dengan klik peta; boleh tumpang-tindih dengan area lama.
+2. Klik **Sisipkan ke denah**, lalu pilih **Lengkapi peta yang ada**.
+3. Hasilnya:
+   - hanya bagian di **luar** area lama yang ditambahkan, ke layer OSM dengan nama yang sama (`OSM_JALAN_UTAMA`, `OSM_BANGUNAN`, …);
+   - garis lama tidak diubah sedikit pun, termasuk garis yang sudah Anda edit, hapus, atau rapikan;
+   - jalan yang melintasi batas area **disambung otomatis**: titik potongnya dihitung dengan rumus yang sama dengan impor lama, dan ujung baru yang berjarak ≤ 5 mm dari ujung lama ditempelkan ke titik lama;
+   - hasil analisis perlu dijalankan ulang; **Ctrl+Z** membatalkan seluruh pelengkapan sekaligus.
+
+Pilihan lain di dialog yang sama: **Tambahkan sebagai layer baru** (seluruh area baru di layer terpisah, bisa tumpang-tindih) dan **Ganti denah** (denah dan hasil sekarang dihapus).
+
 ## Hal yang perlu diperhatikan
 
 - **Butuh internet.** Data dan ubin diambil dari server OSM saat itu juga. Setelah disisipkan dan disimpan sebagai proyek, denah bisa dibuka tanpa internet. Hanya peta latarnya yang perlu internet.
