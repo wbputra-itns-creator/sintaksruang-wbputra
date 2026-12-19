@@ -1,6 +1,6 @@
 # Handoff — SintaksRuang (aplikasi space syntax di browser)
 
-Status per 18 Desember 2026: **versi 1.16.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
+Status per 19 Desember 2026: **versi 1.19.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
 
 ## Isi aplikasi
 
@@ -159,15 +159,32 @@ Status per 18 Desember 2026: **versi 1.16.0** (seluruh repo untuk GitHub, deploy
   - `dev/src/app23_lokasi.js`: `locInfo()` (geoRef → pusat & batas dari `planBBox`; selain itu `S.locManual`), `locParse`, `locLine` (sampul + `exportParamLines`), `locMapImage()` (dua panel ubin OSM, dihitung di `reportBuild` → `RP.locImg`), `locReportSection()` (dipanggil `rpSecIntro`), `locMethodText()` (`rpSecMethods`), isian `#rpCoord` (`locSyncUI` di `reportOpen`). `S.locManual` ↔ proyek `P.loc`; dikosongkan di `resetAll`. Nama `LOC` sudah dipakai app0 (fungsi locale), jangan dipakai lagi.
   - `geom.js`: `Geo.utmZone`, `Geo.toUTM` (Snyder 1987), `Geo.dms`. Uji `dev/test/lokasi.test.js` (acuan pyproj). e2e `sc_lokasi`.
 
+- **1.17.0 — validasi ulang Tahap B + Choice segmen identik dengan depthmapX:**
+  - depthmapXcli 0.8.0 dan 0.10.0 bisa dibangun dari kode resmi di Linux (hapus `add_subdirectory` GUI/uji di `CMakeLists.txt`, `make depthmapXcli`). 0.8.0 = 0.10.0 untuk VGA, isovist, segmen.
+  - `Geo.orientLinesLikeDepthmap` (geom.js), dipanggil di awal `Geo.buildSegmentMap`: garis dibalik bila x1 > x2 (atau x1 = x2 dan y1 > y2), seperti konstruktor `Line` depthmapX. Penomoran segmen menentukan urutan kunjungan tetangga → Choice pada jalur kembar. `geomSig` segmen diberi penanda `orient-dmx` agar peta segmen proyek lama dibuat ulang.
+  - Axial: Choice dan Total Depth garis dengan Node Count ≤ 1 = NaN (depthmapX: −1).
+  - Uji: `dev/test/fixtures/dmx_a2_tulip8.json` (ekspor depthmapXcli 0.8.0) di `algo.test.js`. Hasil lengkap & penyebab selisih isovist/VGA: `docs/VALIDASI_TAHAP_B.md`; paket skrip di luar repo (`paket_validasi_tahap_b.zip`).
+
+- **1.18.0 — Jelaskan nilai ini + simpan otomatis:**
+  - Permintaan: evaluasi ulang 1.16.0 (tujuan paper Q1: alat belajar) → prioritas "Jelaskan nilai ini" dan simpan otomatis. Pengguna menyetujui.
+  - `dev/src/app24_explain.js` (`var EX`): tombol `exButton(A)` di `refreshSelection` (app4), `explainOpen/Close`, penelusuran kedalaman kedua (`exDepthVGA` BFS di `V.matrix`, `exDepthAxial`, segmen `segStepDepthOfficial(...,'angular')`), cincin di peta `exDraw(g,T)` (dipanggil `renderPane` app2), panel `#exPanel`, cek `exCheck` (tol. relatif 1e-9), `exSync` menutup panel bila model/pilihan berubah (identitas `EX.model` + `V.version`).
+  - `dev/src/app25_autosave.js` (`var AS`): IndexedDB `sintaksruang`/`kv`/`last`, `projectObject()` (diekstrak dari `saveProject` di app4), `asOffer` saat mulai, pil status `#asPill` dibuat dinamis (jangan di HTML statis). Flag `localStorage sr_autosave=off`.
+  - e2e: `new_page(..., autosave=False)` default memasang `sr_autosave=off`; skenario `sc_explain`.
+- **1.19.0 — Bantuan → Validasi dengan depthmapX:**
+  - `dev/src/app26_validasi.js` (`var VB`, `VL(id, en)` untuk teks dwibahasa tanpa kamus): `HELP.validasi` berupa fungsi; `showHelp` di app4 kini menerima fungsi dan memanggil `VB.bind()`.
+  - Uji ulang: `VB.runTests` memuat DXF dari `public/validasi/`, mengatur form seperti `app_run.py` Tahap B, menimpa `netGuard` sementara (dikembalikan di `finally`), lalu `VB.compare` (port `compare.py`) terhadap CSV asli depthmapXcli.
+  - Data tabel: `dev/src/validasi_data.js` dibuat `node dev/gen_validasi.js` dari `docs/validasi/hasil_per_kolom_tahap_b.csv`. Jangan edit manual.
+  - e2e: skenario `sc_validasi`. Modul berikutnya mulai `app27`.
+
 ## Struktur repo
 
-- `public/index.html` adalah hasil build dari `dev/src` (app0–app23, validate.js, worker.js, geom.js + netcheck.js) + kamus EN.
+- `public/index.html` adalah hasil build dari `dev/src` (app0–app26, validasi_data.js, validate.js, worker.js, geom.js + netcheck.js) + kamus EN.
 - Variabel tingkat atas di modul baru memakai `var`, dan fungsinya harus tahan dipanggil sebelum variabel diisi (mis. `if (!JG) return`). Modul awal memanggil `refreshAll`/`renderPane` saat dimuat.
 - Build: `node dev/build.js`. Hasilnya reprodusibel.
 - Uji rumus: `node dev/test/algo.test.js` (GIF, isovist, isovist cepat vs lengkap + brute force + analitik + regresi dinding tepi + rentang sudut, penggabungan potongan, J-graph, perbaikan jalur/A*).
 - Uji validator: `node dev/test/validate.test.js`; uji pemeriksa jaringan: `node dev/test/netcheck.test.js`; uji koordinat lokasi: `node dev/test/lokasi.test.js` (`npm test` menjalankan keempatnya).
 - Uji browser: `python dev/test/serve.py 8770 1 public &`, lalu `python dev/test/e2e_all.py URL 2`.
-  - Ada 26 skenario (1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*; 1.15.0: *Ganti jenis/layer garis*; 1.16.0: *Koordinat lokasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
+  - Ada 28 skenario (1.19.0: *Bantuan → Validasi dengan depthmapX*; 1.18.0: *Jelaskan nilai ini + simpan otomatis*; 1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*; 1.15.0: *Ganti jenis/layer garis*; 1.16.0: *Koordinat lokasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
   - Halaman uji mengganti `window.download` dengan penangkap `window.__dl` (jangan pakai `expect_download`).
   - `LANG_UI=en` mendaftar teks yang belum diterjemahkan; beberapa skenario wajar gagal di mode ini.
 - Ekstraksi teks (`npm run i18n:extract`) butuh `acorn` dan `acorn-walk`. Pendeteksi teks Indonesia (`looksIndonesian` di `dev/i18n/hash.js`) bisa melewatkan kalimat pendek. Cek dengan membandingkan teks halaman mode ID vs EN, dan pakai entri templat `=teks` bila perlu. Pesan yang hanya diterjemahkan per kata (mis. "sel" → "cells") tidak terdeteksi sebagai belum diterjemahkan; periksa dengan `trtest`.
@@ -191,7 +208,8 @@ README, CHANGELOG, LICENSE (GPL-3.0), `dev/i18n/README.md`, dan di `docs/`: SOP_
 ## Belum dikerjakan / perlu dicek
 
 - Graf visibilitas VGA (`VisTask`) masih O(sel × dinding × baris): pada kawasan kota inilah bagian terberat (mis. kota 1 km, sel 4 m ±10 mnt). Kandidat percepatan berikutnya: per sel asal, lewati dinding yang tertutup dinding lain (ide sama dengan isovist cepat).
-- Perbandingan angka properti isovist (terutama oklusivitas aturan baru) dengan depthmapXcli perlu diulang bila biner/izin tersedia.
+- Isovist: keliling/oklusivitas berbeda dari depthmapX pada 0,01–2,6 % sel (aturan "duri" selebar nol, lihat VALIDASI_TAHAP_B 4.2). Belum diputuskan meniru konvensi BSP depthmapX.
+- Peta segmen: garis axial tanpa sambungan tetap ikut (depthmapX membuangnya).
 - Validator belum ada untuk: ukuran segmen berbobot (… Wgt), choice topologis/metrik, ukuran berradius topologis/metrik, RA [Penn], choice segmen berradius; agen (stokastik).
 - Ubah jalur: belum bisa di layar sentuh (seret pakai mouse/pointer, klik kanan untuk hapus); perbaikan otomatis butuh isian grid VGA.
 - J-graph: ruang = ruang yang dibatasi pintu, bukan convex space; belum ada node "luar/carrier" (ruang 1 harus ruang di dalam isian).

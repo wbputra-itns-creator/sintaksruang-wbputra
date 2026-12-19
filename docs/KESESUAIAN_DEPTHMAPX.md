@@ -5,6 +5,8 @@ Dokumen ini mencatat sejauh mana SintaksRuang (versi 1.3) sama dengan depthmapX 
 1. **Angka hasil analisis**: dicocokkan langsung dengan program resmi.
 2. **Kelengkapan fitur**: dibandingkan dengan menu depthmapX, tutorial UCL Space Syntax, dan *Depthmap 4 — A Researcher's Handbook* (Turner, 2004).
 
+> **Pembaruan 1.17.0 (Desember 2026): validasi ulang Tahap B.** Semua analisis dibandingkan lagi dengan `depthmapXcli` 0.8.0 dan 0.10.0 pada 6 data uji. Hasil terbaru, termasuk isovist dengan aturan oklusivitas 1.9–1.10 dan perbaikan urutan segmen, ada di [`VALIDASI_TAHAP_B.md`](VALIDASI_TAHAP_B.md). Bila angka di dokumen ini berbeda, yang berlaku adalah VALIDASI_TAHAP_B.
+
 ## 1. Cara pengujian
 
 - **Program pembanding:** `depthmapXcli` 0.8.0 (Linux, rilis resmi). Kode sumber pembanding adalah `depthmapX-master` (cabang terbaru).
@@ -99,7 +101,7 @@ Sebelum 1.9.0, aplikasi ini menghitung semua tepi dengan selisih sudut < 10⁻�
 
 Pada denah galeri, semua sel turun sedikit: rata-rata 2,3 mm, maks. 12,8 mm. Pada peta kota dengan puluhan ribu ujung dinding, tambahan semu itu bisa mencapai meter.
 
-> Perbandingan angka ulang dengan `depthmapXcli` untuk aturan oklusivitas baru belum dijalankan pada rilis ini. Kesesuaian definisinya diperiksa dari kode sumber depthmapX. Tabel 2.2 di atas berasal dari versi 1.3.
+> Perbandingan angka ulang dengan `depthmapXcli` untuk aturan oklusivitas baru sudah dijalankan di Tahap B (1.17.0): lihat [`VALIDASI_TAHAP_B.md`](VALIDASI_TAHAP_B.md) bagian 3 dan 4. Ringkasnya, Isovist Area sama pada 99,5–100 % sel dan pada sel yang berbeda aplikasi cocok dengan ray casting independen; keliling dan oklusivitas berbeda pada 0,01–2,6 % sel karena aturan "duri" selebar nol.
 
 **Titik pandang segaris dengan dinding (1.10.0).** Ini ditemukan oleh validator independen (lihat [`VALIDASI.md`](VALIDASI.md), bagian 7). Dari sel yang pusatnya tepat segaris dengan sebuah dinding, dinding itu terlihat "dari samping".
 - **Aturan depthmapX** (`intersection_point` untuk garis sejajar → ujung dinding): sinar berhenti di ujung dinding yang terdekat, sehingga poligon punya "duri" tipis. Aplikasi sudah mengikuti aturan ini; galeri tidak berubah.
@@ -130,6 +132,8 @@ Data uji: jaringan contoh 25 garis (radius n dan 3), serta jaringan acak 46 gari
 SintaksRuang secara bawaan mengikuti kode terbaru. Opsi **Samakan dengan depthmapX 0.8.0** di panel Axial meniru kedua perilaku 0.8.0. Dengan opsi itu, P-value dan RA [Penn] cocok 46/46 (jaringan acak) dan 25/25 (jaringan contoh).
 
 ### 2.4 Segmen
+
+> **1.17.0:** sebelum versi ini, Choice segmen bisa berbeda dari depthmapX pada Tulip 8/16 bin, analisis topologis, dan peta besar, karena segmen dinomori dari titik awal gambar, bukan dari ujung ber-x terkecil seperti depthmapX. Sesudah perbaikan, semua kolom 100 % identik pada 107, 217, dan 13.312 segmen ([`VALIDASI_TAHAP_B.md`](VALIDASI_TAHAP_B.md) bagian 4.5).
 
 | Analisis | Data uji | Hasil |
 |---|---|---|

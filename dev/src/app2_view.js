@@ -143,6 +143,7 @@ function renderPane(g, W, H, view, exporting) {
   if (typeof drawIsoPath === 'function') drawIsoPath(g, T, exporting);
   drawLinks(g, T);
   if (typeof netDraw === 'function') netDraw(g, T, exporting);
+  if (typeof exDraw === 'function') exDraw(g, T);   // cincin kedalaman "Jelaskan nilai ini" (app24)
   drawSelection(g, T);
   if (S.agents && A === 'vga') drawAgents(g, T);
   if (!exporting) { drawDraft(g, T); drawRubber(g); }

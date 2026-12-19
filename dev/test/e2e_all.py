@@ -102,7 +102,7 @@ class T:
         if not cond: self.fail.append(msg)
     def note(self, msg): self.notes.append(msg)
 
-async def new_page(b, netguard=False):
+async def new_page(b, netguard=False, autosave=False):
     page = await b.new_page(viewport={'width': VW, 'height': VH})
     page.errs = []
     page.on('pageerror', lambda e: page.errs.append('pageerror: ' + str(e)))
@@ -116,6 +116,7 @@ async def new_page(b, netguard=False):
     await page.route(is_overpass, h_over)
     await page.route(is_osm_api, h_api)
     await page.route(re.compile(r'https://nominatim.*'), h_nom)
+    if not autosave: await page.add_init_script("try { localStorage.setItem('sr_autosave', 'off'); } catch (e) {}")   # skenario lama: tanpa tawaran pemulihan
     if not netguard: await page.add_init_script("try { localStorage.setItem('sr_netguard', 'off'); } catch (e) {}")   # skenario lama: tanpa dialog kesiapan jaringan
     if LANG_UI: await page.add_init_script("try { localStorage.setItem('sr_lang', '%s'); } catch (e) {}" % LANG_UI)
     await page.goto(URL); await page.wait_for_timeout(500)
@@ -1713,6 +1714,109 @@ async def sc_lokasi(b, t):
     t.check(await page.evaluate("S.locManual && S.locManual.lat") == -0.02634, 'koordinat manual tidak tersimpan di proyek')
     t.fail += page.errs; await page.close()
 
+async def sc_explain(b, t):
+    """Jelaskan nilai ini (1.18.0): hitungan langkah demi langkah = nilai di peta untuk VGA, axial, segmen; cincin; simpan otomatis."""
+    page = await new_page(b, autosave=True)
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(600)
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '1'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(500)
+    await page.check('#vgaGlobal'); await page.uncheck('#vgaIso'); await page.click('#btnRunVGA'); await idle(page)
+    # VGA: 40 sel tersebar, radius n
+    bad = await page.evaluate("""(async () => { const n = S.vga.n, out = []; for (let q = 0; q < 40; q++) { const f = Math.floor((q + 0.5) * n / 40); S.sel.clear(); S.sel.add(f); refreshSelection(); await explainOpen(); if (!EX.rows.length || !EX.rows.every(r => r.same)) out.push(f); } return out; })()""")
+    t.check(not bad, f'VGA: hitungan ≠ nilai peta di sel {bad[:5]}')
+    # tombol di panel Terpilih + cincin + slider
+    await page.evaluate("S.sel.clear(); S.sel.add(100); refreshSelection()")
+    t.check(await page.evaluate("!!document.querySelector('#btnExplain')"), 'tombol Jelaskan nilai ini tidak muncul')
+    await page.click('#btnExplain'); await idle(page); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("!document.querySelector('#exPanel').hidden && EX && EX.id === 100"), 'panel penjelasan tidak terbuka')
+    hist_ok = await page.evaluate("(() => { const k = 1 + EX.hist.slice(1).reduce((a, b) => a + b, 0); return k === S.vga.attrs.get('Visual Node Count')[100] && EX.hist[1] === S.vga.attrs.get('Connectivity')[100]; })()")
+    t.check(hist_ok, 'histogram kedalaman tidak sesuai Node Count/Connectivity')
+    await page.evaluate('exSetStep(1)'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("EX.imgKey && EX.imgKey.startsWith('100|1|')"), 'cincin kedalaman tidak digambar')
+    await page.evaluate("S.sel.clear(); S.sel.add(5); refreshSelection()"); await page.wait_for_timeout(100)
+    t.check(await page.evaluate('EX === null'), 'panel tidak tertutup saat pilihan berubah')
+    # VGA radius 3
+    await page.fill('#vgaRadius', '3'); await page.click('#btnRunVGA'); await idle(page)
+    bad = await page.evaluate("""(async () => { S.disp.vga.attr = 'Visual Integration [HH] R3'; const n = S.vga.n, out = []; for (let q = 0; q < 20; q++) { const f = Math.floor((q + 0.5) * n / 20); S.sel.clear(); S.sel.add(f); refreshSelection(); await explainOpen(); if (!EX.rows.length || !EX.rows.every(r => r.same) || !EX.rows.some(r => r.name.endsWith(' R3'))) out.push(f); } return out; })()""")
+    t.check(not bad, f'VGA R3: hitungan ≠ nilai peta di sel {bad[:5]}')
+    # axial semua garis, radius n dan 3
+    await later(page, "loadSample('town')"); await ask_ok(page, 500)
+    await page.evaluate("openStep('stepAxial')"); await page.fill('#axRadii', 'n,3'); await page.check('#axFull'); await page.click('#btnRunAxial'); await idle(page)
+    await page.evaluate("setActive('axial')")
+    bad = await page.evaluate("""(async () => { const out = []; for (const at of ['Integration [HH]', 'Integration [HH] R3']) { S.disp.axial.attr = at; for (let i = 0; i < S.axial.N; i++) { S.sel.clear(); S.sel.add(i); refreshSelection(); await explainOpen(); if (EX.rows.length < 6 || !EX.rows.every(r => r.same)) out.push(at + '#' + i); } } return out; })()""")
+    t.check(not bad, f'axial: hitungan ≠ nilai peta {bad[:5]}')
+    # segmen Tulip, semua segmen
+    await page.evaluate("openStep('stepSeg')"); await page.click('#btnRunSeg'); await idle(page); await page.evaluate("setActive('seg')")
+    r = await page.evaluate("""(async () => { let ok = 0; for (let i = 0; i < S.seg.N; i++) { S.sel.clear(); S.sel.add(i); refreshSelection(); await explainOpen(); if (EX.rows.length >= 2 && EX.rows.every(r => r.same)) ok++; } return [ok, S.seg.N]; })()""")
+    t.check(r[0] == r[1], f'segmen: {r[0]}/{r[1]} cocok')
+    # uji mutasi: ubah satu nilai di peta → harus terdeteksi berbeda
+    mut = await page.evaluate("""(async () => { setActive('axial'); S.disp.axial.attr = 'Integration [HH]'; const a = S.axial.attrs.get('Integration [HH]'); const old = a[3]; a[3] = old * 1.001; S.sel.clear(); S.sel.add(3); refreshSelection(); await explainOpen(); const caught = EX.rows.some(r => r.name === 'Integration [HH]' && !r.same); a[3] = old; return caught; })()""")
+    t.check(mut, 'uji mutasi: nilai peta yang diubah 0,1 % tidak terdeteksi')
+    # simpan otomatis → muat ulang → tawaran pulihkan → isi sama
+    await page.evaluate('explainClose()')
+    saved = await page.evaluate("(async () => { AS.lastSig = ''; return await asSaveNow('uji'); })()")
+    t.check(saved, 'simpan otomatis gagal')
+    before = await page.evaluate("JSON.stringify(projectObject(), (k, v) => (k === 'saved' || k === 'min' || k === 'max') ? undefined : v)")
+    await page.reload(); await page.wait_for_timeout(2000)
+    title = await page.evaluate("document.querySelector('#askModal').hidden ? '' : document.querySelector('#askTitle').textContent")
+    t.check('Lanjutkan' in title, f'tawaran pulihkan tidak muncul ({title!r})')
+    if title:
+        await page.click('#askBtns .btn.primary'); await idle(page); await page.wait_for_timeout(300)
+    after = await page.evaluate("S.layers.length ? JSON.stringify(projectObject(), (k, v) => (k === 'saved' || k === 'min' || k === 'max') ? undefined : v) : ''")
+    t.check(before == after, f'proyek setelah dipulihkan berbeda ({len(before)} vs {len(after)} karakter)')
+    t.note(f'VGA 40+20 sel, axial 2×25 garis, segmen {r[1]} segmen cocok; mutasi tertangkap; pulihkan {len(after) // 1024} KB')
+    t.fail += page.errs; await page.close()
+
+async def sc_validasi(b, t):
+    """Bantuan → Validasi dengan depthmapX (1.19.0): ringkasan, uji ulang di browser vs CSV asli depthmapXcli, CSV pengguna, ID/EN."""
+    page = await new_page(b, netguard=True)   # pemeriksa jaringan aktif: uji ulang harus tetap berjalan tanpa dialog
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(500)
+    await page.evaluate("Menu.close(); showHelp('validasi')"); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("!!document.querySelector('#helpBody .vb') && document.querySelector('#helpTabs [data-h=validasi]').classList.contains('on')"), 'halaman validasi tidak tampil')
+    cards = await page.evaluate("[...document.querySelectorAll('.vb-card .vb-cn')].map(e => e.textContent.trim())")
+    t.check(cards[:2] == ['234 / 234', '253 / 253'], f'kartu axial/segmen tidak 100 %: {cards}')
+    # uji ulang keempat uji (denah sekarang diganti → dialog konfirmasi)
+    await page.click('[data-vbrun=all]'); await ask_ok(page, 300)
+    await page.wait_for_function("VB.live && VB.live.res.length === 4 && !document.querySelector('#helpModal').hidden", timeout=120000)
+    asks = await page.evaluate("document.querySelector('#askModal').hidden")
+    t.check(asks, 'ada dialog tak terduga selama uji ulang')
+    r = await page.evaluate("VB.live.res.map(x => [x.id, x.err || '', x.res ? x.res.matched : 0, x.res ? x.res.cols.filter(c => c.same === c.n).length : 0, x.res ? x.res.cols.length : 0, x.res ? x.res.cols.filter(c => c.same !== c.n).map(c => c.col).join('|') : ''])")
+    exp = {'ax': (25, 34, 34), 's1024': (107, 16, 16), 's8': (107, 12, 12), 'vga': (876, 14, 21)}
+    for id_, err, m, full, n, diff in r:
+        t.check(not err, f'uji {id_} galat: {err}')
+        t.check((m, full, n) == exp[id_], f'uji {id_}: cocok {m}, kolom identik {full}/{n}, harap {exp[id_]}')
+        if id_ == 'vga': t.check(all(c.startswith('Isovist') for c in diff.split('|')), f'VGA: kolom non-isovist berbeda: {diff}')
+    verd = await page.evaluate("[...document.querySelectorAll('.vb-live summary .vb-ok, .vb-live summary .vb-mid, .vb-live summary .vb-bad')].map(e => e.className)")
+    t.check(verd == ['vb-ok', 'vb-ok', 'vb-ok', 'vb-mid'], f'putusan uji ulang: {verd}')
+    t.check(await page.evaluate("netGuard.toString().includes('netAutoOn')"), 'pemeriksa jaringan tidak dikembalikan setelah uji')
+    # unduh hasil uji ulang + tabel per kolom
+    await page.click('[data-vbcsv=live]'); await page.click('[data-vbcsv=table]')
+    dl = await page.evaluate('window.__dl.map(d => d[0])')
+    t.check(any('uji_ulang' in d for d in dl) and any('per_kolom' in d for d in dl), f'unduhan CSV: {dl}')
+    # tabel: saringan
+    await page.select_option('[data-vbf=scope]', 'now'); await page.check('[data-vbf=diff]'); await page.select_option('[data-vbf=cat]', 'seg')
+    t.check((await page.inner_text('#vbTableOut p')).startswith('0 baris'), 'versi sekarang: masih ada kolom segmen yang berbeda')
+    await page.select_option('[data-vbf=scope]', 'old')
+    t.check(not (await page.inner_text('#vbTableOut p')).startswith('0 baris'), '1.16.0: selisih Choice segmen tidak tampil')
+    # CSV depthmapX milik pengguna: asli = identik; satu nilai diubah 0,1 % = tertangkap
+    await later(page, "VB.runTests('ax')"); await ask_ok(page, 300); await page.wait_for_function("!document.querySelector('#helpModal').hidden && VB.live.res.some(x => x.id === 'ax')")
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'public', 'validasi', 'dmx010_jaringan_axial_n3.csv')).read()
+    await page.set_input_files('#vbUserFile', files=[{'name': 'dx.csv', 'mimeType': 'text/csv', 'buffer': src.encode()}]); await page.wait_for_timeout(300)
+    u1 = await page.evaluate("VB.user && VB.user.res ? [VB.user.model, VB.user.res.matched, VB.user.res.cols.every(c => c.same === c.n)] : [String(VB.user && VB.user.err)]")
+    t.check(u1 == ['axial', 25, True], f'CSV pengguna asli: {u1}')
+    L = src.split('\n'); h = L[0].split(','); i = h.index('Integration [HH]'); row = L[1].split(','); row[i] = repr(float(row[i]) * 1.001); L[1] = ','.join(row)
+    await page.set_input_files('#vbUserFile', files=[{'name': 'dx.txt', 'mimeType': 'text/plain', 'buffer': '\n'.join(L).replace(',', '\t').encode()}]); await page.wait_for_timeout(300)
+    u2 = await page.evaluate("VB.user && VB.user.res ? VB.user.res.cols.filter(c => c.same !== c.n).map(c => c.col + ' ' + c.same) : [String(VB.user && VB.user.err)]")
+    t.check(u2 == ['Integration [HH] 24'], f'CSV pengguna (tab, 1 nilai diubah): {u2}')
+    # bahasa
+    await page.evaluate("i18nSet('en')"); await page.wait_for_timeout(300)
+    en = await page.evaluate("[document.querySelector('#helpBody h3').textContent, document.querySelector('#helpTabs [data-h=validasi]').textContent]")
+    t.check(en == ['Validation against depthmapX', 'depthmapX validation'], f'EN: {en}')
+    await page.evaluate("i18nSet('id')"); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("document.querySelector('#helpTabs [data-h=validasi]').textContent") == 'Validasi depthmapX', 'teks tab tidak kembali ke ID')
+    t.note(f"axial 34/34, segmen 16/16 + 12/12, VGA 14/21 (selisih isovist = Tahap B); CSV pengguna & mutasi OK")
+    t.fail += page.errs; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -1729,7 +1833,9 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Peta satelit + garis sirkulasi tambahan (snap, belah, segmen, undo, laporan)', sc_sirkulasi),
              ('Log aplikasi (durasi, jeda layar, ditolak, ekspor, laporan)', sc_log),
              ('Ganti jenis/layer garis dari panel Terpilih', sc_relayer),
-             ('Koordinat lokasi penelitian di laporan (otomatis, manual, UTM, peta lokasi)', sc_lokasi)]
+             ('Koordinat lokasi penelitian di laporan (otomatis, manual, UTM, peta lokasi)', sc_lokasi),
+             ('Jelaskan nilai ini + simpan otomatis', sc_explain),
+             ('Bantuan → Validasi dengan depthmapX (uji ulang, CSV pengguna)', sc_validasi)]
 
 async def main():
     async with async_playwright() as p:

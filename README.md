@@ -38,6 +38,7 @@ Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). T
 | **Belajar** | **Tooltip dua tingkat**: kalimat sederhana untuk pemula + contoh, lalu istilah teknis/padanan depthmapX di baris kecil. Tombol **(i)** di setiap bagian fitur (panel, kontrol, kartu tahap, setiap nama kolom, tabel hasil regresi), termasuk arti **n, R1, R2, R3, R800 metric, R1.00**; **sorotan oranye** pada tombol/perintah berikutnya dan nomor tahap berikutnya (tahap selesai = ✔); tooltip dengan padanan depthmapX/JMP; tiga tur pemandu (kota, bangunan, UPM). Lihat [`docs/PANDUAN_BELAJAR.md`](docs/PANDUAN_BELAJAR.md) |
 | **Ekspor** | PNG (dengan legenda, skala & **parameter analisis**), **SVG vektor** seluruh peta, CSV atribut (dengan baris `#` parameter, atau tabel saja), **scatter plot PNG/SVG/CSV** (R², persamaan regresi), GeoJSON (untuk QGIS), DXF garis, simpan/buka proyek (`.srproj.json`, termasuk riwayat pengaturan analisis). Lihat [`docs/EKSPOR.md`](docs/EKSPOR.md) |
 | **Laporan A4** | *Laporan → Cetak laporan (A4)*: pratinjau A4 yang bisa diedit, dicetak/disimpan PDF, atau diunduh HTML, dalam Bahasa Indonesia atau Inggris. Isinya untuk setiap analisis: pengaturan, rumus bernomor, algoritma, peta heatmap/axial/segmen, scatter plot, statistik, data hasil, **validasi** (intelligibility, synergy, data pengamatan per radius, efek tepi, kesesuaian depthmapX; untuk regresi: LOOCV/PRESS, Jarque–Bera, Breusch–Pagan, jarak Cook, VIF), **pembahasan metode** siap pakai untuk artikel, **kesimpulan**, daftar pustaka, dan lampiran. Kartu **Kesimpulan** otomatis di panel kanan. Lihat [`docs/LAPORAN.md`](docs/LAPORAN.md) |
+| **Validasi dengan depthmapX** | *Bantuan → Validasi dengan depthmapX*: tabel selisih per kolom terhadap depthmapXcli 0.8.0/0.10.0 pada 6 data uji, penyebab setiap selisih, toleransi, **uji ulang langsung di browser** terhadap file ekspor asli depthmapXcli, dan perbandingan dengan CSV depthmapX Anda. Lihat [`docs/VALIDASI_TAHAP_B.md`](docs/VALIDASI_TAHAP_B.md) |
 | **Validasi independen** | Setiap laporan memuat **verifikasi ulang perhitungan**. Setiap ukuran dihitung ulang oleh validator terpisah (`dev/src/validate.js`) dengan algoritma sederhana: uji garis pandang langsung, BFS/Dijkstra biasa, isovist *brute force*, persamaan normal. Hasilnya dibandingkan per elemen dengan % identik, ME, MAE, RMSE, MAPE, regresi (b, a, R²), contoh perhitungan manual, Lampiran D (data per elemen), dan unduhan CSV. Ukuran yang di depthmapX memakai pendekatan dibandingkan juga dengan definisi eksak. Hasil aplikasi tidak untuk dipercaya begitu saja — lihat [`docs/VALIDASI.md`](docs/VALIDASI.md) |
 | **Bahasa** | Tombol **ID \| EN** di kanan atas (juga *Tampilan → Bahasa antarmuka*). Semua teks antarmuka diterjemahkan dan bisa diganti kapan saja tanpa memuat ulang; pilihan diingat browser. Bahasa utama: Bahasa Indonesia |
 | **Pembaruan** | Bila versi baru sudah dipasang di server, muncul pop-up *Pembaruan tersedia* dengan catatan rilis dan tombol **Refresh**; bisa juga diperiksa lewat *Bantuan → Periksa pembaruan* |
@@ -102,6 +103,9 @@ Modul antarmuka di `dev/src/`:
 | `app20_netcheck.js` | panel *Periksa & rapikan jaringan*, penanda di peta, pemeriksaan sebelum analisis, bab laporan *Kesiapan data jaringan* |
 | `app21_sirkulasi.js` | peta latar satelit (Esri World Imagery) dan alat *Gambar garis sirkulasi* (gang, jalan setapak) yang menempel ke jaringan; kolom `Added Line` (lihat `docs/PETA_SATELIT_SIRKULASI.md`) |
 | `app23_lokasi.js` | koordinat lokasi penelitian di laporan: derajat, DMS, UTM, batas area, peta lokasi; isian manual untuk denah tanpa koordinat |
+| `app24_explain.js` | *Jelaskan nilai ini*: cincin kedalaman, hitungan langkah demi langkah, dan cek terhadap nilai peta untuk satu sel/garis/segmen (lihat `docs/JELASKAN_NILAI.md`) |
+| `app25_autosave.js` | simpan otomatis proyek di browser (IndexedDB) dan tawaran memulihkan |
+| `app26_validasi.js`, `validasi_data.js` | Bantuan → Validasi dengan depthmapX: tabel selisih, penyebab, toleransi, uji ulang di browser, CSV depthmapX pengguna |
 | `app22_log.js` | *Log aplikasi*: riwayat perintah, durasi HH:MM:SS, jeda layar, ekspor CSV/JSON, lampiran laporan (lihat `docs/LOG_APLIKASI.md`) |
 
 ## Mengunggah ke GitHub
@@ -211,6 +215,9 @@ Dokumen pendukung:
 | [`docs/PETA_SATELIT_SIRKULASI.md`](docs/PETA_SATELIT_SIRKULASI.md) | peta latar satelit dan menambah garis sirkulasi (gang, jalan setapak) yang belum ada di OSM |
 | [`docs/LOG_APLIKASI.md`](docs/LOG_APLIKASI.md) | log aplikasi: riwayat perintah dan durasi, ekspor, protokol uji kinerja untuk artikel |
 | [`docs/KESESUAIAN_DEPTHMAPX.md`](docs/KESESUAIAN_DEPTHMAPX.md) | laporan kesesuaian angka dan fitur |
+| [`docs/VALIDASI_TAHAP_B.md`](docs/VALIDASI_TAHAP_B.md) | validasi ulang dengan depthmapXcli 0.8.0 dan 0.10.0 (1.17.0): tabel selisih, penyebab, dan toleransi untuk artikel |
+| [`docs/JELASKAN_NILAI.md`](docs/JELASKAN_NILAI.md) | fitur *Jelaskan nilai ini* (rumus, cara kerja, validasi) dan simpan otomatis (1.18.0) |
+| [`docs/VALIDASI_TAHAP_B.md`](docs/VALIDASI_TAHAP_B.md) bagian 8 | halaman *Bantuan → Validasi dengan depthmapX* dan uji ulang di browser (1.19.0); data uji di `public/validasi/`, tabel per kolom di `docs/validasi/` |
 | [`docs/CAKUPAN_TUTORIAL.md`](docs/CAKUPAN_TUTORIAL.md) | tutorial spacesyntax.online yang sudah masuk |
 | [`CHANGELOG.md`](CHANGELOG.md) | riwayat versi |
 

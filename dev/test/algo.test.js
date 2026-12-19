@@ -682,5 +682,38 @@ function setupVGA(walls, s, seedX, seedY) {
   ok(EN.tr('  Buka file  ') === '  Open file  ', 'spasi tepi tidak dipertahankan');
   console.log(`bahasa: sidik sama, ${Object.keys(data.x).length} teks + ${data.r.length} templat, terjemahan contoh OK`);
 }
+
+// ---------- Uji: urutan segmen seperti depthmapX (1.17.0, validasi Tahap B) ----------
+// Choice segmen bergantung pada urutan kunjungan tetangga bila ada jalur kembar. depthmapX menomori segmen
+// dari ujung garis yang x-nya lebih kecil. Acuan: ekspor depthmapXcli 0.8.0 (dev/test/fixtures/dmx_a2_tulip8.json).
+{
+  const F = require('./fixtures/dmx_a2_tulip8.json');
+  const runT8 = (lines) => {
+    const un = new Set(F.unlinks.map(([i, j]) => Geo.pairKey(i, j)));
+    const sm = Geo.buildSegmentMap(new Float64Array(lines), { tol: 0, stubPct: 0, split: true, unlinks: un });
+    const R = Tasks.seg.run(Tasks.seg.init({ N: sm.N, len: sm.len, outStart: sm.outStart, outTo: sm.outTo, outW: sm.outW, inStart: sm.inStart, inFrom: sm.inFrom, inW: sm.inW,
+      outX: sm.outX, inX: sm.inX, parent: sm.parent, radii: [-1, 3], choice: true, choiceMode: 'official', radiusType: 'steps', analysis: 'tulip', bins: 8 }), 0, sm.N);
+    const m = [];
+    for (let i = 0; i < sm.N; i++) m.push([sm.segs[4 * i], sm.segs[4 * i + 1], sm.segs[4 * i + 2], sm.segs[4 * i + 3], R.choice[0][i], R.choice[1][i], R.td[0][i]]);
+    return m;
+  };
+  const cmp = (m, label) => {
+    let same = 0, miss = 0;
+    for (const r of F.segs) {
+      // cocokkan lewat kedua ujung (arah bebas), toleransi 1 cm: koordinat depthmapX disimpan float
+      const d = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]), Math.abs(p[3] - q[3]));
+      const v = m.find(q => Math.min(d(q, r), d(q, [r[2], r[3], r[0], r[1]])) < 0.01);
+      if (!v) { miss++; continue; }
+      if (v[4] === r[4] && v[5] === r[5] && Math.abs(v[6] - r[6]) <= 1e-6 * Math.max(1, r[6])) same++;
+    }
+    ok(miss === 0 && same === F.segs.length, `${label}: T8 Choice/TD sama dengan depthmapX ${same}/${F.segs.length} (tak ditemukan ${miss})`);
+    return same;
+  };
+  const s1 = cmp(runT8(F.lines), 'urutan segmen (garis apa adanya)');
+  // arah gambar garis tidak boleh mengubah hasil
+  const flipped = F.lines.slice(); for (let i = 0; i < flipped.length; i += 4) { const a = flipped[i], b = flipped[i + 1]; flipped[i] = flipped[i + 2]; flipped[i + 1] = flipped[i + 3]; flipped[i + 2] = a; flipped[i + 3] = b; }
+  const s2 = cmp(runT8(flipped), 'urutan segmen (semua garis dibalik)');
+  console.log(`urutan segmen seperti depthmapX: ${s1} dan ${s2} dari ${F.segs.length} segmen identik (Tulip 8, n dan R3 langkah)`);
+}
 console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');
 process.exit(fails ? 1 : 0);

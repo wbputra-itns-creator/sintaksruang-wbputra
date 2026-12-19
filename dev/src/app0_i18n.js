@@ -158,6 +158,7 @@ function i18nRerender() {
   try { if (typeof HINTS !== 'undefined') $('#hint').textContent = HINTS[S.tool] || ''; } catch (e) { console.warn(e); }
   try { for (const o of document.querySelectorAll('#schemeSel option')) if (Geo.SCHEMES[o.value]) o.textContent = Geo.SCHEMES[o.value].name; } catch (e) { console.warn(e); }
   if (typeof jgRerender === 'function') call('jgRerender');
+  call('asPill'); // status simpan otomatis di bilah bawah (app25)
   const open = id => { const e = document.getElementById(id); return e && !e.hidden; };
   if (open('helpModal') && typeof HELP_CUR !== 'undefined') call('showHelp', HELP_CUR);
   if (open('modelModal')) { if (typeof MD !== 'undefined' && MD.last) call('modelShow', MD.last); call('modelRenderXs'); call('modelRenderSaved'); }

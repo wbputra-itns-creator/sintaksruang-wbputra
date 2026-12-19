@@ -1,5 +1,72 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.19.0 — Desember 2026
+
+<!-- notes-en
+- New Help page "Validation against depthmapX": summary, full per-column difference table vs depthmapXcli 0.8.0/0.10.0, causes of every difference and recommended tolerances
+- Re-run the validation in your own browser: four Phase B tests are run again and compared element by element with the original depthmapXcli exports
+- Compare any depthmapX attribute-table export (CSV or tab-separated) with the analysis that is open in the app
+-->
+
+### Baru
+
+- **Bantuan → Validasi dengan depthmapX** (juga tab *Validasi depthmapX* di jendela Panduan): hasil validasi Tahap B langsung di aplikasi, dalam bahasa Indonesia dan Inggris.
+  - ringkasan per kelompok ukuran, dihitung dari tabel per kolom;
+  - **uji ulang di browser ini**: 4 uji Tahap B (axial, segmen Tulip 1024 dan Tulip 8, VGA + isovist) dijalankan ulang dan dibandingkan per elemen dengan file ekspor asli depthmapXcli di `public/validasi/`; hasil ✔/≈/✘ dan unduhan CSV;
+  - **bandingkan dengan CSV depthmapX Anda** (denah sendiri);
+  - tabel lengkap per kolom (1.095 baris, versi sekarang dan 1.16.0 sebelum perbaikan) dengan saringan dan unduhan CSV;
+  - penyebab setiap selisih, toleransi untuk publikasi, dan contoh kalimat metodologi.
+  - Modul `dev/src/app26_validasi.js`, data `dev/src/validasi_data.js` (dibuat `dev/gen_validasi.js` dari `docs/validasi/hasil_per_kolom_tahap_b.csv`).
+
+### Diuji
+
+- e2e baru *Bantuan → Validasi dengan depthmapX*: uji ulang memberi axial 34/34, segmen 16/16 dan 12/12, VGA 14/21 kolom identik (7 kolom isovist berbeda persis seperti Tahap B); pemeriksa jaringan dikembalikan sesudah uji; CSV pengguna asli = identik, satu nilai diubah 0,1 % = tertangkap; ID/EN.
+
+## 1.18.0 — Desember 2026
+
+<!-- notes-en
+- New "Explain this value" button: pick one VGA cell, axial line or segment and see its depth rings grow step by step, a depth histogram, the full step-by-step calculation (TD, MD, RA, RRA, Integration, NAIN, NACH) and a check against the value on the map
+- Autosave: your project is saved in this browser every 20 seconds when it changes, and the app offers to restore it next time (File menu to turn it off or restore)
+-->
+
+### Baru
+
+- **Jelaskan nilai ini** di panel *Terpilih*: cincin kedalaman, hitungan langkah demi langkah, dan cek terhadap nilai di peta untuk satu sel VGA, garis axial, atau segmen.
+  - cincin kedalaman di peta yang tumbuh langkah demi langkah (penggeser dan tombol ▶);
+  - tabel jumlah elemen per kedalaman (n_d) dan d × n_d;
+  - hitungan lengkap k, TD, MD, RA, D_k, RRA, Integration [HH] (VGA/axial) atau NC, TD, Integration, NAIN, NACH (segmen), dengan rumus dan rujukan;
+  - cek otomatis: hitungan di panel dibandingkan dengan nilai di peta (✔ bila selisih relatif ≤ 10⁻⁹);
+  - penjelasan "Apa artinya?" dan tombol *Salin hitungan*.
+  - Penjelasan: `docs/JELASKAN_NILAI.md`. Modul `dev/src/app24_explain.js`.
+- **Simpan otomatis** proyek di browser ini setiap 20 detik bila ada perubahan; saat dibuka lagi aplikasi menawarkan untuk memulihkannya.
+  - Disimpan di IndexedDB, tidak dikirim ke server; juga disimpan saat tab ditutup.
+  - Menu *File → Simpan otomatis (di browser ini)* dan *Pulihkan simpanan otomatis…*. Modul `dev/src/app25_autosave.js`.
+
+### Diuji
+
+- e2e baru *Jelaskan nilai ini + simpan otomatis*: 40 sel VGA (n) + 20 sel VGA R3, semua garis axial contoh (n dan R3), semua 107 segmen contoh cocok dengan nilai peta; uji mutasi (Integration ×1,001) tertangkap; simpan → muat ulang → pulihkan menghasilkan proyek yang sama.
+
+## 1.17.0 — Desember 2026
+
+<!-- notes-en
+- Segment Choice now matches depthmapX exactly for every analysis type (Tulip 4–1024 bins, topological, large maps): segments are numbered along each line the same way as depthmapX
+- Axial lines that touch no other line now show Choice and Total Depth as empty, like depthmapX (previously 0)
+- Re-validation against depthmapXcli 0.8.0 and 0.10.0 on six test datasets (VGA, isovist, axial, segment); see docs/VALIDASI_TAHAP_B.md
+-->
+
+### Diperbaiki
+
+- **Choice segmen kini identik dengan depthmapX untuk semua jenis analisis** (Tulip 4–1024 bin, topologis, peta besar):
+  - depthmapX menyimpan setiap garis dengan titik awal di ujung yang x-nya lebih kecil (bila x sama, y lebih kecil) dan menomori segmen dari ujung itu. Saat ada beberapa jalur yang sama "murahnya", urutan nomor menentukan jalur mana yang mendapat hitungan Choice.
+  - Sebelumnya aplikasi menomori segmen dari titik awal gambar DXF, sehingga Choice bisa berbeda (hingga 45 %) pada Tulip 8/16 bin, analisis topologis, dan peta besar. Depth, integration, dan NAIN tidak terpengaruh.
+  - Kini garis diorientasikan seperti depthmapX (`Geo.orientLinesLikeDepthmap` di `geom.js`, dipanggil `Geo.buildSegmentMap`). Peta segmen dari proyek lama dibuat ulang saat analisis dijalankan lagi.
+- **Garis axial tanpa sambungan**: Choice dan Total Depth kini kosong (bukan 0), sama seperti depthmapX.
+
+### Diuji
+
+- Validasi ulang Tahap B dengan `depthmapXcli` 0.8.0 dan 0.10.0 (dibangun dari kode resmi) pada 3 denah VGA dan 3 jaringan axial/segmen. Sesudah perbaikan, semua kolom segmen 100 % identik pada 107, 217, dan 13.312 segmen (Tulip 1024 metrik, berbobot, Tulip 8 langkah, Tulip 16 sudut, sudut penuh, topologis, metrik, stub 40 %). Ringkasan: `docs/VALIDASI_TAHAP_B.md`.
+- `dev/test/algo.test.js`: uji baru mencocokkan T8 Choice, T8 Choice R3 step, dan T8 Total Depth dengan ekspor depthmapXcli 0.8.0 (`dev/test/fixtures/dmx_a2_tulip8.json`, 217 segmen, 4 unlink), juga setelah semua garis dibalik arahnya. Uji mutasi: tanpa perbaikan hanya 94/217 cocok.
+
 ## 1.16.0 — Desember 2026
 
 <!-- notes-en

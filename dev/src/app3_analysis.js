@@ -588,8 +588,11 @@ async function runAxial() {
       const td = A.td[q], nc = A.nc[q];
       const mk = (fn) => { const o = new Float64Array(N); for (let i = 0; i < N; i++) o[i] = fn(td[i], nc[i], i); return o; };
       const ra = mk((t, n) => { const md = t / (n - 1); return n > 2 && md > 1 ? 2 * (md - 1) / (n - 2) : NaN; });
+      // garis tanpa sambungan (Node Count = 1): depthmapX menulis "kosong" (−1) untuk Choice dan Total Depth;
+      // di sini NaN (sel kosong di CSV), agar tidak terbaca sebagai nilai 0 yang sah (validasi Tahap B, 1.17.0)
+      const iso = (arr) => { const o = Float64Array.from(arr); for (let i = 0; i < N; i++) if (nc[i] <= 1) o[i] = NaN; return o; };
       if (choice) {
-        setAttr(M, 'Choice' + suf, ch[q]);
+        setAttr(M, 'Choice' + suf, iso(ch[q]));
         setAttr(M, 'Choice [Norm]' + suf, mk((t, n, i) => n > 2 ? 2 * ch[q][i] / ((n - 1) * (n - 2)) : NaN));
       }
       setAttr(M, 'Entropy' + suf, A.ent[q]);
@@ -607,7 +610,7 @@ async function runAxial() {
         setAttr(M, 'RA [Penn]' + suf, mk((t, n, i) => { if (!isFinite(ra[i])) return NaN; const dmin = n - 1, dmax = palmtree(n, compat ? (radii[q] > 0 ? radii[q] : A.maxd[q][i] + 1) : A.maxd[q][i]); return dmax !== dmin ? (dmax - t) / (dmax - dmin) : NaN; }));
         setAttr(M, 'RA' + suf, ra);
         setAttr(M, 'RRA' + suf, mk((t, n, i) => isFinite(ra[i]) ? ra[i] / dValue(n) : NaN));
-        setAttr(M, 'Total Depth' + suf, td);
+        setAttr(M, 'Total Depth' + suf, iso(td));
       }
     }
     const comp = components(N, G.st, G.adj);
@@ -705,7 +708,7 @@ async function runSeg() {
     prog(null, `Memotong ${fmtInt(lines.length / 4)} garis menjadi segmen…`);
     await nextPaint();
     const LK = resolveLinks(lines);
-    const sig = geomSig(lines, [src, stub, split, tol, linkSignature()].concat(merge !== null ? ['merge', merge] : []));
+    const sig = geomSig(lines, [src, stub, split, tol, linkSignature(), 'orient-dmx'].concat(merge !== null ? ['merge', merge] : []));
     let M;
     if (S.seg && S.seg.sig === sig) {
       M = S.seg; M.stale = false; if (M.statCache) M.statCache.clear(); if (M.orderCache) M.orderCache.clear();

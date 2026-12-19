@@ -2343,3 +2343,72 @@ ycelt5yd13ge	 · distance to main
 =Koordinat lokasi: {0}, {1}.	Location coordinates: {0}, {1}.
 =<p>Titik lokasi penelitian dalam WGS 84 (lintang, bujur), dicantumkan di sampul laporan, bagian <i>Lokasi penelitian</i>, bagian Metode, serta baris parameter CSV/PNG.</p><ul><li>Peta dari <b>Sisipkan peta OSM</b> atau GeoJSON lintang/bujur: terisi otomatis dari titik tengah area yang dianalisis, lengkap dengan batas area dan peta lokasi.</li><li>Denah tanpa koordinat (DXF bangunan): ketik sendiri, mis. <code>-0.0263, 109.3425</code>. Cara mudah: klik kanan lokasi di Google Maps, klik angka koordinat yang muncul (tersalin), lalu tempel di sini.</li></ul><p>Laporan juga menulis koordinat dalam derajat-menit-detik dan <b>UTM</b> (zona, easting, northing), yang sering diminta jurnal dan peta tapak.</p>	<p>The study location point in WGS 84 (latitude, longitude), shown on the report cover, in the <i>Study location</i> section, in the Methods section and in the CSV/PNG parameter lines.</p><ul><li>Maps from <b>Insert OSM map</b> or lat/lon GeoJSON: filled in automatically from the centre of the analysed area, with the area extent and a location map.</li><li>Plans without coordinates (building DXF): type it yourself, e.g. <code>-0.0263, 109.3425</code>. Easy way: right-click the place in Google Maps, click the coordinates that appear (copied), then paste them here.</li></ul><p>The report also gives the coordinates in degrees-minutes-seconds and <b>UTM</b> (zone, easting, northing), often required by journals and site plans.</p>
 =Koordinat lokasi	Location coordinates
+=sama	same
+=berbeda	different
+=elemen	elements
+=versi	version
+92kfm31bx71ct	Cell
+bygjtv1o8pm5o	File
+g8dqz71i5reo1	Radius
+1urgzuo138g89c	Count
+plxo7e1gooq3b	First select one cell/line/segment with the Select tool (V), then click "Explain this value".
+fxc98112y0yaw	Explain this value
+1n2wj6sl57frt	Tracing depth
+1d9ibst16x2rt3	Collapse / expand panel
+1bdc9z9j7xo8t	Depth 1 = cells <b>directly visible</b> from this cell. Depth 2 = visible from a depth-1 cell (one change of viewpoint), and so on.
+1o5df2l7is3i9	Depth 1 = lines that <b>directly intersect</b> this line. Depth 2 = lines reached through one intermediate line, and so on. Every turn counts as 1 step, whatever its angle.
+d7j8ew1wxhat1	Angular depth: a 90° turn = 1, a 45° turn = 0.5, straight on = 0. Colours show the sum of turning angles from this segment (full angular, bands of 0.5).
+1swxph41j22bbv	Depth rings on the map
+r0ai2y1rxh5he	Angular depth
+1to8vobzb5aut	Depth d
+xsqo311cqwuyj	Not reachable (separate network/space):
+1b2ydt21f6tmj4	only depths ≤
+14jao6x1f6gixm	are counted (grey rows are excluded).
+31df1q16r9ykd	Step-by-step calculation
+1ou9twr1ieu9vm	undefined: k ≤ 2 or MD ≤ 1 (every element is reached directly).
+zyy54wnoyx1l	The calculation is explained for Tulip analysis (columns T… Total Depth, NAIN, NACH). The depth rings above still apply.
+bbxchp9quzso	Tulip analysis rounds every turning angle to one of the "bins" (e.g. 1024 bins), then sums the angular depth of all segments within the radius. TD and NC below are taken from the map columns
+tt2vbz1035h0y	Σ angular depth
+12wna4vw6w4wz	For comparison: sum of full angular depths (rings above, no bin rounding)
+hzdniz19hx4yd	The small difference comes from rounding angles to bins.
+np4hawj3v1sz	What does it mean?
+a70obnbwwb43	High NAIN = this segment can be reached from many others with few turns (the "straightest" routes); it tends to be a destination (to-movement). High NACH = this segment is often passed by the straightest routes between other segments (through-movement).
+3025gz1pakheu	Small MD = other elements are reached in few steps on average, so this element is "shallow" (integrated). Integration [HH] is the inverse of RA normalised by the D-value, so systems of different size k can be compared: high = integrated, low = segregated.
+olgxjs1xvy181	Copy calculation
+19tpmefvwe4nv	References: Hillier & Hanson (1984) The Social Logic of Space; Turner et al. (2001); Hillier, Yang & Turner (2012).
+1nikrc1n0f1he	Check: this calculation vs the value on the map
+1v4tsnz72nzwp	This calculation
+1uqi9h6ws57u3	On the map
+7lygsj1kf4shf	All the same. The depths in this panel are traced again separately from the analysis engine, so this agreement is a cross-check.
+1niwuh88hipcs	Something differs. The map may have changed since the analysis was run; run the analysis again and retry.
+6610t711inco3	Calculation copied. Paste it into Excel/Word for your report.
+ypqbln16rpf5o	depth ≤
+uwoo7oohwmgd	IndexedDB not available
+1jvz4t21b4pdkb	IndexedDB could not be opened
+1o0cj301nxh8gc	IndexedDB failed
+11pihgiavgmae	Project too large for autosave — use Save project
+1mzew3f1kjpll8	Autosave failed
+yapodo1f1iz1a	Autosave off
+1qgwxus605ee1	Turn it on in File → Autosave
+duljsb8g30la	Autosaved in this browser at
+1060o4h1thzmen	Restore via File → Restore autosave.
+xb1uaj1yjon9w	(untitled)
+o980bw19sztnv	Saved
+14tsox91tcc5lh	Size
+1qm2d1e1ippbsu	No autosave in this browser yet.
+12uoz5q77k7dd	Restore autosave
+1dwf8v31sfm6q8	The work currently open will be replaced by the autosave below. Save the project first if you still need it.
+ix2tln1awrh6c	Restore
+je5xsf11r0hs9	The autosave is damaged and cannot be read.
+1bsf4fq8m0pb2	Work restored from autosave
+16jzpat1sixkqu	Continue your last work?
+bwrh9xf7svyy	There is work autosaved in this browser:
+96lz6c1bud91p	This autosave exists only in this browser and is not sent anywhere. For a permanent archive, use Save project (.srproj.json).
+1t7p75d1hrgw8p	Start new
+1f2h9mx7smkb5	Autosave turned on.
+pd66vt57jybo	Autosave turned off. The last autosave stays until overwritten.
+773s613icqcw	Autosave (in this browser)
+lv9pw2182zi76	Saves your work automatically about every 20 seconds when something changed. Data stays on your computer.
+jnao08u97b88	Restore autosave…
+k0m7uvcmoit0	Opens the last work autosaved in this browser
+=Validasi depthmapX	depthmapX validation

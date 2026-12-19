@@ -204,7 +204,7 @@ function refreshSelection() {
       const ids = Array.from(S.sel);
       const cur = S.disp[A].attr;
       const label = A === 'vga' ? 'sel' : A === 'axial' ? 'garis' : 'segmen';
-      if (ids.length === 1) html += `<b>${label[0].toUpperCase() + label.slice(1)} #${ids[0]}</b><table>`;
+      if (ids.length === 1) html += `<b>${label[0].toUpperCase() + label.slice(1)} #${ids[0]}</b>` + (typeof exButton === 'function' ? exButton(A) : '') + '<table>';
       else html += `<b>${ids.length}</b> ${label} terpilih — rata-rata:<table>`;
       for (const nm of M.attrNames) {
         const v = M.attrs.get(nm);
@@ -216,6 +216,7 @@ function refreshSelection() {
       html += '</table>';
     } else if (S.sel.size) html += `<b>${S.sel.size}</b> elemen terpilih.`;
   }
+  if (typeof exSync === 'function') exSync();   // panel "Jelaskan nilai ini" ditutup bila pilihan berubah (app24)
   box.innerHTML = html || '<span class="muted">Klik elemen di peta untuk melihat nilainya. Gunakan alat <b>Isovist</b> untuk bidang pandang.</span>';
   requestDraw();
 }
@@ -397,10 +398,8 @@ function exportDXF() {
  * ===================================================================== */
 function packAttrs(M) { const o = {}; const names = M === S.vga && typeof JG_ATTRS !== 'undefined' ? M.attrNames.filter(n => !JG_ATTRS.includes(n)) : M.attrNames; for (const n of names) o[n] = Array.from(M.attrs.get(n), v => isFinite(v) ? +v.toPrecision(9) : null); return { names, values: o }; }
 function unpackAttrs(M, a) { M.attrs = new Map(); M.attrNames = []; if (!a) return; for (const n of a.names) setAttr(M, n, Float64Array.from(a.values[n], v => v === null ? NaN : v)); }
-async function saveProject() {
-  if (!S.layers.length) { toast('Belum ada yang bisa disimpan. Buka denah atau contoh terlebih dahulu.'); return; }
-  let fname = baseName().replace(/_\w+$/, '') + '.srproj.json';
-  const ok = await withBusy('Menyimpan proyek', async () => {
+/** Objek proyek lengkap (dipakai Simpan proyek dan simpan otomatis app25). */
+function projectObject() {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
     layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, level: L.level || 0, added: L.added || undefined, addedSrc: L.addedSrc || undefined, addedTime: L.addedTime || undefined, splitPts: L.splitPts && L.splitPts.length ? L.splitPts : undefined, segs: L.segs.map(v => +v.toPrecision(12)) })),
     geoRef: S.geoRef, loc: S.locManual || undefined, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
@@ -415,6 +414,13 @@ async function saveProject() {
   if (S.links.length) P.links = S.links;
   if (S.axial) P.axial = { lines: Array.from(S.axial.lines), tol: S.axial.tol, attrs: packAttrs(S.axial), intel: S.axial.intel, sig: S.axial.sig, stale: !!S.axial.stale };
   if (S.seg) P.seg = { segs: Array.from(S.seg.segs), parent: Array.from(S.seg.parent), tol: S.seg.tol, src: S.seg.src, stub: S.seg.stub, split: S.seg.split, merge: S.seg.merge != null ? S.seg.merge : null, mergeInfo: S.seg.mergeInfo || null, attrs: packAttrs(S.seg), sig: S.seg.sig, stale: !!S.seg.stale };
+  return P;
+}
+async function saveProject() {
+  if (!S.layers.length) { toast('Belum ada yang bisa disimpan. Buka denah atau contoh terlebih dahulu.'); return; }
+  let fname = baseName().replace(/_\w+$/, '') + '.srproj.json';
+  const ok = await withBusy('Menyimpan proyek', async () => {
+  const P = projectObject();
   const txt = JSON.stringify(P);
   download(fname, txt, 'application/json');
   });
@@ -719,7 +725,10 @@ function showHelp(tab) {
   HELP_CUR = tab;
   $('#helpModal').hidden = false;
   $$('#helpTabs button').forEach(b => b.classList.toggle('on', b.dataset.h === tab));
-  $('#helpBody').innerHTML = HELP[tab] || '';
+  const h = HELP[tab];   // isi tab boleh berupa teks atau fungsi (mis. halaman validasi, app26)
+  $('#helpBody').innerHTML = typeof h === 'function' ? h() : (h || '');
+  $('#helpModal').classList.toggle('vbwide', tab === 'validasi');
+  if (tab === 'validasi' && typeof VB !== 'undefined') VB.bind();
 }
 
 /* =====================================================================

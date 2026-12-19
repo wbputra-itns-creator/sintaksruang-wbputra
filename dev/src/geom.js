@@ -557,6 +557,12 @@ Geo.axialGraph = function (lines, tol, opt) {
 
 /* ---------- peta segmen dari garis (axial atau as jalan) ---------- */
 Geo.buildSegmentMap = function (lines, opt) {
+  // Orientasi garis seperti depthmapX (genlib/p2dpoly.cpp, konstruktor Line): titik awal = ujung dengan x lebih kecil,
+  // bila x sama = ujung dengan y lebih kecil. Segmen dinomori dari titik awal itu, dan arah maju/mundur segmen
+  // mengikutinya. Penelusuran jalur mengunjungi tetangga menurut nomor segmen, sehingga pada jalur kembar
+  // (Tulip bin sedikit, topologis, peta besar) urutan ini menentukan jalur mana yang mendapat hitungan Choice.
+  // Sebelum 1.17.0 segmen dinomori dari titik awal gambar → Choice bisa berbeda dari depthmapX (validasi Tahap B).
+  lines = Geo.orientLinesLikeDepthmap(lines);
   const tol = opt.tol || 0, stub = opt.stubPct || 0, split = opt.split !== false, un = opt.unlinks || null;
   const L = lines.length >> 2;
   const params = Array.from({ length: L }, () => []);
@@ -600,6 +606,16 @@ Geo.buildSegmentMap = function (lines, opt) {
   // berapa sambungan yang BISA digabung bila opsi gabung belum dipakai (untuk petunjuk ke pengguna)
   if (!mergeOn && opt.probe != null && opt.probe >= 0) G.probe = Geo.mergeChains(S1, P1, jt, opt.probe, fixed).joined;
   return G;
+};
+
+/* salinan garis dengan ujung ditukar bila perlu: (x1 < x2) atau (x1 = x2 dan y1 <= y2), seperti depthmapX */
+Geo.orientLinesLikeDepthmap = function (lines) {
+  const L = Float64Array.from(lines);
+  for (let i = 0; i < L.length; i += 4) {
+    const ax = L[i], ay = L[i + 1], bx = L[i + 2], by = L[i + 3];
+    if (ax > bx || (ax === bx && ay > by)) { L[i] = bx; L[i + 1] = by; L[i + 2] = ax; L[i + 3] = ay; }
+  }
+  return L;
 };
 
 /* ---------- simpul ujung ruas ----------

@@ -560,3 +560,53 @@ summary > i.doneico{background:#22a559!important;color:#fff!important}
 .selform label{font-size:12px;color:var(--muted,inherit)}
 .selform select{width:100%;min-width:0}
 .selform .btn{grid-column:1 / -1;justify-self:start}
+/* "Jelaskan nilai ini" (app24) */
+.expanel{position:absolute;left:10px;top:54px;width:350px;max-width:calc(100% - 90px);max-height:calc(100% - 66px);display:flex;flex-direction:column;background:#fff;color:#1b2230;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);z-index:6;font-size:12.5px}
+.expanel .exhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid #e5e8ee}
+.expanel .exbody{overflow:auto;padding:4px 12px 10px}
+.expanel h4{margin:10px 0 4px;font-size:12.5px}
+.expanel table{border-collapse:collapse;width:100%;margin:4px 0}
+.expanel td,.expanel th{padding:2px 4px;border-bottom:1px solid #eef0f4;text-align:left;vertical-align:top}
+.expanel .n{text-align:right;font-variant-numeric:tabular-nums}
+.expanel .exsw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px;border:1px solid rgba(0,0,0,.25)}
+.expanel .exbar{display:inline-block;height:9px;background:#5b7fb5;border-radius:2px}
+.expanel .exout td{color:#a0a6b2}
+.expanel .excalc td:first-child{font-family:"Cambria Math","Times New Roman",serif;width:52%;padding-right:8px}
+.expanel .exctl{display:flex;align-items:center;gap:8px;margin:4px 0}
+.expanel .exctl input[type=range]{flex:1}
+.exok{color:#0a7d32;font-weight:600}.exbad{color:#c0262d;font-weight:700}
+.exbtnrow{margin:4px 0 6px}
+.aspill{font-size:11px;color:inherit;opacity:.85;white-space:nowrap}
+.expanel.min .exbody{display:none}
+/* ---------- Bantuan → Validasi dengan depthmapX (app26) ---------- */
+#helpModal.vbwide .modalbox{width:min(1180px,100%)}
+.vb .vb-nav a{white-space:nowrap}
+.vb-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}
+.vb-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;border-left:5px solid #9aa4b2}
+.vb-card.ok{border-left-color:#1e9e55}
+.vb-card.mid{border-left-color:#e0a100}
+.vb-ct{font-weight:600}
+.vb-cn{font-size:22px;font-weight:700;line-height:1.2}
+.vb-cs{font-size:11.5px;color:var(--muted)}
+.vb-cv{font-size:12px;margin-top:4px;line-height:1.45}
+.vb-tests{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px;margin:6px 0}
+.vb-test{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.5}
+.vb-test .btn{margin-top:4px}
+.vb-filters{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12.5px;margin:6px 0}
+.vb-filters select,.vb-filters input[type=text]{font-size:12.5px}
+.vb-tw{max-height:430px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.helpbody .vb-t{font-size:12px}
+.helpbody .vb-t th{position:sticky;top:0;z-index:1}
+.vb-t td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vb-t tr.vb-first td{border-top:2px solid #d5dae1}
+.vb-ok{color:#13753d;font-weight:600}
+.vb-mid{color:#9a6a00;font-weight:600}
+.vb-bad{color:#b3261e;font-weight:600}
+.vb-live{background:#f7f9fb;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+.vb-lt{margin:12px 0 2px}
+.vb-causes dt{font-weight:600;margin-top:10px}
+.vb-causes dd{margin:2px 0 0 14px}
+.vb-causes dt.flash,.vb h3.flash{background:#fff3e0}
+.vb blockquote{margin:6px 0;padding:8px 12px;border-left:3px solid var(--accent);background:#f6f7f9;font-style:italic}
+.vb-live details.vb-lt{margin:8px 0;border-top:1px solid var(--line);padding-top:6px}
+.vb-live details.vb-lt summary{cursor:pointer;line-height:1.6}

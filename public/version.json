@@ -1,14 +1,13 @@
 {
-  "version": "1.16.0",
-  "build": "0fb268783642",
+  "version": "1.19.0",
+  "build": "6b790d327f72",
   "date": "Desember 2026",
   "notes": [
-    "Koordinat lokasi penelitian di laporan, agar lokus dan posisi studi bisa dicantumkan di artikel jurnal",
-    "Fungsi baru Geo.toUTM (Snyder, 1987) dan Geo.dms di geom.js."
+    "Bantuan → Validasi dengan depthmapX (juga tab Validasi depthmapX di jendela Panduan): hasil validasi Tahap B langsung di aplikasi, dalam bahasa Indonesia dan Inggris."
   ],
   "notes_en": [
-    "The report now records the study location: centre point in decimal degrees and degrees-minutes-seconds, UTM zone/easting/northing, extent of the analysed area, coordinate system, and a two-panel location map (regional context + study area)",
-    "Coordinates are taken automatically from OpenStreetMap/GeoJSON maps; for plans without coordinates (building DXF) type latitude, longitude in the Report dialog",
-    "The location also appears on the report cover, in the Methods text and in the CSV/PNG parameter lines"
+    "New Help page \"Validation against depthmapX\": summary, full per-column difference table vs depthmapXcli 0.8.0/0.10.0, causes of every difference and recommended tolerances",
+    "Re-run the validation in your own browser: four Phase B tests are run again and compared element by element with the original depthmapXcli exports",
+    "Compare any depthmapX attribute-table export (CSV or tab-separated) with the analysis that is open in the app"
   ]
 }
