@@ -70,8 +70,11 @@ def world_select(q):
         if ('highway' in wy['tags'] and not want_hw) or ('building' in wy['tags'] and not want_b): continue
         if any(s <= p['lat'] <= n and w <= p['lon'] <= e for p in wy['nodes']): out.append(wy)
     return out
+ISLAND = {}   # 1.20.0: jawaban is_in (pulau) untuk peta lokasi bertingkat; kosong = tidak ada pulau
 def overpass_mock(body):
     q = unquote_plus(parse_qs(body)['data'][0])
+    if 'is_in(' in q:
+        return {'elements': [ISLAND['el']] if ISLAND.get('el') else []}
     s, w, n, e = query_bbox(q)
     if 'node[' in q and 'way[' not in q:  # halte/stasiun
         la, lo = STATION.get('ll', ((s + n) / 2, (w + e) / 2))
@@ -112,6 +115,7 @@ async def new_page(b, netguard=False, autosave=False):
     async def h_over(route): await route.fulfill(status=200, body=json.dumps(overpass_mock(route.request.post_data)), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
     async def h_nom(route): await route.fulfill(status=200, body=json.dumps([{'display_name': 'Malioboro, Yogyakarta', 'lat': '-7.7926', 'lon': '110.3658', 'boundingbox': ['-7.7966', '-7.7886', '110.3618', '110.3698']}]), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
     await page.route(re.compile(r'https://tile\.openstreetmap\.org/.*'), h_tile)
+    await page.route(re.compile(r'https://server\.arcgisonline\.com/.*'), h_tile)   # citra satelit tiruan
     async def h_api(route): await route.fulfill(status=200, body=osm_api_xml(route.request.url), headers={'Content-Type': 'text/xml', 'Access-Control-Allow-Origin': '*'})
     await page.route(is_overpass, h_over)
     await page.route(is_osm_api, h_api)
@@ -398,9 +402,9 @@ async def sc_osm(b, t):
         t.check(abs(sz[0] - int(w)) < 0.5 and abs(sz[1] - int(w)) < 0.5 and lbl.startswith(f'{int(w):,}'.replace(',', '.')), f'lebar {w}: kotak {sz} label {lbl}')
         box = await page.evaluate("(() => { const m = document.querySelector('#osmMap').getBoundingClientRect(), r = document.querySelector('#osmRect').getBoundingClientRect(); return [r.left >= m.left - 1, r.top >= m.top - 1, r.right <= m.right + 1, r.bottom <= m.bottom + 1]; })()")
         t.check(all(box), f'lebar {w}: kotak tidak terlihat utuh {box}')
-    # lebar di luar batas → dibatasi 2000 m
-    await page.fill('#osmW', '3500'); await page.press('#osmW', 'Enter'); await page.dispatch_event('#osmW', 'change'); await page.wait_for_timeout(150)
-    t.check(await page.evaluate('OP.width') == 2000 and 'maksimum' in (await toast_last(page)).lower(), 'lebar > 2000 tidak dibatasi')
+    # lebar di luar batas → dibatasi 10.000 m (sejak 1.20.0; sebelumnya 2.000 m)
+    await page.fill('#osmW', '13500'); await page.press('#osmW', 'Enter'); await page.dispatch_event('#osmW', 'change'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate('OP.width') == 10000 and 'maksimum' in (await toast_last(page)).lower(), 'lebar > 10000 tidak dibatasi')
     await page.fill('#osmW', '20'); await page.dispatch_event('#osmW', 'change'); await page.wait_for_timeout(100)
     t.check(await page.evaluate('OP.width') == 50, 'lebar < 50 tidak dibatasi')
     await page.click('#osmWChips button[data-w="1000"]')
@@ -1817,6 +1821,146 @@ async def sc_validasi(b, t):
     t.note(f"axial 34/34, segmen 16/16 + 12/12, VGA 14/21 (selisih isovist = Tahap B); CSV pengguna & mutasi OK")
     t.fail += page.errs; await page.close()
 
+async def sc_osm_tiles(b, t):
+    """1.20.0: unduh OSM bertahap (petak 2 km), peringatan bangunan > 4 km, gabung tanpa dobel, lanjutkan bagian gagal."""
+    page = await new_page(b)
+    log = []
+    async def h(route):
+        q = unquote_plus(parse_qs(route.request.post_data)['data'][0])
+        log.append(('B' if '"building"' in q else 'J', query_bbox(q)))
+        await route.fulfill(status=200, body=json.dumps(overpass_mock(route.request.post_data)), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
+    await page.unroute(is_overpass); await page.route(is_overpass, h)
+    await page.evaluate("Object.assign(OVP, { gap: 0 }); 0")
+    await page.click('#btnOsm'); await page.wait_for_timeout(300)
+    await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(500)
+    # batas baru 10.000 m; 20.000 dipotong ke 10.000
+    await page.fill('#osmW', '20000'); await page.dispatch_event('#osmW', 'change'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate('OP.width') == 10000, 'lebar 20.000 tidak dipotong ke 10.000')
+    st = await page.evaluate("[document.querySelector('#osmRect').classList.contains('tiled'), document.querySelector('#osmRectLbl').textContent, document.querySelector('#osmInfo').innerText]")
+    t.check(st[0] and '25 petak' in st[1] and '5 × 5 = 25 petak' in st[2], f'grid 25 petak tidak tampil {st}')
+    t.check('nge-lag atau hang' in st[2], 'peringatan bangunan > 4.000 m tidak tampil di info')
+    await page.click('#osmWChips button[data-w="2000"]'); await page.wait_for_timeout(150)
+    st = await page.evaluate("[document.querySelector('#osmRect').classList.contains('tiled'), document.querySelector('#osmInfo').innerText]")
+    t.check(not st[0] and 'petak' not in st[1] and 'nge-lag' not in st[1], f'2.000 m masih dipecah / diperingatkan {st}')
+    # 4.000 m + bangunan → tidak ada peringatan (batas = lebih dari 4.000); 5.000 m → dialog
+    await page.click('#osmWChips button[data-w="5000"]'); await page.wait_for_timeout(150)
+    await page.evaluate("document.querySelectorAll('#osmCats input').forEach(c => c.checked = ['major','minor','building'].includes(c.value)); osmUpdateInfo()")
+    await page.click('#osmGo'); await page.wait_for_timeout(300)
+    body = await page.inner_text('#askBody')
+    t.check('nge-lag atau hang' in body, 'dialog peringatan bangunan > 4.000 m tidak muncul')
+    await page.click('#askBtns .btn:not(.primary):nth-child(1)')   # Batal
+    await page.wait_for_timeout(200)
+    t.check(await page.evaluate("!document.querySelector('#osmModal').hidden && S.layers.length === 0"), 'Batal di dialog bangunan tetap mengunduh')
+    # bandingkan: 4.000 m sekali ambil vs 2 × 2 petak (fungsi unduh dipanggil langsung)
+    r = await page.evaluate("""(async () => {
+      osmSetCenter(110.3658, -7.7926, false); OP.width = 4000; const bb = osmAreaBBox(), cats = new Set(['major', 'minor', 'building']);
+      const sum = res => { const o = {}; for (const [k, L] of res.layers) { let len = 0; for (let i = 0; i < L.segs.length; i += 4) len += Math.hypot(L.segs[i+2]-L.segs[i], L.segs[i+3]-L.segs[i+1]); o[k] = [L.segs.length / 4, Math.round(len * 1000) / 1000]; } return o; };
+      const prog = () => {};
+      OVP.tileM = 1e9; const one = await osmDownload(cats, bb, prog);
+      OVP.tileM = 2000; const til = await osmDownload(cats, bb, prog);
+      const o = [110.3658, -7.7926];
+      const A = Geo.parseOverpass({ elements: one.elements }, { origin: o, cats, bbox: bb }), B = Geo.parseOverpass({ elements: til.elements }, { origin: o, cats, bbox: bb });
+      const ids = til.elements.map(e => e.type + e.id);
+      return { a: sum(A), b: sum(B), n1: one.elements.length, n2: til.elements.length, dup: ids.length - new Set(ids).size, tiles: til.tiles, tileM: til.tileM, cache: OVP.cache.size };
+    })()""")
+    t.check(r['tiles'] == 4 and abs(r['tileM'] - 2000) < 1, f"4.000 m tidak dipecah 2 × 2 petak {r['tiles']} {r['tileM']}")
+    t.check(r['dup'] == 0 and r['n1'] == r['n2'], f"elemen ganda / jumlah beda: sekali {r['n1']}, petak {r['n2']}, dobel {r['dup']}")
+    t.check(r['a'] == r['b'], f"hasil berbeda: sekali {r['a']} vs petak {r['b']}")
+    t.note(f"4 km: sekali ambil = 2×2 petak, {r['n2']} elemen, layer {r['b']}")
+    # sebagian gagal → pesan + bagian berhasil disimpan → klik lagi hanya mengulang yang gagal
+    await page.evaluate("""OVP.cache.clear(); window.__ovpOrig = window.__ovpOrig || ovpFetchArea; window.__fail = true;
+      ovpFetchArea = async (c, bb, ctx, d) => { if (window.__fail && (bb[0] + bb[2]) / 2 > -7.7926 && (bb[1] + bb[3]) / 2 > 110.3658) throw ovpErr('bad', 'uji gagal'); return window.__ovpOrig(c, bb, ctx, d); }; 0""")
+    await page.evaluate("osmSetWidth(4000, true); document.querySelectorAll('#osmCats input').forEach(c => c.checked = ['major','minor'].includes(c.value)); osmUpdateInfo()")
+    log.clear()
+    await page.evaluate("document.querySelectorAll('.toast').forEach(x => x.remove())")
+    await page.click('#osmGo')
+    for _ in range(80):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('S.busy') and await page.evaluate("!document.querySelector('#osmModal').hidden"): break
+    toasts = ' | '.join(await page.evaluate("[...document.querySelectorAll('.toast')].map(x => x.innerText)"))
+    info = await page.inner_text('#osmInfo')
+    t.check('1 dari 4 bagian gagal' in toasts and 'petak 4 dari 4' in toasts, f'pesan sebagian gagal tidak jelas: {toasts[:300]}')
+    t.check('3 dari 4 bagian' in info and 'sudah tersimpan' in info and await page.evaluate('S.layers.length') == 0, f'bagian tersimpan tidak diberitahukan / peta setengah jadi disisipkan: {info}')
+    n_first = len(log)
+    await page.evaluate("window.__fail = false; 0"); log.clear()
+    await page.click('#osmGo')
+    for _ in range(80):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('S.busy') and await page.evaluate('S.layers.length > 0'): break
+    t.check(len(log) == 1 and (log[0][1][0] + log[0][1][2]) / 2 > -7.7926 and (log[0][1][1] + log[0][1][3]) / 2 > 110.3658, f'lanjutkan: bukan hanya petak gagal yang diunduh ({len(log)} kueri, sebelumnya {n_first})')
+    t.check(await page.evaluate("S.layers.some(l => l.name === 'OSM_JALAN_UTAMA') && OVP.cache.size === 0"), 'lanjutkan: peta tidak disisipkan / cache tidak dikosongkan')
+    run = await page.evaluate("(S.runs || []).filter(r => r.type === 'osm').pop()")
+    t.check(run and run.get('tiles') == 4 and abs(run.get('tileM', 0) - 2000) < 1, f'log analisis tanpa jumlah petak {run}')
+    html = await page.evaluate("reportBuild(Object.assign(rpOpts(), { locMulti: false, sat: false }), {}, 'id')")
+    t.check('diunduh bertahap dalam 4 petak' in html, 'laporan tidak mencatat unduh bertahap')
+    await page.evaluate("ovpFetchArea = window.__ovpOrig; 0")
+    t.fail += [e for e in page.errs if 'bagian gagal diunduh' not in e]; await page.close()   # galat sebagian gagal memang disengaja
+
+async def sc_dxf_depthmap(b, t):
+    """1.20.0: ekspor gambar dasar untuk depthmapX (ZIP: DXF per analisis, unlink, BACA_SAYA)."""
+    import zipfile
+    page = await new_page(b)
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(800); await idle(page)
+    await page.evaluate("openStep('stepAxial')"); await page.click('#btnRunAxial'); await idle(page)
+    await page.evaluate("openStep('stepSeg')"); await page.click('#btnRunSeg'); await idle(page)
+    await later(page, 'exportDepthmapDXF()')
+    body = await page.inner_text('#askBody')
+    t.check('Garis axial' in body and 'Peta segmen persis' in body, 'dialog paket depthmapX tidak lengkap')
+    t.check(await page.evaluate("document.querySelector('#dxbWall').disabled"), 'pilihan Dinding aktif padahal tidak ada layer dinding')
+    await page.evaluate("""window.__zip = null; window.download = (n, blob) => { const fr = new FileReader(); fr.onload = () => { window.__zip = [n, fr.result.split(',')[1]]; }; fr.readAsDataURL(blob); }; 0""")
+    await page.click('#askBtns .btn.primary')
+    for _ in range(40):
+        await page.wait_for_timeout(100)
+        zz = await page.evaluate('window.__zip')
+        if zz: break
+    import base64
+    z = zipfile.ZipFile(io.BytesIO(base64.b64decode(zz[1]))); names = z.namelist()
+    t.check(zz[0].endswith('_depthmapx.zip'), f'nama file ZIP {zz[0]}')
+    t.check(any(n.endswith('_axial.dxf') for n in names) and any(n.endswith('_segmen.dxf') for n in names) and any(n.endswith('_semua_layer.dxf') for n in names) and 'BACA_SAYA.txt' in names, f'isi ZIP {names}')
+    t.check(z.testzip() is None, 'ZIP rusak (CRC)')
+    seg = [n for n in names if n.endswith('_segmen.dxf')][0]
+    txt = z.read(seg).decode(); nlines = txt.count('\nLINE\n')
+    nseg = await page.evaluate('S.seg.N')
+    t.check(nlines == nseg and 'PETA_SEGMEN' in txt and 'AC1009' in txt, f'DXF segmen: {nlines} LINE vs {nseg} segmen')
+    rd = z.read('BACA_SAYA.txt').decode()
+    t.check('depthmapXcli -m SEGMENT' in rd and '-stb 1024' in rd and 'Bantuan → Validasi dengan depthmapX' in rd, 'BACA_SAYA tanpa perintah depthmapXcli / cara membandingkan')
+    # DXF yang diekspor bisa dibuka lagi oleh aplikasi dengan jumlah garis sama
+    back = await page.evaluate("(txt) => { const r = Geo.parseDXF(txt); let n = 0; for (const [k, v] of (r.layers || new Map())) n += (v.segs || v).length / 4; return n; }", txt) if await page.evaluate("typeof Geo.parseDXF === 'function'") else nseg
+    t.check(back == nseg, f'DXF segmen dibaca ulang: {back} garis vs {nseg}')
+    t.fail += page.errs; await page.close()
+
+async def sc_locmaps(b, t):
+    """1.20.0: laporan — peta lokasi bertingkat (pulau → provinsi → lokasi) + citra satelit."""
+    page = await new_page(b)
+    ring = [[110.0, -8.2], [111.6, -8.2], [111.6, -7.2], [110.0, -7.2], [110.0, -8.2]]
+    async def h_rev(route):
+        await route.fulfill(status=200, body=json.dumps({'name': 'Daerah Istimewa Yogyakarta', 'boundingbox': ['-8.2', '-7.2', '110.0', '111.6'], 'geojson': {'type': 'Polygon', 'coordinates': [ring]}}), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
+    await page.route(re.compile(r'https://nominatim\.openstreetmap\.org/reverse.*'), h_rev)
+    ISLAND['el'] = {'type': 'relation', 'id': 1, 'tags': {'place': 'island', 'name': 'Jawa', 'name:en': 'Java'}, 'bounds': {'minlat': -8.8, 'minlon': 105.2, 'maxlat': -5.9, 'maxlon': 114.6}}
+    try:
+        await page.click('#btnOsm'); await page.wait_for_timeout(300)
+        await page.fill('#osmQ', 'Malioboro'); await page.click('#osmSearchBtn'); await page.wait_for_timeout(500)
+        await page.click('#osmWChips button[data-w="1000"]'); await page.click('#osmGo')
+        for _ in range(80):
+            await page.wait_for_timeout(150)
+            if not await page.evaluate('S.busy') and await page.evaluate('S.layers.length > 0'): break
+        html = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
+        t.check(await page.evaluate("!!(RP.locMulti && RP.locMulti.url.startsWith('data:image/png') && RP.satImg && RP.satImg.url.startsWith('data:image/jpeg'))"), 'peta bertingkat / citra satelit tidak dibuat')
+        t.check('Peta lokasi bertingkat: (a) Pulau Jawa, Provinsi Daerah Istimewa Yogyakarta diarsir merah' in html, 'keterangan peta bertingkat (pulau/provinsi) salah')
+        t.check('Citra satelit area penelitian' in html and 'Esri, Maxar' in html, 'gambar citra satelit tidak ada di laporan')
+        html_en = await page.evaluate("reportBuild(rpOpts(), {}, 'en')")
+        t.check('(a) Java Island' in html_en and 'Satellite imagery of the study area' in html_en, 'versi EN peta lokasi salah')
+        html2 = await page.evaluate("reportBuild(Object.assign(rpOpts(), { locMulti: false, sat: false }), {}, 'id')")
+        t.check('Peta lokasi bertingkat' not in html2 and 'Citra satelit area' not in html2 and 'Peta lokasi: kiri' in html2, 'peta tambahan tidak bisa dimatikan / peta lama hilang')
+        # tanpa pulau & tanpa provinsi (offline sebagian): tetap ada panel konteks regional
+        ISLAND['el'] = None; await page.evaluate("LOCX.cache.clear(); 0")
+        await page.unroute(re.compile(r'https://nominatim\.openstreetmap\.org/reverse.*'))
+        html3 = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
+        t.check('(a) konteks regional' in html3, 'tanpa data pulau/provinsi: panel konteks regional tidak dipakai')
+    finally:
+        ISLAND['el'] = None
+    t.fail += page.errs; await page.close()
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -1835,7 +1979,10 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Ganti jenis/layer garis dari panel Terpilih', sc_relayer),
              ('Koordinat lokasi penelitian di laporan (otomatis, manual, UTM, peta lokasi)', sc_lokasi),
              ('Jelaskan nilai ini + simpan otomatis', sc_explain),
-             ('Bantuan → Validasi dengan depthmapX (uji ulang, CSV pengguna)', sc_validasi)]
+             ('Bantuan → Validasi dengan depthmapX (uji ulang, CSV pengguna)', sc_validasi),
+             ('Unduh OSM bertahap (petak 2 km, peringatan bangunan, lanjutkan)', sc_osm_tiles),
+             ('Ekspor gambar dasar untuk depthmapX (ZIP DXF)', sc_dxf_depthmap),
+             ('Laporan: peta lokasi bertingkat + citra satelit', sc_locmaps)]
 
 async def main():
     async with async_playwright() as p:

@@ -140,7 +140,24 @@ function syncBasemapUI() {
 /* ---------- jendela pemilih area ----------
    Area impor = kotak tetap L × L meter yang berpusat di satu titik (lintang, bujur),
    seperti cad.iclass.id: kotak oranye selalu terlihat, klik peta memindahkan pusat. */
-const OSM_W_MIN = 50, OSM_W_MAX = 2000, OSM_W_DENSE = 1000;
+const OSM_W_MIN = 50, OSM_W_MAX = 10000, OSM_W_DENSE = 1000;
+/* 1.20.0 — unduh bertahap: area yang lebih lebar dari OVP.tileM (2.000 m) dipecah menjadi n × n petak sama besar
+   (10.000 m → 5 × 5 = 25 petak ±2.000 m) dan diunduh satu per satu. Bangunan di atas OSM_W_BLD_MAX tetap boleh
+   diambil (keputusan pengguna), tetapi diberi peringatan risiko browser lambat/macet. */
+const OSM_W_BLD_MAX = 4000;
+/* jumlah petak per sisi untuk lebar w meter (1 = tanpa pemecahan, sama seperti sebelum 1.20.0) */
+function osmTileN(w) { return Math.max(1, Math.ceil(w / OVP.tileM - 1e-9)); }
+/* perkiraan kasar lama unduh (detik): ±6 s per kueri jalan, ±12 s per kueri bangunan, 2 kueri sekaligus, + jeda antarpetak */
+function osmEstimateSec(cats, w) {
+  const nT = osmTileN(w), heavy = [...cats].some(c => !['major', 'minor', 'foot', 'rail'].includes(c));
+  const light = [...cats].some(c => ['major', 'minor', 'foot', 'rail'].includes(c));
+  const sub = heavy ? Math.pow(Math.max(1, Math.ceil(w / nT / OVP_TILE_BLD - 1e-9)), 2) : 0;
+  const jobs = nT * nT * ((light ? 1 : 0) + sub);
+  return (nT * nT * ((light ? 6 : 0) + sub * 12) + (nT > 1 ? jobs * OVP.gap / 1000 : 0)) / OVP_PAR;
+}
+function osmFmtEst(sec) {
+  return sec < 60 ? 'kurang dari 1 menit' : sec < 3600 ? `±${fmtInt(Math.ceil(sec / 60))} menit` : `±${(sec / 3600).toLocaleString(LOC(), { maximumFractionDigits: 1 })} jam`;
+}
 const OP = { z: 5, cx: 0, cy: 0, W: 0, H: 0, center: null, width: 1000, drag: null, imgs: new Map(), ptrs: new Map() };
 function osmCenter(lon, lat, z) { OP.z = z; OP.cx = merc.x(lon, z); OP.cy = merc.y(lat, z); }
 function osmLoadLast() {
@@ -192,7 +209,7 @@ function osmFitArea() {
 }
 function osmSetWidth(w, fit) {
   const v = osmClampW(w);
-  if (+w > OSM_W_MAX) toast(`Lebar area maksimum ${fmtInt(OSM_W_MAX)} m per pengambilan.`, 'warn');
+  if (+w > OSM_W_MAX) toast(`Lebar area maksimum ${fmtInt(OSM_W_MAX)} m (area di atas ${fmtInt(OVP.tileM)} m diunduh bertahap per petak).`, 'warn');
   OP.width = v;
   if (fit && OP.center) osmFitArea(); else osmRender();
   osmSyncFields(); osmUpdateInfo();
@@ -233,7 +250,11 @@ function osmRender() {
     r.hidden = false;
     Object.assign(pin.style, { left: (X0 + X1) / 2 + 'px', top: (Y0 + Y1) / 2 + 'px' });
     pin.hidden = false;
-    $('#osmRectLbl').textContent = `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m`;
+    // area besar: garis petak unduhan di dalam kotak oranye (latar CSS berulang selebar satu petak)
+    const nT = osmTileN(OP.width);
+    r.classList.toggle('tiled', nT > 1);
+    r.style.backgroundSize = nT > 1 ? `${(X1 - X0) / nT}px ${(Y1 - Y0) / nT}px` : '';
+    $('#osmRectLbl').textContent = `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m` + (nT > 1 ? tr(` · ${nT * nT} petak`) : '');
   } else { r.hidden = true; pin.hidden = true; }
   // denah yang sudah ada (bila bergeoreferensi)
   const ex = $('#osmExisting');
@@ -258,8 +279,14 @@ function osmUpdateInfo() {
     $('#osmGo').disabled = true; return;
   }
   const w = OP.width, km2 = w * w / 1e6, nf = (v, d) => v.toLocaleString(LOC(), { maximumFractionDigits: d });
-  info.innerHTML = trHTML(`Kotak <b>${fmtInt(w)} × ${fmtInt(w)} m</b> (${nf(km2, km2 < 1 ? 2 : 1)} km²) · radius <b>${fmtInt(w / 2)} m</b> dari titik pusat.`) +
-    (cats.has('building') && w > OSM_W_DENSE ? trHTML(`<br><span class="warn">Bangunan di pusat kota padat bisa puluhan ribu: pengambilan bisa lambat. Disarankan ≤ ${fmtInt(OSM_W_DENSE)} m bila bangunan ikut diambil.</span>`) : '');
+  const nT = osmTileN(w), bld = cats.has('building');
+  let h = trHTML(`Kotak <b>${fmtInt(w)} × ${fmtInt(w)} m</b> (${nf(km2, km2 < 1 ? 2 : 1)} km²) · radius <b>${fmtInt(w / 2)} m</b> dari titik pusat.`);
+  if (nT > 1 && cats.size) h += '<br>' + trHTML(`Area besar: diunduh bertahap dalam <b>${nT} × ${nT} = ${nT * nT} petak</b> ±${fmtInt(w / nT)} m (garis tipis di kotak oranye). Perkiraan kasar: ${tr(osmFmtEst(osmEstimateSec(cats, w)))}, tergantung kesibukan server.`);
+  if (bld && w > OSM_W_BLD_MAX) h += '<br>' + trHTML(`<span class="err">⚠ Bangunan untuk area lebih dari ${fmtInt(OSM_W_BLD_MAX)} × ${fmtInt(OSM_W_BLD_MAX)} m tidak disarankan: bisa ratusan ribu poligon, sehingga unduhan sangat lama dan browser berisiko nge-lag atau hang (macet) karena kehabisan memori. Hilangkan centang <b>Bangunan</b> bila hanya perlu jaringan jalan, atau perkecil area.</span>`);
+  else if (bld && w > OSM_W_DENSE) h += trHTML(`<br><span class="warn">Bangunan di pusat kota padat bisa puluhan ribu: pengambilan bisa lambat. Disarankan ≤ ${fmtInt(OSM_W_DENSE)} m bila bangunan ikut diambil.</span>`);
+  const kept = nT > 1 && cats.size ? osmCachedJobs(cats, osmAreaBBox()) : 0;
+  if (kept) h += '<br>' + trHTML(`<span class="ok">${fmtInt(kept[0])} dari ${fmtInt(kept[1])} bagian dari unduhan sebelumnya sudah tersimpan: klik <b>Sisipkan ke denah</b> untuk mengunduh sisanya saja.</span>`);
+  info.innerHTML = h;
   $('#osmGo').disabled = !cats.size;
 }
 function osmCats() { return new Set($$('#osmCats input:checked').map(c => c.value)); }
@@ -381,7 +408,11 @@ function osmBindMap() {
    4. petak kecil yang tetap gagal diambil dari API utama OpenStreetMap. */
 const OVP_MAX_HEAVY = 2, OVP_TILE_BLD = 700, OVP_MIN_TILE = 160, OVP_PAR = 2;
 /* waktu (ms): hedge = tunggu sebelum server cadangan ikut dicoba; timeout per permintaan; busyWait = jeda bila semua sibuk */
-const OVP = { active: new Set(), cool: new Map(), order: null, hedge: 20000, timeout: 75000, timeoutTile: 45000, busyWait: 10000, apiTimeout: 60000 };
+const OVP = { active: new Set(), cool: new Map(), order: null, hedge: 20000, timeout: 75000, timeoutTile: 45000, busyWait: 10000, apiTimeout: 60000,
+  tileM: 2000,       // 1.20.0: ukuran petak maksimum unduh bertahap (m)
+  gap: 1000,         // jeda (ms) sebelum setiap kueri pada unduh bertahap, agar sopan terhadap server gratis
+  cache: new Map()   // bagian unduh bertahap yang sudah berhasil (kunci = jenis data + bbox); dikosongkan setelah sisip berhasil
+};
 function ovpOrder() {
   if (!OVP.order) {
     let saved = []; try { saved = JSON.parse(localStorage.getItem('sr_overpass_order') || '[]'); } catch (e) { saved = []; }
@@ -541,7 +572,7 @@ async function ovpFetchArea(cats, bb, ctx, depth) {
   }
 }
 /* rencana petak: jalan/rel (ringan) satu kueri; bangunan/air/taman (berat) per petak ≤ OVP_TILE_BLD m */
-function ovpPlan(cats, bb) {
+function ovpPlanOne(cats, bb) {
   const light = new Set([...cats].filter(c => ['major', 'minor', 'foot', 'rail'].includes(c)));
   const heavy = new Set([...cats].filter(c => !light.has(c)));
   const jobs = [];
@@ -552,30 +583,95 @@ function ovpPlan(cats, bb) {
   }
   return jobs;
 }
+/* 1.20.0: area > OVP.tileM dipecah menjadi n × n petak; setiap petak diurus seperti satu area biasa (ovpPlanOne).
+   Urutan pekerjaan = per petak (jalan lalu bangunan), petak k = baris i (dari selatan) × n + kolom j (dari barat). */
+function ovpPlan(cats, bb) {
+  const nT = osmTileN(bboxSizeM(bb)[0]);
+  if (nT === 1) return ovpPlanOne(cats, bb);
+  const jobs = [];
+  Geo.splitBBox(bb, nT).forEach((t, k) => ovpPlanOne(cats, t).forEach(j => { j.tile = k; jobs.push(j); }));
+  return jobs;
+}
+const ovpJobKey = j => [...j.cats].sort().join(',') + '|' + j.bb.map(v => (+v).toFixed(7)).join(',');
+/* [tersimpan, total] bagian unduh bertahap untuk area ini, atau 0 bila belum ada yang tersimpan */
+function osmCachedJobs(cats, bb) {
+  if (!bb || !OVP.cache.size) return 0;
+  const jobs = ovpPlan(cats, bb), n = jobs.filter(j => OVP.cache.has(ovpJobKey(j))).length;
+  return n ? [n, jobs.length] : 0;
+}
+/* kisi status petak di jendela proses: abu = antre, kuning = diunduh, hijau = selesai, merah = gagal */
+function osmTileGrid(nT, st) {
+  let el = $('#ldTiles');
+  if (!el) { el = document.createElement('div'); el.id = 'ldTiles'; el.className = 'ldtiles'; $('#ldNote').before(el); }
+  el.style.gridTemplateColumns = `repeat(${nT}, 1fr)`;
+  let h = '';
+  for (let i = nT - 1; i >= 0; i--) for (let j = 0; j < nT; j++) {   // baris atas = utara
+    const k = i * nT + j, s = st[k];
+    const c = s.fail ? 'bad' : s.done >= s.n ? 'ok' : s.act || s.done ? 'act' : '';
+    h += `<i class="${c}" title="${tr('Petak')} ${k + 1}: ${s.done}/${s.n}"></i>`;
+  }
+  el.innerHTML = h;
+}
 async function osmDownload(cats, bb, prog) {
   const jobs = ovpPlan(cats, bb);
+  const tiled = jobs.some(j => j.tile !== undefined), nT = tiled ? osmTileN(bboxSizeM(bb)[0]) : 1;
+  // status per petak (unduh bertahap)
+  const tst = Array.from({ length: nT * nT }, () => ({ n: 0, done: 0, act: 0, fail: 0 }));
+  if (tiled) jobs.forEach(j => tst[j.tile].n++);
+  const tilesDone = () => tst.filter(t => !t.fail && t.done >= t.n).length;
+  if (tiled) { const keep = new Set(jobs.map(ovpJobKey)); for (const key of [...OVP.cache.keys()]) if (!keep.has(key)) OVP.cache.delete(key); }
   const ctx = {
     total: jobs.length, done: 0, servers: new Set(), errs: [], cur: '', lastNote: '',
     status(url) { this.cur = ovpName(url); this.tick(); },
     note(t) { this.lastNote = t; this.tick(); },
-    tick() { prog(Math.min(0.95, this.done / Math.max(1, this.total)), `${this.lastNote ? tr(this.lastNote) + ' · ' : ''}Server: ${this.cur || '…'} · ` + tr(`${this.done}/${this.total} bagian selesai`)); }
+    tick() {
+      if (tiled) osmTileGrid(nT, tst);
+      prog(Math.min(0.95, this.done / Math.max(1, this.total)), (tiled ? tr(`Petak ${tilesDone()}/${nT * nT} selesai`) + ' · ' : '') + `${this.lastNote ? tr(this.lastNote) + ' · ' : ''}Server: ${this.cur || '…'} · ` + tr(`${this.done}/${this.total} bagian selesai`));
+    }
   };
-  const lists = new Array(jobs.length);
-  let k = 0;
+  const lists = new Array(jobs.length), failed = [];
+  let k = 0, fetched = 0;
   const worker = async () => {
     while (!ctx.stop && k < jobs.length) {
-      const i = k++, j = jobs[i];
-      try { lists[i] = await ovpFetchArea(j.cats, j.bb, ctx, 0); }
-      catch (e) { if (!ctx.stop) { ctx.stop = true; OVP.active.forEach(c => c.abort()); } throw e; }
+      const i = k++, j = jobs[i], key = tiled ? ovpJobKey(j) : null, t = tiled ? tst[j.tile] : null;
+      if (tiled && OVP.cache.has(key)) {   // sudah berhasil pada percobaan sebelumnya
+        lists[i] = OVP.cache.get(key); t.done++; ctx.done++; ctx.cached = (ctx.cached || 0) + 1; ctx.tick(); continue;
+      }
+      if (tiled && fetched++ && OVP.gap) await ovpSleep(OVP.gap);   // jeda sopan antarkueri
+      if (t) { t.act++; ctx.tick(); }
+      try {
+        lists[i] = await ovpFetchArea(j.cats, j.bb, ctx, 0);
+        if (tiled) OVP.cache.set(key, lists[i]);
+        if (t) { t.act--; t.done++; }
+      } catch (e) {
+        if (t) t.act--;
+        // unduh bertahap: satu bagian gagal → catat, lanjutkan bagian lain (kecuali dibatalkan / tanpa koneksi)
+        if (tiled && !e.cancel && !ctx.stop && e.kind !== 'net') { t.fail++; failed.push({ i, tile: j.tile }); ctx.done++; ctx.lastNote = ''; ctx.tick(); continue; }
+        if (!ctx.stop) { ctx.stop = true; OVP.active.forEach(c => c.abort()); }
+        throw e;
+      }
       ctx.done++; ctx.lastNote = ''; ctx.tick();
     }
   };
   Pool.cur = () => { OVP.active.forEach(c => c.abort()); };
   let firstErr = null;
-  await Promise.all(Array.from({ length: Math.min(OVP_PAR, jobs.length) }, () => worker().catch(e => { if (!firstErr || (firstErr.cancel && !e.cancel)) firstErr = e; })));
-  Pool.cur = null;
+  try {
+    if (tiled) ctx.tick();
+    await Promise.all(Array.from({ length: Math.min(OVP_PAR, jobs.length) }, () => worker().catch(e => { if (!firstErr || (firstErr.cancel && !e.cancel)) firstErr = e; })));
+  } finally {
+    Pool.cur = null;
+    const g = $('#ldTiles'); if (g) g.remove();
+  }
   if (firstErr) throw firstErr;
-  return { elements: Geo.mergeOsmElements(lists), servers: [...ctx.servers], errs: ctx.errs };
+  if (failed.length) {
+    const e = ovpErr('partial', 'sebagian petak gagal');
+    e.partial = { failed: failed.length, total: jobs.length, tiles: [...new Set(failed.map(f => f.tile + 1))].sort((a, b) => a - b), nTiles: nT * nT };
+    e.errs = ctx.errs.slice(-12);
+    throw e;
+  }
+  // gabungkan semua bagian; jalan yang melintasi tepi petak dikirim utuh oleh setiap petak ("out geom"),
+  // jadi elemen yang sama (tipe + id) cukup disimpan sekali — tidak ada garis ganda maupun celah di tepi petak
+  return { elements: Geo.mergeOsmElements(lists), servers: [...ctx.servers], errs: ctx.errs, tiles: nT * nT, tileM: bboxSizeM(bb)[0] / nT, cached: ctx.cached || 0 };
 }
 /* satu kueri bebas (mis. halte/stasiun) dengan pindah server otomatis */
 async function osmFetchOverpass(query) {
@@ -594,6 +690,11 @@ async function osmFetchOverpass(query) {
 }
 function ovpErrText(e) {
   if (e.cancel) return 'dibatalkan';
+  if (e.partial) {
+    const P = e.partial, per = new Map(); for (const x of e.errs || []) per.set(ovpName(x.url), x.msg);
+    return tr(`${fmtInt(P.failed)} dari ${fmtInt(P.total)} bagian gagal diunduh (petak ${P.tiles.join(', ')} dari ${P.nTiles}). Bagian yang berhasil sudah disimpan sementara di browser ini: klik "Sisipkan ke denah" lagi untuk mengunduh bagian yang gagal saja (jangan muat ulang halaman).`) +
+      (per.size ? ' ' + tr('Penyebab: ') + [...per].map(([n, m]) => n + ': ' + tr(m)).join('; ') + '.' : '');
+  }
   if (e.kind === 'net' || (e.errs && e.errs.length && e.errs.every(x => x.kind === 'net'))) return 'tidak ada server OSM yang bisa dihubungi (periksa koneksi internet, atau jaringan memblokir server peta).';
   const per = new Map(); for (const x of e.errs || []) per.set(ovpName(x.url), x.msg);
   return 'semua server OSM gagal' + (per.size ? ' — ' + [...per].map(([n, m]) => n + ': ' + tr(m)).join('; ') : '') + '. Coba lagi beberapa menit lagi, atau perkecil lebar area.';
@@ -602,6 +703,16 @@ async function osmInsert() {
   const bb = osmAreaBBox(), cats = osmCats();
   if (!bb) { toast('Pilih titik pusat dulu: cari tempat, ketik koordinat, atau klik peta.', 'warn'); return; }
   if (!cats.size) { toast('Pilih minimal satu jenis data.', 'warn'); return; }
+  // 1.20.0: bangunan untuk area > 4.000 m → peringatan risiko lag/hang; keputusan tetap di tangan pengguna
+  if (cats.has('building') && OP.width > OSM_W_BLD_MAX) {
+    const v = await ask('Bangunan untuk area luas', trHTML(`<p>Anda akan mengunduh <b>bangunan</b> untuk area <b>${fmtInt(OP.width)} × ${fmtInt(OP.width)} m</b>, lebih dari batas yang disarankan (${fmtInt(OSM_W_BLD_MAX)} × ${fmtInt(OSM_W_BLD_MAX)} m).</p><ul><li>Di kota padat jumlahnya bisa <b>ratusan ribu poligon</b>; unduhan bisa memakan waktu ${tr(osmFmtEst(osmEstimateSec(cats, OP.width)))} atau lebih.</li><li><b>Risiko browser nge-lag atau hang (macet)</b>, bahkan tab bisa tertutup karena kehabisan memori. Simpan proyek yang sedang terbuka lebih dulu.</li><li>VGA dan isovist pada area seluas ini juga tidak praktis. Untuk analisis segmen/axial skala kota, jaringan jalan saja sudah cukup.</li></ul>`),
+      [{ label: 'Batal', value: null }, { label: 'Tetap unduh bangunan', value: 'keep' }, { label: 'Unduh tanpa bangunan', value: 'drop', kind: 'primary' }]);
+    if (!v) return;
+    if (v === 'drop') {
+      cats.delete('building'); const cb = $('#osmCats input[value="building"]'); if (cb) cb.checked = false; osmUpdateInfo();
+      if (!cats.size) { toast('Pilih minimal satu jenis data.', 'warn'); return; }
+    }
+  }
   // tentukan titik asal koordinat
   let mode = 'replace';
   if (S.layers.length) {
@@ -613,23 +724,24 @@ async function osmInsert() {
   }
   const origin = mode === 'add' && S.geoRef ? S.geoRef.origin : OP.center.slice();
   osmClose();
-  let res = null, servers = [];
+  let res = null, servers = [], tiles = 1, tileM = null;
   const ok = await withBusy('Mengunduh data OpenStreetMap', async (prog) => {
     prog(0, 'Menghubungi server OpenStreetMap…');
     let dl;
     try { dl = await osmDownload(cats, bb, prog); }
     catch (e) { throw e.cancel ? new Error('dibatalkan') : new Error(ovpErrText(e)); }
-    servers = dl.servers;
+    servers = dl.servers; tiles = dl.tiles; tileM = dl.tiles > 1 ? dl.tileM : null;
     prog(0.97, `Mengubah ${fmtInt(dl.elements.length)} objek OSM menjadi garis…`);
     await nextPaint();
     res = Geo.parseOverpass({ elements: dl.elements }, { origin, cats, bbox: bb });
-  }, { note: `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m · ` + Array.from(cats).map(c => tr(Geo.OSM_CATS[c].label)).join(', ') });
+  }, { note: `${fmtInt(OP.width)} × ${fmtInt(OP.width)} m · ` + Array.from(cats).map(c => tr(Geo.OSM_CATS[c].label)).join(', ') + (osmTileN(OP.width) > 1 ? tr(` · unduh bertahap ${Math.pow(osmTileN(OP.width), 2)} petak`) : '') });
   if (!ok || !res) { osmOpen(); return; }
   if (!res.layers.size) { toast('Tidak ada data OSM untuk jenis yang dipilih di area ini. Coba area lain atau jenis data lain.', 'warn', 8000); osmOpen(); return; }
+  OVP.cache.clear();   // unduh bertahap selesai: bagian sementara tidak diperlukan lagi
   try { localStorage.setItem('sr_osm_last', JSON.stringify({ lon: OP.center[0], lat: OP.center[1], w: OP.width })); } catch (e) { /* abaikan */ }
   if (mode === 'replace') resetAll();
   await importLayers(res, 'OpenStreetMap', mode === 'add' ? 'add' : null);
-  logRun('osm', { center: OP.center.slice(), width: OP.width, cats: [...cats], counts: res.counts, servers });
+  logRun('osm', Object.assign({ center: OP.center.slice(), width: OP.width, cats: [...cats], counts: res.counts, servers }, tiles > 1 ? { tiles, tileM: Math.round(tileM * 10) / 10 } : {}));
   if (S.geoRef) { S.basemap.on = true; }
   syncBasemapUI();
   const roads = ['major', 'minor', 'foot'].some(c => res.counts[c]);

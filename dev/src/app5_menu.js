@@ -149,7 +149,8 @@ const MENU_DEFS = [
         { label: 'Data scatter + R² (CSV)', act: () => scatterExport('csv') }] },
       '-',
       { label: 'Peta aktif (GeoJSON, untuk QGIS)', act: () => hasPlan() ? exportGeoJSON() : toast('Belum ada yang bisa diekspor.') },
-      { label: 'Garis denah, axial & peta segmen (DXF)', act: exportDXF }] },
+      { label: 'Garis denah, axial & peta segmen (DXF)', act: exportDXF },
+      { label: 'Gambar dasar untuk depthmapX (ZIP berisi DXF)…', act: exportDepthmapDXF, hint: 'DXF terpisah untuk VGA, axial, dan segmen + unlink + BACA_SAYA, agar analisis bisa diulang/dibandingkan di depthmapX dengan sumber data yang sama' }] },
     { label: 'Skala koordinat', dim: !hasPlan(), sub: [
       { label: 'mm → meter (× 0,001)', act: () => applyScale(0.001) },
       { label: 'cm → meter (× 0,01)', act: () => applyScale(0.01) },

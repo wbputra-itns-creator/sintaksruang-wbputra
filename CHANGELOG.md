@@ -1,5 +1,30 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.20.0 — Desember 2026
+
+<!-- notes-en
+- Staged OpenStreetMap download: areas up to 10 × 10 km, split into 2 km tiles (25 tiles), downloaded one by one and merged without duplicate lines; failed tiles can be resumed
+- Warning about lag/hang risk when downloading buildings for areas larger than 4 × 4 km
+- New export "Base drawing for depthmapX": a ZIP with separate DXF files for VGA, axial and segment analysis, unlinks and a README, tested with depthmapXcli
+- Report: multi-scale location map (island → province → study area) and satellite imagery of the study area
+-->
+
+### Baru
+
+- **Unduh OSM bertahap untuk wilayah luas**: lebar area sampai **10.000 m** (sebelumnya 2.000 m). Area di atas 2.000 m dipecah menjadi petak ±2.000 m (10.000 m = 25 petak), diunduh satu per satu dengan jeda, lalu digabung tanpa garis ganda.
+  - grid petak di kotak oranye, jumlah petak, dan perkiraan kasar lama unduhan;
+  - kisi progres per petak (antre/diunduh/selesai/gagal) di jendela proses;
+  - petak yang gagal bisa dilanjutkan: klik *Sisipkan ke denah* lagi, hanya bagian yang gagal yang diunduh;
+  - laporan dan bagian Metode mencatat jumlah dan ukuran petak.
+- **Peringatan bangunan > 4.000 m**: peringatan merah di pemilih area dan dialog (*Batal* · *Tetap unduh bangunan* · *Unduh tanpa bangunan*) tentang risiko browser *nge-lag* atau *hang*.
+- **File → Ekspor → Gambar dasar untuk depthmapX (ZIP berisi DXF)**: DXF terpisah untuk VGA (dinding), axial, dan segmen persis seperti yang dianalisis, semua layer asli, file unlink/link untuk depthmapXcli, dan `BACA_SAYA.txt` (sumber data, proyeksi, langkah GUI, perintah depthmapXcli dengan pengaturan analisis terakhir). Modul `dev/src/app27_dxfdasar.js`.
+- **Laporan → Lokasi penelitian**: peta lokasi bertingkat **(a) pulau → (b) provinsi → (c) area penelitian** (nama pulau dan batas provinsi otomatis dari OpenStreetMap/Nominatim) dan **citra satelit** area penelitian (Esri World Imagery). Keduanya bisa dimatikan di dialog Laporan.
+
+### Diuji
+
+- depthmapXcli 0.10.0 (dibangun dari kode sumber): DXF axial dan segmen dari paket ekspor memberi 26/26 kolom axial dan 15/15 kolom segmen sama dengan aplikasi (selisih relatif ≤ 1,1 × 10⁻⁶).
+- e2e baru: unduh bertahap (4.000 m sekali ambil = 2 × 2 petak, tanpa elemen ganda; lanjutkan hanya petak gagal; peringatan bangunan), ekspor ZIP depthmapX (CRC, isi, DXF dibaca ulang), peta lokasi bertingkat + citra satelit (ID/EN, bisa dimatikan, cadangan tanpa data pulau/provinsi).
+
 ## 1.19.0 — Desember 2026
 
 <!-- notes-en

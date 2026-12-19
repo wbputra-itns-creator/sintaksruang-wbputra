@@ -302,6 +302,16 @@ body.busy{cursor:progress}
 .osmres:hover{background:#eaf2ff}
 .osminfo{font-size:12.5px;background:#f4f6fa;border-radius:8px;padding:7px 9px}
 .osminfo .warn{color:#c2410c}
+.osminfo .err{color:#b91c1c;font-weight:600}
+.osminfo .ok{color:#15803d}
+/* 1.20.0: garis petak unduh bertahap di dalam kotak area */
+.osmrect.tiled{background-image:linear-gradient(to right,rgba(255,122,0,.75) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,122,0,.75) 1px,transparent 1px);background-position:-1px -1px}
+/* 1.20.0: kisi status petak di jendela proses */
+.ldtiles{display:grid;gap:2px;max-width:180px;margin:10px auto 0}
+.ldtiles i{display:block;aspect-ratio:1;border-radius:2px;background:#d7dce5}
+.ldtiles i.act{background:#f2b705}
+.ldtiles i.ok{background:#22a06b}
+.ldtiles i.bad{background:#d64545}
 #basemapRow input[type=range]{flex:1}
 @media (max-width:760px){.osmmain{flex-direction:column}.osmside{width:auto;border-left:0;border-top:1px solid #e5e8ee;max-height:46%}}
 .right #basemapRow>label:first-child{width:auto;white-space:nowrap;color:inherit}
@@ -610,3 +620,7 @@ summary > i.doneico{background:#22a559!important;color:#fff!important}
 .vb blockquote{margin:6px 0;padding:8px 12px;border-left:3px solid var(--accent);background:#f6f7f9;font-style:italic}
 .vb-live details.vb-lt{margin:8px 0;border-top:1px solid var(--line);padding-top:6px}
 .vb-live details.vb-lt summary{cursor:pointer;line-height:1.6}
+/* 1.20.0: dialog Gambar dasar untuk depthmapX */
+.dxbrow{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line);cursor:pointer}
+.dxbrow input{margin-top:3px}
+.dxbrow.dim{opacity:.5;cursor:default}

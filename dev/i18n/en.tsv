@@ -2412,3 +2412,41 @@ lv9pw2182zi76	Saves your work automatically about every 20 seconds when somethin
 jnao08u97b88	Restore autosave…
 k0m7uvcmoit0	Opens the last work autosaved in this browser
 =Validasi depthmapX	depthmapX validation
+29srcdgoagv6	less than 1 minute
+1rv6ka7tugz5r	±{0} min
+1m6m4kinpigch	±{0} h
+1gl72oh1awkaix	Maximum area width is {0} m (areas over {1} m are downloaded in stages, tile by tile).
+tydjjb8du9gn	 · {0} tiles
+1gb79lj1xtmwf2	Large area: downloaded in stages as <b>{0} × {1} = {2} tiles</b> of ±{3} m (thin lines in the orange box). Rough estimate: {4}, depending on how busy the servers are.
+9s89a197h2at	<span class="err">⚠ Buildings for areas larger than {0} × {1} m are not recommended: there can be hundreds of thousands of polygons, so the download is very slow and the browser may lag or hang (freeze) when it runs out of memory. Untick <b>Buildings</b> if you only need the street network, or reduce the area.</span>
+1nrfok71qdofka	<span class="ok">{0} of {1} parts from the previous download are already stored: click <b>Insert into plan</b> to download only the rest.</span>
+12pgws21xj86se	Tile
+rwgjna14jego4	Tiles {0}/{1} done
+xque3qri1ej5	some tiles failed
+i1xbme18ra1ta	{0} of {1} parts failed to download (tile {2} of {3}). The parts that succeeded are stored temporarily in this browser: click "Insert into plan" again to download only the failed parts (do not reload the page).
+nh7zahlfsoy8	Cause: 
+1iijltahrxkcb	Buildings for a large area
+475gc1hwk0d9	<p>You are about to download <b>buildings</b> for an area of <b>{0} × {1} m</b>, larger than the recommended limit ({2} × {3} m).</p><ul><li>In dense cities there can be <b>hundreds of thousands of polygons</b>; the download may take {4} or longer.</li><li><b>Risk of the browser lagging or hanging (freezing)</b>; the tab may even close when it runs out of memory. Save the open project first.</li><li>VGA and isovists over an area this large are not practical either. For city-scale segment/axial analysis the street network alone is enough.</li></ul>
+tepjn318j2vzs	Download buildings anyway
+sk0xi7a78bdc	Download without buildings
+1dk43k81wdf18p	 · staged download, {0} tiles
+17nfxx61lkr17c	<p>Import area = an <b>L × L metre</b> box centred on the (latitude, longitude) point; radius from the centre = L ÷ 2. Limits: 50–10,000 m. Areas over 2,000 m are <b>downloaded in stages</b>: split into ±2,000 m tiles (thin lines in the orange box; 10,000 m = 25 tiles), downloaded one by one and merged without duplicate lines.</p><ul><li><b>300–500 m</b> — one block/small district: outdoor VGA, isovists, district axial map.</li><li><b>1,000 m</b> — neighbourhood: segment analysis R400–R800.</li><li><b>2,000 m</b> — urban district, UPM study area (±1–2 km from the site). Take roads only if buildings are not needed, to keep it fast.</li><li><b>5,000–10,000 m</b> — city-scale street network: segment analysis R2000–R10000/n. <b>Buildings are not recommended above 4,000 m</b>: there can be hundreds of thousands of polygons and the browser may lag or hang.</li></ul><p><b>Edge effect</b>: segments near the box boundary lose part of their network, so large-radius values (n, R2000) at the edge are too low. Take a larger area than the site being analysed, and discuss the results in the central part.</p>
+tygd8s1kpzbm4	Base drawing for depthmapX (ZIP with DXF)…
+oo9ctjzq6cwt	Separate DXF files for VGA, axial and segment analysis + unlinks + README, so the analysis can be repeated/compared in depthmapX with the same source data
+1dk6278waamk2	Multi-scale location map (island → province → site)
+r0u0b899i0gs	Satellite imagery of the study area
+17z8t44d2u8uy	No base drawing yet. Open a plan, insert an OSM map or open a sample first.
+xv2c1zce3cp0	The ZIP package contains a separate DXF for each analysis, so that only the right lines are converted in depthmapX, plus a BACA_SAYA (README) file with the data source, parameters and depthmapX steps.
+13znvqy1fpkbhu	All base-drawing layers
+1buv1vq1pjfafp	{0} layers, {1} lines, original layer names
+evu1k51wjf050	Walls for VGA / isovists
+j2hjbq158cazi	{0} lines from visible layers with the Wall role
+5a15f81o5b4t3	no visible Wall layer
+whbci01t3ykzv	Axial lines
+uxfic5y6g6m2	no axial lines
+13tg7221ynf869	Segment map exactly as analysed
+44q51p1gg9pih	run a segment analysis first if you want to compare segment results
+pq9ohl1pnkdd6	Base drawing for depthmapX (DXF)
+g5lhr01jmdvah	Download ZIP
+ossafd13eiqwv	Choose at least one item.
+1vvxq3s41q8gc	depthmapX package downloaded: {0}_depthmapx.zip ({1} files). Read BACA_SAYA.txt inside for the depthmapX steps.

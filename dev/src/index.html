@@ -418,8 +418,8 @@
         <div class="osmfields">
           <div class="row"><label for="osmLat">Lintang (lat)</label><input type="text" id="osmLat" inputmode="decimal" placeholder="-6.921846" autocomplete="off"></div>
           <div class="row"><label for="osmLon">Bujur (lon)</label><input type="text" id="osmLon" inputmode="decimal" placeholder="107.607083" autocomplete="off"></div>
-          <div class="row"><label for="osmW">Lebar area (m)</label><input type="number" id="osmW" min="50" max="2000" step="50" value="1000"></div>
-          <div class="osmchips" id="osmWChips"><button type="button" data-w="300">300 m</button><button type="button" data-w="500">500 m</button><button type="button" data-w="1000">1.000 m</button><button type="button" data-w="2000">2.000 m</button></div>
+          <div class="row"><label for="osmW">Lebar area (m)</label><input type="number" id="osmW" min="50" max="10000" step="50" value="1000"></div>
+          <div class="osmchips" id="osmWChips"><button type="button" data-w="300">300 m</button><button type="button" data-w="500">500 m</button><button type="button" data-w="1000">1.000 m</button><button type="button" data-w="2000">2.000 m</button><button type="button" data-w="5000">5.000 m</button><button type="button" data-w="10000">10.000 m</button></div>
         </div>
         <div class="osminfo" id="osmInfo"></div>
         <h4>Data yang disisipkan</h4>
@@ -472,6 +472,8 @@
           <label class="chk"><input type="checkbox" id="rpSecRef" checked> Daftar pustaka</label>
           <label class="chk"><input type="checkbox" id="rpSecData" checked> Data hasil &amp; lampiran</label>
           <label class="chk"><input type="checkbox" id="rpSecLog"> Log eksekusi sesi ini (perintah, durasi, perangkat)</label>
+          <label class="chk"><input type="checkbox" id="rpSecLocMulti" checked> Peta lokasi bertingkat (pulau → provinsi → lokasi)</label>
+          <label class="chk"><input type="checkbox" id="rpSecSat" checked> Citra satelit area penelitian</label>
         </div>
         <div class="row"><label for="rpValK">Sampel validasi</label><input type="number" id="rpValK" min="5" max="500" step="1" value="30" style="width:64px"><button type="button" class="ib" data-info="rpValK" aria-label="Penjelasan">i</button></div>
         <div class="btnrow"><button class="btn sm" id="rpValCsv" type="button">⬇ Data validasi (CSV)</button></div>

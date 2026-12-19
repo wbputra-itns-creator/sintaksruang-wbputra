@@ -1,6 +1,6 @@
 # Handoff — SintaksRuang (aplikasi space syntax di browser)
 
-Status per 19 Desember 2026: **versi 1.19.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
+Status per 19 Desember 2026: **versi 1.20.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0.
 
 ## Isi aplikasi
 
@@ -175,16 +175,22 @@ Status per 19 Desember 2026: **versi 1.19.0** (seluruh repo untuk GitHub, deploy
   - Uji ulang: `VB.runTests` memuat DXF dari `public/validasi/`, mengatur form seperti `app_run.py` Tahap B, menimpa `netGuard` sementara (dikembalikan di `finally`), lalu `VB.compare` (port `compare.py`) terhadap CSV asli depthmapXcli.
   - Data tabel: `dev/src/validasi_data.js` dibuat `node dev/gen_validasi.js` dari `docs/validasi/hasil_per_kolom_tahap_b.csv`. Jangan edit manual.
   - e2e: skenario `sc_validasi`. Modul berikutnya mulai `app27`.
+- **1.20.0 — Unduh OSM bertahap, ekspor DXF untuk depthmapX, peta lokasi bertingkat + satelit:**
+  - Permintaan pengguna: wilayah sampai 10 × 10 km (25 petak 2 km); peringatan risiko lag/hang untuk bangunan > 4.000 m (bukan larangan); DXF gambar dasar untuk analisis ulang di depthmapX; peta lokasi pulau → provinsi → lokasi + citra satelit di laporan.
+  - `app7_osm.js`: `OSM_W_MAX = 10000`, `OSM_W_BLD_MAX = 4000`, `OVP.tileM/gap/cache`, `osmTileN`, `ovpPlan` (n × n petak → `ovpPlanOne` per petak, `job.tile`), `osmDownload` (cache per bagian `ovpJobKey`, bagian gagal dikumpulkan → galat `partial`, kisi `#ldTiles`), dialog peringatan bangunan di `osmInsert`, `logRun('osm', {tiles, tileM})`. Untuk lebar ≤ 2.000 m alurnya sama persis dengan 1.19.0.
+  - `app27_dxfdasar.js` (`var DXB`: CRC-32 + ZIP *stored*; `dxbParts/dxbBuild/dxbReadme`, `exportDepthmapDXF`). Diuji dengan depthmapXcli 0.10.0 (lihat `docs/EKSPOR.md` 1a).
+  - `app23_lokasi.js`: `locAdmin` (Nominatim reverse zoom=5 + polygon; Overpass `is_in` place=island), `locMultiImage`, `locSatImage`, `locExtraFigures`; opsi laporan `#rpSecLocMulti`, `#rpSecSat`. `LOCX.cache` per titik+bahasa.
+  - e2e baru: `sc_osm_tiles`, `sc_dxf_depthmap`, `sc_locmaps`; mock `ISLAND` (is_in) dan ubin `server.arcgisonline.com`. Modul berikutnya mulai `app28`.
 
 ## Struktur repo
 
-- `public/index.html` adalah hasil build dari `dev/src` (app0–app26, validasi_data.js, validate.js, worker.js, geom.js + netcheck.js) + kamus EN.
+- `public/index.html` adalah hasil build dari `dev/src` (app0–app27, validasi_data.js, validate.js, worker.js, geom.js + netcheck.js) + kamus EN.
 - Variabel tingkat atas di modul baru memakai `var`, dan fungsinya harus tahan dipanggil sebelum variabel diisi (mis. `if (!JG) return`). Modul awal memanggil `refreshAll`/`renderPane` saat dimuat.
 - Build: `node dev/build.js`. Hasilnya reprodusibel.
 - Uji rumus: `node dev/test/algo.test.js` (GIF, isovist, isovist cepat vs lengkap + brute force + analitik + regresi dinding tepi + rentang sudut, penggabungan potongan, J-graph, perbaikan jalur/A*).
 - Uji validator: `node dev/test/validate.test.js`; uji pemeriksa jaringan: `node dev/test/netcheck.test.js`; uji koordinat lokasi: `node dev/test/lokasi.test.js` (`npm test` menjalankan keempatnya).
 - Uji browser: `python dev/test/serve.py 8770 1 public &`, lalu `python dev/test/e2e_all.py URL 2`.
-  - Ada 28 skenario (1.19.0: *Bantuan → Validasi dengan depthmapX*; 1.18.0: *Jelaskan nilai ini + simpan otomatis*; 1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*; 1.15.0: *Ganti jenis/layer garis*; 1.16.0: *Koordinat lokasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
+  - Ada 31 skenario (1.20.0: *Unduh OSM bertahap*, *Ekspor gambar dasar untuk depthmapX*, *Peta lokasi bertingkat + citra satelit*; 1.19.0: *Bantuan → Validasi dengan depthmapX*; 1.18.0: *Jelaskan nilai ini + simpan otomatis*; 1.11.0: *Ekspor untuk publikasi*; 1.12.0: *Periksa & rapikan jaringan*; 1.13.0: *Log aplikasi*; 1.14.0: *Peta satelit + garis sirkulasi*; 1.15.0: *Ganti jenis/layer garis*; 1.16.0: *Koordinat lokasi*), termasuk *Properti isovist cepat* dan *Verifikasi ulang perhitungan di laporan*. Semua lulus 2× pada 1.10.0.
   - Halaman uji mengganti `window.download` dengan penangkap `window.__dl` (jangan pakai `expect_download`).
   - `LANG_UI=en` mendaftar teks yang belum diterjemahkan; beberapa skenario wajar gagal di mode ini.
 - Ekstraksi teks (`npm run i18n:extract`) butuh `acorn` dan `acorn-walk`. Pendeteksi teks Indonesia (`looksIndonesian` di `dev/i18n/hash.js`) bisa melewatkan kalimat pendek. Cek dengan membandingkan teks halaman mode ID vs EN, dan pakai entri templat `=teks` bila perlu. Pesan yang hanya diterjemahkan per kata (mis. "sel" → "cells") tidak terdeteksi sebagai belum diterjemahkan; periksa dengan `trtest`.

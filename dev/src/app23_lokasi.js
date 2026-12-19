@@ -149,6 +149,7 @@ function locReportSection() {
     `The study area is centred at ${Geo.dms(L.lat, true, true)}, ${Geo.dms(L.lon, false, true)} (${dd(L.lat, L.lon)}; UTM zone ${u.zone}${u.hemi}). These coordinates can be quoted in the <i>Study area and data</i> section of an article.`)}</p>`;
   h += rpTable([RL('Keterangan', 'Item'), RL('Nilai', 'Value')], rows, RL('Koordinat lokasi penelitian.', 'Coordinates of the study location.'), { cls: 'small' });
   if (RP.locImg) h += rpFig(`<img src="${RP.locImg.url}" alt="" style="width:100%">`, RL(`Peta lokasi: kiri = konteks wilayah (kotak merah = cakupan panel kanan), kanan = area yang dianalisis${L.sw ? ' (garis putus-putus)' : ''}; titik merah = titik pusat. Ubin © kontributor OpenStreetMap.`, `Location map: left = regional context (red box = extent of the right panel), right = analysed area${L.sw ? ' (dashed outline)' : ''}; red dot = centre point. Tiles © OpenStreetMap contributors.`));
+  h += locExtraFigures();   // 1.20.0: peta bertingkat + citra satelit
   return h;
 }
 /* kalimat untuk bagian Metode */
@@ -184,3 +185,166 @@ function locSetManual(txt) {
   const inp = $('#rpCoord'); if (!inp) return;
   inp.addEventListener('change', () => { if (locSetManual(inp.value)) { locSyncUI(); if (typeof reportRefresh === 'function' && !$('#reportModal').hidden) reportRefresh(); } });
 })();
+
+/* =====================================================================
+ * 1.20.0 — peta lokasi bertingkat (pulau → provinsi → lokasi) dan citra satelit
+ *
+ * Untuk artikel internasional: pembaca yang tidak mengenal daerahnya bisa melihat letak lokasi
+ * dari skala pulau, provinsi, sampai area yang dianalisis.
+ *  - Provinsi: Nominatim reverse geocoding zoom=5 (tingkat "state" = provinsi di Indonesia), dengan
+ *    batas poligon (polygon_geojson, disederhanakan polygon_threshold 0,005°).
+ *  - Pulau: Overpass is_in → way/relation place=island|islet yang memuat titik pusat (nama + bbox).
+ *    Bila tidak ada (daratan benua) panel pertama menjadi "konteks regional".
+ *  - Ubin: OpenStreetMap (panel bertingkat), Esri World Imagery (citra satelit).
+ * Hasil permintaan disimpan per titik & bahasa (LOCX.cache), jadi mengganti bahasa tidak mengunduh ulang
+ * poligon. Semua permintaan hanya berisi koordinat titik pusat (tanpa data denah).
+ * ===================================================================== */
+var LOCX = { cache: new Map(), NOMI_REV: 'https://nominatim.openstreetmap.org/reverse' };
+const locTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+/* { prov: { name, bbox:[s,n,w,e], rings:[[[lon,lat],…],…] } | null, island: { name, bbox } | null } */
+async function locAdmin(L) {
+  const lang = RP.lang === 'en' ? 'en' : 'id', key = `${locN(L.lat, 4)},${locN(L.lon, 4)},${lang}`;
+  if (LOCX.cache.has(key)) return LOCX.cache.get(key);
+  const out = { prov: null, island: null };
+  const provP = (async () => {
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(`${LOCX.NOMI_REV}?format=jsonv2&lat=${locN(L.lat, 6)}&lon=${locN(L.lon, 6)}&zoom=5&polygon_geojson=1&polygon_threshold=0.005&accept-language=${lang},${lang === 'en' ? 'id' : 'en'}`, { signal: ctl.signal, headers: { Accept: 'application/json' } });
+      clearTimeout(t);
+      if (!r.ok) return;
+      const js = await r.json();
+      if (!js || Array.isArray(js) || !Array.isArray(js.boundingbox)) return;
+      const bb = js.boundingbox.map(Number), gj = js.geojson || {}, rings = [];
+      if (gj.type === 'Polygon') rings.push(...gj.coordinates);
+      else if (gj.type === 'MultiPolygon') gj.coordinates.forEach(p => rings.push(...p));
+      out.prov = { name: js.name || (js.address && js.address.state) || '', bbox: bb, rings };
+    } catch (e) { /* offline / diblokir: panel provinsi tanpa batas */ }
+  })();
+  const islP = (async () => {
+    try {
+      const q = `[out:json][timeout:25];is_in(${locN(L.lat, 6)},${locN(L.lon, 6)})->.a;(way(pivot.a)[place~"^(island|islet)$"];rel(pivot.a)[place~"^(island|islet)$"];);out tags bb;`;
+      const js = await locTimeout(osmFetchOverpass(q), 30000);
+      const els = ((js && js.elements) || []).filter(e => e.bounds && e.tags);
+      if (!els.length) return;
+      const area = e => (e.bounds.maxlat - e.bounds.minlat) * (e.bounds.maxlon - e.bounds.minlon);
+      const e = els.sort((a, b) => area(a) - area(b))[0];   // pulau terkecil yang memuat titik
+      out.island = { name: e.tags['name:' + lang] || e.tags.name || '', bbox: [e.bounds.minlat, e.bounds.maxlat, e.bounds.minlon, e.bounds.maxlon] };
+    } catch (e) { /* tanpa nama pulau: panel konteks regional */ }
+  })();
+  await Promise.all([provP, islP]);
+  if (out.prov || out.island) LOCX.cache.set(key, out);
+  return out;
+}
+/* zoom ubin terbesar agar bbox [s,n,w,e] muat di kotak pw × ph piksel (dengan margin) */
+function locFitZoom(bb, pw, ph, margin, zmax) {
+  const dx = merc.x(bb[3], 0) - merc.x(bb[2], 0), dy = merc.y(bb[0], 0) - merc.y(bb[1], 0);
+  const z = Math.floor(Math.log2(Math.min(pw * margin / Math.max(dx, 1e-9), ph * margin / Math.max(dy, 1e-9))));
+  return Math.max(2, Math.min(zmax || 18, z));
+}
+/* gambar ubin satu panel (pusat lon/lat, zoom z) ke kanvas; hasil = { X, Y, got } (fungsi koordinat → piksel) */
+async function locPanelTiles(g, ox, oy, pw, ph, z, lon, lat, src) {
+  const cx = merc.x(lon, z), cy = merc.y(lat, z), x0 = cx - pw / 2, y0 = cy - ph / 2, n = Math.pow(2, z), jobs = [];
+  for (let ty = Math.floor(y0 / 256); ty <= Math.floor((y0 + ph) / 256); ty++) for (let tx = Math.floor(x0 / 256); tx <= Math.floor((x0 + pw) / 256); tx++) {
+    if (ty < 0 || ty >= n) continue;
+    jobs.push({ t: getTile(z, ((tx % n) + n) % n, ty, null, src || null), tx, ty });
+  }
+  const wait = jobs.filter(j => !j.t.ok && !j.t.bad).map(j => new Promise(r => { j.t.img.addEventListener('load', r, { once: true }); j.t.img.addEventListener('error', r, { once: true }); }));
+  await Promise.race([Promise.all(wait), new Promise(r => setTimeout(r, 8000))]);
+  g.save(); g.beginPath(); g.rect(ox, oy, pw, ph); g.clip();
+  g.fillStyle = '#eef0f3'; g.fillRect(ox, oy, pw, ph);
+  let got = 0;
+  for (const j of jobs) if (j.t.ok) { g.drawImage(j.t.img, ox + j.tx * 256 - x0, oy + j.ty * 256 - y0, 256, 256); got++; }
+  return { X: lo => ox + merc.x(lo, z) - x0, Y: la => oy + merc.y(la, z) - y0, got };
+}
+/* skala, panah utara, label panel (dipanggil di dalam clip panel; diakhiri g.restore()) */
+function locPanelDeco(g, ox, oy, pw, ph, z, lat, label, dark) {
+  const mPerPx = 2 * Math.PI * Geo.R_EARTH * Math.cos(lat * Math.PI / 180) / 256 / Math.pow(2, z);
+  const nice = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
+  const len = nice.find(v => v / mPerPx > 55) || 1000000, px = len / mPerPx;
+  g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(ox + 6, oy + ph - 28, px + 62, 22);
+  g.fillStyle = '#111'; g.fillRect(ox + 11, oy + ph - 15, px, 3);
+  g.font = '11px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(len >= 1000 ? fmtInt(len / 1000) + ' km' : len + ' m', ox + 16 + px, oy + ph - 16);
+  g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(ox + pw - 30, oy + 6, 24, 32);
+  g.fillStyle = '#111'; g.beginPath(); g.moveTo(ox + pw - 18, oy + 9); g.lineTo(ox + pw - 24, oy + 24); g.lineTo(ox + pw - 12, oy + 24); g.closePath(); g.fill();
+  g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.fillText(RP.lang === 'en' ? 'N' : 'U', ox + pw - 18, oy + 32); g.textAlign = 'left';
+  if (label) {
+    g.font = 'bold 12px sans-serif'; const w = Math.min(pw - 44, g.measureText(label).width + 12);
+    g.fillStyle = dark ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.9)'; g.fillRect(ox + 6, oy + 6, w, 20);
+    g.fillStyle = dark ? '#fff' : '#111'; g.fillText(label, ox + 12, oy + 16, w - 12);
+  }
+  g.restore();
+  g.strokeStyle = '#9aa3b2'; g.lineWidth = 1; g.strokeRect(ox + 0.5, oy + 0.5, pw - 1, ph - 1);
+}
+function locDot(g, x, y) { g.fillStyle = '#d62828'; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); }
+function locRings(g, P, rings) { g.beginPath(); for (const r of rings) r.forEach((p, i) => i ? g.lineTo(P.X(p[0]), P.Y(p[1])) : g.moveTo(P.X(p[0]), P.Y(p[1]))); }
+/* panel (c)/satelit: zoom agar area studi ±60 % lebar panel */
+function locSiteZoom(L, pw, zmax) {
+  const span = Math.max(L.w || 0, L.h || 0, 150), mPerPx0 = 2 * Math.PI * Geo.R_EARTH * Math.cos(L.lat * Math.PI / 180) / 256;
+  return Math.max(3, Math.min(zmax || 18, Math.floor(Math.log2(mPerPx0 * pw * 0.6 / span))));
+}
+/* peta bertingkat tiga panel: (a) pulau, (b) provinsi, (c) lokasi */
+async function locMultiImage() {
+  const L = locInfo(); if (!L) return null;
+  const A = await locAdmin(L);
+  const W = 900, H = 320, gap = 12, pw = Math.floor((W - 2 * gap) / 3), c = document.createElement('canvas');
+  c.width = W; c.height = H + 18;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  const zC = locSiteZoom(L, pw, 18);
+  const zB = A.prov ? Math.min(locFitZoom(A.prov.bbox, pw, H, 0.92, 12), zC - 2) : Math.max(3, zC - 5);
+  const zA = A.island ? Math.min(locFitZoom(A.island.bbox, pw, H, 0.92, 10), zB - 1) : Math.max(2, zB - 3);
+  const ctr = bb => [(bb[2] + bb[3]) / 2, (bb[0] + bb[1]) / 2];
+  const cA = A.island ? ctr(A.island.bbox) : [L.lon, L.lat], cB = A.prov ? ctr(A.prov.bbox) : [L.lon, L.lat];
+  const en = RP.lang === 'en';
+  let got = 0;
+  // (a) pulau: provinsi diarsir merah
+  let P = await locPanelTiles(g, 0, 0, pw, H, zA, cA[0], cA[1]); got += P.got;
+  if (A.prov && A.prov.rings.length) { locRings(g, P, A.prov.rings); g.fillStyle = 'rgba(214,40,40,.28)'; g.fill('evenodd'); g.strokeStyle = '#d62828'; g.lineWidth = 1.5; g.stroke(); }
+  locDot(g, P.X(L.lon), P.Y(L.lat));
+  locPanelDeco(g, 0, 0, pw, H, zA, cA[1], '(a) ' + (A.island ? (en ? '' : 'Pulau ') + A.island.name + (en ? ' Island' : '') : (en ? 'Regional context' : 'Konteks regional')));
+  // (b) provinsi: batas provinsi + kotak = cakupan panel (c)
+  const ob = pw + gap;
+  P = await locPanelTiles(g, ob, 0, pw, H, zB, cB[0], cB[1]); got += P.got;
+  if (A.prov && A.prov.rings.length) { locRings(g, P, A.prov.rings); g.strokeStyle = '#d62828'; g.lineWidth = 2; g.setLineDash([6, 3]); g.stroke(); g.setLineDash([]); }
+  { const k = Math.pow(2, zC - zB), bw = Math.max(pw / k, 12), bh = Math.max(H / k, 12); /* min. 12 px agar terlihat di sekeliling titik */ g.strokeStyle = '#d62828'; g.lineWidth = 2; g.strokeRect(P.X(L.lon) - bw / 2, P.Y(L.lat) - bh / 2, bw, bh); }
+  locDot(g, P.X(L.lon), P.Y(L.lat));
+  locPanelDeco(g, ob, 0, pw, H, zB, cB[1], '(b) ' + (A.prov && A.prov.name ? (en ? '' : 'Provinsi ') + A.prov.name : (en ? 'Province' : 'Provinsi')));
+  // (c) lokasi
+  const oc = 2 * (pw + gap);
+  P = await locPanelTiles(g, oc, 0, pw, H, zC, L.lon, L.lat); got += P.got;
+  if (L.sw) { g.strokeStyle = '#d62828'; g.lineWidth = 2.5; g.setLineDash([7, 4]); g.strokeRect(P.X(L.sw[0]), P.Y(L.ne[1]), P.X(L.ne[0]) - P.X(L.sw[0]), P.Y(L.sw[1]) - P.Y(L.ne[1])); g.setLineDash([]); }
+  locDot(g, P.X(L.lon), P.Y(L.lat));
+  locPanelDeco(g, oc, 0, pw, H, zC, L.lat, en ? '(c) Study area' : '(c) Area penelitian');
+  g.font = '10.5px sans-serif'; g.fillStyle = '#444'; g.textBaseline = 'middle'; g.textAlign = 'right';
+  g.fillText(en ? 'Tiles & boundaries © OpenStreetMap contributors' : 'Ubin & batas © kontributor OpenStreetMap', W - 2, H + 10); g.textAlign = 'left';
+  if (!got) return null;
+  try { return { url: c.toDataURL('image/png'), island: A.island ? A.island.name : '', prov: A.prov ? A.prov.name : '', provPoly: !!(A.prov && A.prov.rings.length) }; } catch (e) { return null; }
+}
+/* citra satelit area penelitian (Esri World Imagery) */
+async function locSatImage() {
+  const L = locInfo(); if (!L || typeof BASEMAPS === 'undefined') return null;
+  const W = 900, H = 460, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const z = locSiteZoom(L, Math.min(W, H * 1.6), 19);
+  const P = await locPanelTiles(g, 0, 0, W, H, z, L.lon, L.lat, BASEMAPS.sat.layers[0]);
+  if (L.sw) { g.strokeStyle = '#ffd60a'; g.lineWidth = 3; g.setLineDash([9, 5]); g.strokeRect(P.X(L.sw[0]), P.Y(L.ne[1]), P.X(L.ne[0]) - P.X(L.sw[0]), P.Y(L.sw[1]) - P.Y(L.ne[1])); g.setLineDash([]); }
+  locDot(g, P.X(L.lon), P.Y(L.lat));
+  const en = RP.lang === 'en';
+  const attr = en ? 'Imagery © Esri, Maxar, Earthstar Geographics' : 'Citra © Esri, Maxar, Earthstar Geographics';
+  g.font = '11px sans-serif'; const aw = g.measureText(attr).width + 10;
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(W - aw - 4, H - 20, aw, 16); g.fillStyle = '#222'; g.textBaseline = 'middle'; g.fillText(attr, W - aw + 1, H - 12);
+  locPanelDeco(g, 0, 0, W, H, z, L.lat, en ? 'Satellite imagery of the study area' : 'Citra satelit area penelitian');
+  if (!P.got) return null;
+  try { return { url: c.toDataURL('image/jpeg', 0.88), z }; } catch (e) { return null; }
+}
+/* gambar tambahan di bagian Lokasi penelitian */
+function locExtraFigures() {
+  let h = '';
+  const M = RP.locMulti, I = RP.satImg, L = locInfo();
+  if (M) h += rpFig(`<img src="${M.url}" alt="" style="width:100%">`, RL(
+    `Peta lokasi bertingkat: (a) ${M.island ? 'Pulau ' + rpE(M.island) : 'konteks regional'}${M.prov && M.provPoly ? `, Provinsi ${rpE(M.prov)} diarsir merah` : ''}; (b) ${M.prov ? 'Provinsi ' + rpE(M.prov) + (M.provPoly ? ' (garis putus-putus = batas provinsi)' : '') : 'tingkat provinsi'}, kotak merah = cakupan panel (c); (c) area yang dianalisis${L && L.sw ? ' (garis putus-putus)' : ''}. Titik merah = titik pusat. Ubin dan batas administrasi © kontributor OpenStreetMap (Nominatim/Overpass API).`,
+    `Multi-scale location map: (a) ${M.island ? rpE(M.island) + ' Island' : 'regional context'}${M.prov && M.provPoly ? `, with ${rpE(M.prov)} Province shaded red` : ''}; (b) ${M.prov ? rpE(M.prov) + ' Province' + (M.provPoly ? ' (dashed line = provincial boundary)' : '') : 'provincial level'}, red box = extent of panel (c); (c) analysed area${L && L.sw ? ' (dashed outline)' : ''}. Red dot = centre point. Tiles and administrative boundaries © OpenStreetMap contributors (Nominatim/Overpass API).`));
+  if (I) h += rpFig(`<img src="${I.url}" alt="" style="width:100%">`, RL(
+    `Citra satelit area penelitian${L && L.sw ? ' (garis putus-putus kuning = area yang dianalisis)' : ''}; titik merah = titik pusat. Citra © Esri, Maxar, Earthstar Geographics (World Imagery), diakses ${new Date().toLocaleDateString('id-ID')}; tanggal perekaman citra dapat berbeda antarlokasi.`,
+    `Satellite imagery of the study area${L && L.sw ? ' (yellow dashed line = analysed area)' : ''}; red dot = centre point. Imagery © Esri, Maxar, Earthstar Geographics (World Imagery), accessed ${new Date().toLocaleDateString('en-GB')}; acquisition dates may vary by location.`));
+  return h;
+}

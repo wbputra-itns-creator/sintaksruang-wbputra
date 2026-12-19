@@ -15,6 +15,23 @@ Hasil analisis SintaksRuang dipakai di tugas, skripsi, dan artikel ilmiah. Angka
 
 Isi parameter mengikuti **bahasa antarmuka** saat tombol diklik (ID atau EN).
 
+### 1a. Gambar dasar untuk depthmapX (sejak 1.20.0)
+
+*File → Ekspor → Gambar dasar untuk depthmapX (ZIP berisi DXF)…* mengunduh `<nama>_depthmapx.zip` agar analisis bisa **diulang atau dibandingkan di depthmapX dengan sumber data yang sama persis**. depthmapX memasukkan semua layer DXF ke satu *drawing* dan memakai semua layer yang tampil saat *Convert Drawing Map*, jadi paket berisi DXF terpisah per analisis:
+
+| File | Isi |
+|---|---|
+| `<nama>_semua_layer.dxf` | semua layer gambar dasar dengan nama layer asli (termasuk layer tersembunyi/Abaikan) |
+| `<nama>_vga_dinding.dxf` | garis dinding/penghalang (layer berperan Dinding yang tampil) untuk VGA dan isovist |
+| `<nama>_axial.dxf` | garis axial yang dianalisis (peta axial terakhir), atau layer Axial yang tampil |
+| `<nama>_segmen.dxf` | garis peta segmen **persis seperti yang dianalisis** (sesudah penggabungan potongan jalan segaris/hapus stub) |
+| `<nama>_unlinks.txt`, `<nama>_links.txt` | unlink/link untuk `depthmapXcli -m LINK -lf` (dipisah tab, dengan baris judul) |
+| `BACA_SAYA.txt` | sumber data (OSM: pusat, kotak, petak, tanggal), titik asal & rumus proyeksi, daftar layer dan perannya, langkah depthmapX GUI, perintah depthmapXcli dengan pengaturan analisis terakhir |
+
+Koordinat DXF = koordinat denah di aplikasi (meter untuk OSM). Format R12 ASCII, entitas LINE.
+
+**Uji dengan depthmapXcli asli (0.10.0, dibangun dari kode sumber SpaceGroupUCL/depthmapX):** paket dari contoh *jaringan jalan* (25 garis axial, 107 segmen) dan peta OSM tiruan 1.000 m (40 segmen) diimpor (`IMPORT` → `MAPCONVERT -co axial` / `-co segment` → `AXIAL -xa n,3` / `SEGMENT -st tulip -stb 1024 -sic -srt metric`), lalu dibandingkan per garis lewat koordinat: 26/26 kolom axial dan 15/15 kolom segmen sama dengan hasil aplikasi (selisih relatif terbesar 1,1 × 10⁻⁶ pada *Angular Connectivity*, akibat pembulatan koordinat DXF ke 10⁻⁶).
+
 ## 2. Isi baris parameter
 
 Contoh dari VGA denah galeri:

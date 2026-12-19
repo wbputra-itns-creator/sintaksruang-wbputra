@@ -106,6 +106,7 @@ Modul antarmuka di `dev/src/`:
 | `app24_explain.js` | *Jelaskan nilai ini*: cincin kedalaman, hitungan langkah demi langkah, dan cek terhadap nilai peta untuk satu sel/garis/segmen (lihat `docs/JELASKAN_NILAI.md`) |
 | `app25_autosave.js` | simpan otomatis proyek di browser (IndexedDB) dan tawaran memulihkan |
 | `app26_validasi.js`, `validasi_data.js` | Bantuan → Validasi dengan depthmapX: tabel selisih, penyebab, toleransi, uji ulang di browser, CSV depthmapX pengguna |
+| `app27_dxfdasar.js` | ekspor *Gambar dasar untuk depthmapX*: ZIP berisi DXF terpisah (VGA, axial, segmen), unlink/link, BACA_SAYA (lihat `docs/EKSPOR.md` 1a) |
 | `app22_log.js` | *Log aplikasi*: riwayat perintah, durasi HH:MM:SS, jeda layar, ekspor CSV/JSON, lampiran laporan (lihat `docs/LOG_APLIKASI.md`) |
 
 ## Mengunggah ke GitHub

@@ -10,11 +10,13 @@ Fitur ini (sejak SintaksRuang 1.2; pemilih area berbentuk kotak tetap sejak 1.3.
    - ketik koordinat `lintang, bujur` di kotak cari (mis. `-6.921846, 107.607083`, atau `-6,921846 107,607083` dengan koma desimal), atau isi kolom **Lintang (lat)** dan **Bujur (lon)**;
    - klik **📍 Lokasi saya**;
    - **klik peta**: titik yang diklik menjadi pusat. Seret peta untuk menggeser (tidak mengubah pusat), roda mouse/cubit/tombol +/− untuk zoom.
-3. Atur **Lebar area (m)**, atau klik pilihan cepat **300 m · 500 m · 1.000 m · 2.000 m**.
+3. Atur **Lebar area (m)**, atau klik pilihan cepat **300 m · 500 m · 1.000 m · 2.000 m · 5.000 m · 10.000 m**.
 
    Area impor selalu berupa **kotak L × L meter** yang berpusat di titik tersebut (radius dari pusat = L ÷ 2), digambar sebagai **kotak oranye** dengan label ukurannya. Batasnya sama dengan cad.iclass.id:
-   - minimum 50 m, maksimum **2.000 × 2.000 m** per pengambilan;
+   - minimum 50 m, maksimum **10.000 × 10.000 m** (sejak 1.20.0; sebelumnya 2.000 m);
+   - area **lebih dari 2.000 m diunduh bertahap** per petak ±2.000 m (lihat bagian *Unduh bertahap untuk wilayah luas*);
    - di pusat kota yang padat disarankan **≤ 1.000 m** bila bangunan ikut diambil, supaya cepat;
+   - **bangunan untuk area lebih dari 4.000 × 4.000 m tidak disarankan**: aplikasi menampilkan peringatan risiko browser *nge-lag* atau *hang*, tetapi keputusan tetap di tangan pengguna;
    - server OpenStreetMap gratis untuk pemakaian wajar, jadi hindari mengambil area besar berulang-ulang.
 
    | Lebar | Cocok untuk |
@@ -22,6 +24,7 @@ Fitur ini (sejak SintaksRuang 1.2; pemilih area berbentuk kotak tetap sejak 1.3.
    | 300–500 m | satu blok/kawasan kecil: VGA ruang luar, isovist, axial kawasan |
    | 1.000 m | lingkungan: analisis segmen R400–R800 |
    | 2.000 m | kawasan kota, area studi UPM (±1–2 km dari tapak); ambil jalan saja bila bangunan tidak diperlukan |
+   | 5.000–10.000 m | jaringan jalan skala kota: analisis segmen R2000–R10000/n; **jalan saja** |
 
    **Efek tepi:** segmen di dekat batas kotak kehilangan sebagian jaringannya, sehingga nilai radius besar (n, R2000) di tepi terlalu rendah. Ambil area lebih luas dari tapak yang dianalisis, lalu bahas hasil di bagian tengah.
 
@@ -81,6 +84,27 @@ Peta OSM yang sudah disisipkan tetap ada di panel 1 sebagai layer gambar. Untuk 
 3. Untuk sesi lain (besok, komputer lain): **Simpan proyek** (`.srproj.json`). File ini menyimpan gambar OSM beserta semua hasil analisis dan bisa dibuka tanpa internet. Bisa juga diekspor sebagai DXF.
 
 Menjalankan ulang analisis yang sama dengan pengaturan lain akan **mengganti** layer lama (satu layer per jenis). Simpan proyek atau ekspor CSV dulu bila hasil lama masih diperlukan.
+
+## Unduh bertahap untuk wilayah luas (sejak 1.20.0)
+
+Batas 2.000 m sebelum versi 1.20.0 adalah **batas yang dibuat aplikasi**, bukan batas OpenStreetMap. Server Overpass membatasi **beban** satu permintaan (waktu proses ±180 detik dan memori ±512 MB per kueri) serta pemakaian wajar (kurang dari ±10.000 kueri dan ±1 GB data per hari, dan hanya beberapa kueri bersamaan per komputer). Area luas yang padat akan gagal bila diminta sekaligus. Karena itu area besar dipecah:
+
+| Lebar | Petak | Ukuran petak |
+|---|---|---|
+| ≤ 2.000 m | 1 (seperti sebelumnya) | — |
+| 2.001–4.000 m | 2 × 2 = 4 | ±1.000–2.000 m |
+| 5.000 m | 3 × 3 = 9 | ±1.667 m |
+| 10.000 m | 5 × 5 = 25 | 2.000 m |
+
+1. **Grid petak** tampil sebagai garis tipis di dalam kotak oranye, dengan jumlah petak dan perkiraan kasar lama unduhan.
+2. Setiap petak diunduh seperti satu area biasa (jalan satu kueri; bangunan/air/taman per sub-petak ±700 m; server cadangan, hedging, dan pemecahan otomatis tetap berlaku). Paling banyak 2 kueri bersamaan, dengan **jeda 1 detik** antarkueri agar sopan terhadap server gratis.
+3. **Tanpa garis ganda, tanpa celah.** OpenStreetMap mengirim setiap jalan secara utuh (`out geom`), juga bila jalan itu melewati tepi petak. Jalan yang sama dari dua petak dikenali dari tipe + ID OSM dan disimpan sekali. Pemotongan dilakukan sekali di tepi kotak besar, bukan di tepi petak. Uji e2e memastikan hasil 4.000 m sekali ambil = hasil 2 × 2 petak (jumlah garis dan panjang total per layer sama persis).
+4. **Progres per petak** di jendela proses: abu-abu = antre, kuning = sedang diunduh, hijau = selesai, merah = gagal, plus tulisan *Petak 7/25 selesai*.
+5. **Lanjutkan bila gagal.** Bila sebagian petak gagal di semua server, peta *tidak* disisipkan setengah jadi. Pesan menyebut petak yang gagal; bagian yang berhasil disimpan sementara di memori browser. Klik **Sisipkan ke denah** lagi (jangan muat ulang halaman) dan hanya bagian yang gagal yang diunduh ulang.
+6. **Tercatat untuk publikasi:** laporan, bagian Metode, dan baris parameter ekspor menyebut "diunduh bertahap N petak ±… m".
+7. **Proyeksi.** Koordinat tetap diproyeksikan dari satu titik pusat. Pada jarak 5 km dari pusat, salah skala proyeksi ekuirektangular lokal < 0,02 %.
+
+**Bangunan untuk area > 4.000 m.** Kota padat bisa memiliki ratusan ribu poligon bangunan dalam 10 × 10 km. Unduhan menjadi sangat lama dan browser berisiko *nge-lag*, *hang*, atau tab tertutup karena kehabisan memori. Aplikasi menampilkan peringatan merah di jendela pemilih area dan dialog konfirmasi (*Batal* · *Tetap unduh bangunan* · *Unduh tanpa bangunan*). VGA dan isovist juga tidak praktis di skala ini; untuk analisis segmen/axial skala kota, jaringan jalan saja sudah cukup.
 
 ## Hal yang perlu diperhatikan
 
