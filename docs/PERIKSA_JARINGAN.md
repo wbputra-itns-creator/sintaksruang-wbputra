@@ -108,9 +108,9 @@ Data OSM memotong jalan berkelok menjadi banyak garis pendek. Titik tempat dua p
 
 \* **Perkiraan aplikasi, bukan data OSM.** Tag `highway` menyatakan fungsi jalan, bukan lebarnya, dan padanan dengan fungsi jalan Indonesia juga perkiraan. Angka simpangan bisa diubah di tabel panel (disimpan di perangkat). Bila jalan punya tag OSM `width` (meter), **setengah lebar terukur** itu yang dipakai. Bila satu rantai potongan mencakup dua kelas, dipakai simpangan terkecil.
 
-Di peta: **titik oranye penuh** = titik semu yang akan hilang; **lingkaran oranye kosong** = belokan nyata (lebih besar dari simpangan) yang tetap menjadi batas garis. Pada pratinjau, garis asli yang diganti digambar **oranye putus-putus** di bawah garis hijau hasil.
+Di peta: **titik oranye** = titik semu yang bisa digabung (saran) dan akan hilang. **Belokan nyata** (lebih besar dari simpangan) tetap menjadi batas garis tetapi **tidak ditandai** secara bawaan, karena garisnya tetap tersambung. Centang **Tampilkan juga belokan nyata** untuk melihatnya sebagai lingkaran abu-abu kecil (pilihan ini disimpan di peramban). Pada pratinjau, garis asli yang diganti digambar **oranye putus-putus** di bawah garis hijau hasil.
 
-**Sisa titik semu setelah digabung itu wajar.** Belokan yang lebih besar dari simpangan memang menghalangi pandangan, jadi setiap potongannya tetap satu garis axial dan tetap tersambung ujung ke ujung ke garis sebelahnya. Keterhubungan jalan tidak hilang. Tabel per kelas memperlihatkan bahwa semua layer diperlakukan dengan aturan yang sama.
+**Sisa titik semu setelah digabung itu wajar.** Belokan yang lebih besar dari simpangan memang menghalangi pandangan, jadi setiap potongannya tetap satu garis axial dan tetap tersambung ujung ke ujung ke garis sebelahnya. Keterhubungan jalan tidak hilang. Karena itu, setelah **Terapkan perbaikan** pesan "Tidak ada yang perlu dirapikan" bisa muncul walau masih ada titik semu: sisanya adalah belokan yang tersambung, bukan celah. "Pilih yang tersambung" akan menyatakan semua garis itu tersambung. Tabel per kelas memperlihatkan bahwa semua layer diperlakukan dengan aturan yang sama.
 
 Nilai simpangan yang dipakai (per kelas) dan pernyataan bahwa nilainya asumsi tercatat di bab **Kesiapan data jaringan** pada laporan, sehingga bisa dikutip di metode penelitian.
 

@@ -108,6 +108,7 @@ Modul antarmuka di `dev/src/`:
 | `app26_validasi.js`, `validasi_data.js` | Bantuan → Validasi dengan depthmapX: tabel selisih, penyebab, toleransi, uji ulang di browser, CSV depthmapX pengguna |
 | `app27_dxfdasar.js` | ekspor *Gambar dasar untuk depthmapX*: ZIP berisi DXF terpisah (VGA, axial, segmen), unlink/link, BACA_SAYA (lihat `docs/EKSPOR.md` 1a) |
 | `app22_log.js` | *Log aplikasi*: riwayat perintah, durasi HH:MM:SS, jeda layar, ekspor CSV/JSON, lampiran laporan (lihat `docs/LOG_APLIKASI.md`) |
+| `app31_benchmark.js` | *Benchmark durasi*: ulangan analisis, median dan kuartil, ekspor CSV (lihat `docs/BENCHMARK.md`) |
 
 ## Mengunggah ke GitHub
 
@@ -216,6 +217,7 @@ Dokumen pendukung:
 | [`docs/PERIKSA_JARINGAN.md`](docs/PERIKSA_JARINGAN.md) | periksa & rapikan jaringan garis (celah, jembatan, kelompok terpisah) sebelum analisis |
 | [`docs/PETA_SATELIT_SIRKULASI.md`](docs/PETA_SATELIT_SIRKULASI.md) | peta latar satelit dan menambah garis sirkulasi (gang, jalan setapak) yang belum ada di OSM |
 | [`docs/LOG_APLIKASI.md`](docs/LOG_APLIKASI.md) | log aplikasi: riwayat perintah dan durasi, ekspor, protokol uji kinerja untuk artikel |
+| [`docs/BENCHMARK.md`](docs/BENCHMARK.md) | benchmark durasi analisis: arti kolom, cara pakai untuk artikel, bukti, keterbatasan |
 | [`docs/KESESUAIAN_DEPTHMAPX.md`](docs/KESESUAIAN_DEPTHMAPX.md) | laporan kesesuaian angka dan fitur |
 | [`docs/VALIDASI_TAHAP_B.md`](docs/VALIDASI_TAHAP_B.md) | validasi ulang dengan depthmapXcli 0.8.0 dan 0.10.0 (1.17.0): tabel selisih, penyebab, dan toleransi untuk artikel |
 | [`docs/JELASKAN_NILAI.md`](docs/JELASKAN_NILAI.md) | fitur *Jelaskan nilai ini* (rumus, cara kerja, validasi) dan simpan otomatis (1.18.0) |

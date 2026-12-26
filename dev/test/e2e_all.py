@@ -2100,7 +2100,7 @@ async def sc_netmerge(b, t):
     r = await page.evaluate("[NET.R.pseudo, $('#netMergeEps').value, NET.mp.total, NET.mp.n, NET.mp.cls, Object.fromEntries([...NET.mp.byC].map(([k, o]) => [k, [o.n, o.total]]))]")
     t.check(r[0] == 7 and r[1] == '3' and r[2] == 7 and r[3] == 4 and r[4] and r[5] == {'lingkungan': [2, 4], 'arteri': [1, 1], 'pejalan': [0, 1], 'w': [1, 1]}, f'saran per kelas {r}')
     hint = await page.inner_text('#netMergeHint')
-    t.check('Titik oranye penuh' in hint and 'Perkiraan aplikasi' in hint and 'Lebar terukur dari OSM' in hint, 'tabel kelas / catatan perkiraan tidak tampil')
+    t.check('Titik oranye = titik semu yang bisa digabung' in hint and 'Perkiraan aplikasi' in hint and 'Lebar terukur dari OSM' in hint, 'tabel kelas / catatan perkiraan tidak tampil')
     t.check('4 dari 7 titik semu masih bisa diluruskan' in await page.inner_text('#netStatus'), 'status tanpa jumlah saran')
     # ubah simpangan kelas pejalan → 5 m: titik pejalan ikut digabung, disimpan di perangkat
     await page.fill('#netMergeHint input[data-cls="pejalan"]', '5'); await page.press('#netMergeHint input[data-cls="pejalan"]', 'Enter')
@@ -2120,6 +2120,28 @@ async def sc_netmerge(b, t):
     r = await page.evaluate("[NET.mp && NET.mp.total, NET.mp && NET.mp.n, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).map(l => l.cls).sort().join(','), S.osmW.size]")
     t.check(r[0] == 2 and r[1] == 0 and r[2] == 'arteri,lingkungan,pejalan' and r[3] >= 2, f'setelah gabung {r}')
     t.check('belokan nyata' in await page.inner_text('#netStatus'), 'sisa titik semu tidak dijelaskan sebagai belokan nyata')
+    # 1.25.1: setelah diterapkan tidak ada lagi titik oranye; belokan nyata tersembunyi, bisa ditampilkan abu-abu
+    async def map_px(rgb, tol=18):
+        box = await page.evaluate("(() => { const c = $('#map'); const r = c.getBoundingClientRect(); const p = $('#netPanel'); const q = p ? p.getBoundingClientRect() : { left: 1e9 }; return [r.left, r.top, Math.min(r.right, q.left), r.bottom]; })()")
+        im = Image.open(io.BytesIO(await page.screenshot())).convert('RGB'); px = im.load(); n = 0
+        for y in range(int(box[1]) + 60, int(box[3]) - 70):
+            for x in range(int(box[0]) + 5, int(box[2]) - 5):
+                c = px[x, y]
+                if abs(c[0] - rgb[0]) < tol and abs(c[1] - rgb[1]) < tol and abs(c[2] - rgb[2]) < tol:
+                    # hanya titik bulat: tetangga kiri-kanan dan atas-bawah juga berwarna sama
+                    n += 1 if (y > 0 and x > 0 and all(abs(px[x + dx, y + dy][0] - rgb[0]) < tol and abs(px[x + dx, y + dy][1] - rgb[1]) < tol for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2)))) else 0
+        return n
+    t.check(await map_px((0xf7, 0x67, 0x07)) < 10, 'titik oranye masih tampil setelah diterapkan')
+    grey0 = await map_px((0xad, 0xb5, 0xbd), 30)
+    hint = await page.inner_text('#netMergeHint')
+    t.check('bukan celah dan tidak perlu diperbaiki' in hint, 'penjelasan "tidak ada lagi yang bisa digabung" tidak tampil')
+    await page.click('#netApply'); await page.wait_for_timeout(200)
+    t.check('belokan jalan yang tetap tersambung, bukan celah' in await page.inner_text('body'), 'pesan "tidak ada yang perlu dirapikan" tanpa penjelasan belokan')
+    await page.check('#netShowBends'); await page.wait_for_timeout(250)
+    t.check(await page.evaluate("localStorage.getItem('sr_net_bends')") == 'on', 'centang tampilkan belokan tidak tersimpan')
+    grey1 = await map_px((0xad, 0xb5, 0xbd), 30)
+    t.check(grey1 > grey0, f'belokan abu-abu tidak tergambar ({grey0} -> {grey1})')
+    await page.evaluate("localStorage.removeItem('sr_net_bends')")
     # laporan mencatat asumsi simpangan per kelas
     rep = await page.evaluate("reportBuild(rpOpts(), {}, 'id')")
     t.check('Simpangan per kelas jalan' in rep and 'bukan data OpenStreetMap' in rep, 'laporan tanpa asumsi simpangan per kelas')
@@ -2349,6 +2371,76 @@ async def sc_selconn(b, t):
     t.fail += page.errs; await page.close()
 
 
+async def sc_benchmark(b, t):
+    page = await new_page(b)
+    await page.evaluate("localStorage.removeItem('sr_bench_v1'); BN.rows = []; 0")
+    # 0. kuartil tipe 7 (= QUARTILE.INC Excel, quantile() R)
+    q = await page.evaluate("BN.stats([7, 1, 3, 10, 4])")
+    t.check(q == {'n': 5, 'med': 4, 'q1': 3, 'q3': 7, 'min': 1, 'max': 10} and await page.evaluate("BN.quantile([1,2,3,4], 0.25)") == 1.75, f'kuartil {q}')
+    # 1. peta dari berkas DXF; analisis biasa menampilkan "Selesai dalam X detik"
+    await page.evaluate("(async () => { const x = await (await fetch('contoh/jaringan-jalan-axial.dxf')).text(); await openFile(new File([x], '=uji,peta.dxf')); })()"); await idle(page); await page.wait_for_timeout(500)
+    await page.evaluate("$('#axChoiceMode').value = 'official'; (runAxial(), 0)"); await idle(page); await page.wait_for_timeout(400)
+    t.check(re.search(r'Selesai dalam \d+,\d+ detik', await page.inner_text('#statusMsg')) is not None, 'pesan Selesai dalam X detik: ' + await page.inner_text('#statusMsg'))
+    HASH = "(M) => [...M.attrs].map(([n, a]) => [n, Array.from(a, v => Number.isNaN(v) ? null : v)])"
+    ref = await page.evaluate(f"({HASH})(S.axial)")
+    # 2. penundaan yang diketahui di setiap tahap harus muncul di kolom yang tepat
+    await page.evaluate("""(() => { window.__w = ms => { const z = performance.now(); while (performance.now() - z < ms); };
+      const a = parsePlanText, g = Geo.axialGraph, r = refreshAll; window.__orig = [a, g, r];
+      parsePlanText = (...x) => { if (BT.bench) __w(70); return a(...x); }; Geo.axialGraph = (...x) => { if (BT.bench) __w(110); return g(...x); }; refreshAll = () => { if (BT.bench) __w(90); return r(); };
+      const el = document.getElementById('worker-src'); window.__src = el.textContent;
+      el.textContent = el.textContent.replace("let rep = 0;", "let rep = 0; { const z = performance.now(); while (performance.now() - z < 50); }").replace("const res = task.run(ctx, m.from, m.to, progress);", "{ const z = performance.now(); while (performance.now() - z < 130); } const res = task.run(ctx, m.from, m.to, progress);");
+      Pool.workers.forEach(w => w.terminate()); Pool.workers = []; Pool.url = null; })()""")
+    await page.click('#btnBench'); await page.wait_for_selector('#benchModal:not([hidden])')
+    t.check(await page.is_checked('[data-bnk=axial]') and await page.is_disabled('[data-bnk=vga]'), 'pilihan awal dialog')
+    await page.fill('#bnReps', '3'); await page.uncheck('#bnMem')
+    before = await page.evaluate(f"[({HASH})(S.axial), S.active, JSON.stringify(S.disp), S.runs.length]")
+    await page.click('#bnRun'); await page.wait_for_function('!BN.running', timeout=60000)
+    R = await page.evaluate('BN.rows')
+    t.check([r['ulangan_ke'] for r in R] == [0, 1, 2, 3] and [r['pemanasan'] for r in R] == ['ya', 'tidak', 'tidak', 'tidak'] and all(r['status'] == 'selesai' for r in R), f'baris ulangan {[(r["ulangan_ke"], r["status"], r["pesan_error"]) for r in R]}')
+    for r in R[1:]:
+        for k, d in (('impor_ms', 70), ('graf_ms', 110), ('hitung_ms', 130), ('tampil_ms', 90), ('kirim_ms', 50)):
+            t.check(d <= r[k] < d + 60, f'{k} = {r[k]}, seharusnya sedikit di atas {d}')
+        s = sum(r[k] for k in ('impor_ms', 'graf_ms', 'hitung_ms', 'tampil_ms', 'kirim_ms', 'lain_ms'))
+        t.check(abs(s - r['total_ms']) < 0.01 and 0 <= r['lain_ms'] < 40, f'jumlah tahap {s} vs total {r["total_ms"]}, lain {r["lain_ms"]}')
+    t.note('tahap (ms) ' + '/'.join(str(round(R[1][k])) for k in ('impor_ms', 'graf_ms', 'hitung_ms', 'tampil_ms', 'kirim_ms')))
+    after = await page.evaluate(f"[({HASH})(S.axial), S.active, JSON.stringify(S.disp), S.runs.length]")
+    t.check(before == after and after[0] == ref, 'peta/hasil pengguna berubah oleh benchmark')
+    # 3. CSV: 26 kolom, urutan tetap, nama berkas yang berawalan = dan berisi koma aman
+    await page.click('#bnCsv'); await page.wait_for_timeout(150)
+    dl = await page.evaluate("window.__dl.filter(d => /benchmark/.test(d[0]))"); csvt = await page.evaluate('BN.csv(BN.rows)')
+    import csv as _csv
+    C = list(_csv.reader(io.StringIO(csvt.lstrip('\ufeff'))))
+    t.check(len(dl) == 1 and ','.join(C[0]) == 'run_id,waktu_iso,versi_aplikasi,nama_peta,jenis_analisis,radius,parameter,mode_kompatibilitas,jumlah_elemen,ulangan_ke,pemanasan,impor_ms,graf_ms,hitung_ms,tampil_ms,total_ms,memori_mb,status,pesan_error,peramban,sistem_operasi,jumlah_core,kirim_ms,lain_ms,hitung_cpu_ms,jumlah_worker', 'judul kolom CSV')
+    t.check(len(C) == 5 and all(len(r) == 26 for r in C) and C[1][3] == "'=uji,peta.dxf" and C[1][16] == '' and 'peta_diubah=tidak' in C[1][6], f'isi CSV {C[1]}')
+    # 4. gagal di ulangan ke-2: ulangan sebelumnya tetap ada, analisis lain tetap jalan
+    await page.evaluate("[parsePlanText, Geo.axialGraph, refreshAll] = __orig; document.getElementById('worker-src').textContent = __src; Pool.workers.forEach(w => w.terminate()); Pool.workers = []; Pool.url = null; BN.rows = []; window.__n = 0; const g = Geo.axialGraph; Geo.axialGraph = (...x) => { if (BT.bench && ++__n === 3) throw new Error('galat uji'); return g(...x); }; window.__g = g; BN.cfg.kinds = ['axial', 'segmen']; BN.cfg.reps = 2; 0")
+    await page.evaluate('BN.run()'); r = await page.evaluate("BN.rows.map(r => [r.jenis_analisis, r.ulangan_ke, r.status, r.pesan_error])")
+    t.check([x[2] for x in r] == ['selesai', 'selesai', 'gagal', 'selesai', 'selesai', 'selesai'] and 'galat uji' in r[2][3], f'ulangan gagal {r}')
+    # 5. dibatalkan di tengah hitungan
+    await page.evaluate("Geo.axialGraph = __g; BN.rows = []; BN.cfg.kinds = ['axial']; BN.cfg.reps = 50; const o = BN.once; window.__o = o; let c = 0; BN.once = function (...a) { if (++c === 3) setTimeout(() => BN.cancel(), 0); return o.apply(this, a); }; 0")
+    await page.evaluate('BN.run()'); r = await page.evaluate("[BN.rows.map(r => r.status), S.busy, BN.running, localStorage.getItem('sr_bench_v1').length > 10]")
+    t.check(r[0][:2] == ['selesai', 'selesai'] and len(r[0]) <= 4 and r[1:] == [False, False, True], f'pembatalan {r}')
+    # 6. tab tersembunyi → terganggu, tidak masuk ringkasan
+    await page.evaluate("BN.once = __o; BN.rows = []; BN.cfg.reps = 1; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); 0")
+    await page.evaluate('BN.run()'); await page.evaluate('delete document.hidden; 0')
+    t.check(await page.evaluate("[BN.rows.map(r => r.status), BN.valid(BN.rows).length]") == [['terganggu', 'terganggu'], 0], 'tab tersembunyi')
+    # 7. semua analisis pada denah galeri: isi hasil ulangan = hasil analisis biasa; step depth dan agen memakai pilihan pengguna
+    await page.evaluate("BN.close(); resetAll(); loadSample('gallery')"); await page.evaluate("changeGrid(1); fillAt(20, 12, true); $('#vgaIso').checked = true; $('#agSpeed').value = '0'; $('#agSteps').value = '500'; (runVGA(), 0)"); await idle(page); await page.wait_for_timeout(1300)
+    await page.evaluate("S.sel.clear(); S.sel.add(40); (vgaStepDepth('metric'), 0)"); await idle(page); await page.wait_for_timeout(200)
+    await page.evaluate("(startAgents(), 0)"); await page.wait_for_function('!S.agents'); await page.wait_for_timeout(500)
+    msg = await page.inner_text('#statusMsg'); t.check('Selesai dalam' in msg and 'Hitungan agen saja' in msg, 'pesan agen: ' + msg)
+    r = await page.evaluate("""(async () => { const ref = new Map([...S.vga.attrs].map(([n, a]) => [n, Array.from(a)])), bad = [], seen = []; const o = BN.row;
+      BN.row = function (k, c, i, r) { for (const [n, a] of S.vga.attrs) { seen.push(n); const b = ref.get(n); if (!b || !b.every((v, j) => Object.is(v, a[j]))) bad.push(k + ':' + n); } return o.call(this, k, c, i, r); };
+      BN.rows = []; BN.cfg.reps = 1; BN.cfg.step = 'vga:metric'; BN.cfg.kinds = ['vga', 'step_depth', 'agen']; BN.cfg.touched = true; BN.open(); await BN.run(); BN.row = o; return [bad, new Set(seen).size, BN.rows.map(r => [r.status, r.impor_ms, r.jumlah_worker, r.pesan_error]), [...S.sel]]; })()""")
+    t.check(not r[0] and r[1] >= 24 and all(x[0] == 'selesai' and x[1] == '' for x in r[2]) and r[3] == [40], f'hasil di dalam benchmark {r}')
+    # 8. bahasa Inggris + data tetap ada setelah halaman dimuat ulang
+    await page.evaluate("BN.close(); i18nSet('en')"); await page.wait_for_timeout(200); await page.evaluate('BN.open()')
+    x = await page.inner_text('#bnBox'); t.check('Quartile 1' in x and 'Computation' in x and 'Start benchmark' in x and 'Export CSV' in x, 'dialog EN')
+    await page.evaluate("BN.close(); i18nSet('id')"); await page.reload(); await page.wait_for_timeout(500)
+    t.check(await page.evaluate('BN.rows.length') == 6, 'data setelah muat ulang')
+    t.fail += page.errs; await page.close()
+
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -2367,6 +2459,7 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Pilih garis tersambung (pilihan kecil, sambungkan, hapus, undo)', sc_selconn),
              ('Peta satelit + garis sirkulasi tambahan (snap, belah, segmen, undo, laporan)', sc_sirkulasi),
              ('Log aplikasi (durasi, jeda layar, ditolak, ekspor, laporan)', sc_log),
+             ('Benchmark durasi (tahap, CSV, gagal, batal, tersembunyi, EN)', sc_benchmark),
              ('Ganti jenis/layer garis dari panel Terpilih', sc_relayer),
              ('Koordinat lokasi penelitian di laporan (otomatis, manual, UTM, peta lokasi)', sc_lokasi),
              ('Jelaskan nilai ini + simpan otomatis', sc_explain),

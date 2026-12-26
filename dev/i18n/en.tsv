@@ -2574,3 +2574,15 @@ bd3qx614cjqye	Connect = add one straight line across the shortest gap to the mai
 9fd0w948de1t	Everything connected
 wel60412g5g40	don't show again (the buttons stay in the Selected panel)
 =Garis sambungan kelompok dibatalkan.	Component connection line undone.
+1s1tbcb2gfiqy	No more pseudo-nodes can be merged with this deviation. The remaining {0} pseudo-nodes are street bends that stay connected end to end: they are not gaps and need no repair.
+d3gdlz1ob7wa0	Orange dot = pseudo-node that can be merged (suggestion). Real bends are not marked because the lines stay connected.
+5z8dvz4c5zjz	Also show real bends (small grey rings)
+mwzdetewt51o	{0} of {1} pseudo-nodes can still be straightened with deviation {2} {3} (orange dots on the map).
+17vaoku1dp94b9	The remaining {0} pseudo-nodes are street bends that stay connected, not gaps.
+=Selesai dalam {0} detik.	Finished in {0} seconds.
+=Hitungan agen saja {0} detik; selebihnya animasi dan persiapan.	Agent computation alone took {0} seconds; the rest is animation and preparation.
+=VGA selesai: {0} sel (perkiraan ± {1}).	VGA finished: {0} cells (estimate ± {1}).
+=Ukur durasi analisis berulang kali (untuk artikel), lalu ekspor CSV	Time an analysis repeatedly (for papers), then export CSV
+=Benchmark durasi analisis…	Analysis duration benchmark…
+=Benchmark durasi analisis	Analysis duration benchmark
+=Ulangi analisis beberapa kali, lihat median dan kuartil, ekspor CSV	Repeat an analysis, see median and quartiles, export CSV

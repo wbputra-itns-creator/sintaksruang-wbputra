@@ -1357,17 +1357,24 @@ const Tasks = { vis: VisTask, vga: VgaTask, iso: IsoTask, axial: AxialTask, seg:
 
 /* ---------- protokol pesan ---------- */
 if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && self instanceof WorkerGlobalScope) {
-  let ctx = null, task = null;
+  let ctx = null, task = null, quiet = false;
   self.onmessage = (e) => {
-    const m = e.data;
+    const m = e.data;   // isi pesan dibongkar di sini, SEBELUM jam dimulai: termasuk waktu kirim, bukan waktu hitung
     try {
+      /* calc = lama hitungan murni di worker ini (ms, performance.now()), dipakai pencatat durasi (Trace, app1_core.js).
+         quiet = true (mode benchmark): laporan kemajuan dimatikan. Bila tidak, lama mengirim laporan dikurangkan. */
       if (m.cmd === 'init') {
-        task = Tasks[m.task]; ctx = task.init(m.data);
-        self.postMessage({ cmd: 'ready', job: m.job });
+        const t0 = performance.now();
+        quiet = !!m.quiet; task = Tasks[m.task]; ctx = task.init(m.data);
+        self.postMessage({ cmd: 'ready', job: m.job, calc: performance.now() - t0 });
       } else if (m.cmd === 'run') {
-        const res = task.run(ctx, m.from, m.to, (done) => self.postMessage({ cmd: 'progress', job: m.job, from: m.from, done }));
+        let rep = 0;
+        const progress = quiet ? null : (done) => { const p0 = performance.now(); self.postMessage({ cmd: 'progress', job: m.job, from: m.from, done }); rep += performance.now() - p0; };
+        const t0 = performance.now();
+        const res = task.run(ctx, m.from, m.to, progress);
+        const calc = performance.now() - t0 - rep;
         const tr = res._transfer || []; delete res._transfer;
-        self.postMessage({ cmd: 'result', job: m.job, from: m.from, to: m.to, res }, tr);
+        self.postMessage({ cmd: 'result', job: m.job, from: m.from, to: m.to, res, calc }, tr);
       }
     } catch (err) {
       self.postMessage({ cmd: 'error', job: m.job, message: String(err && err.stack || err) });

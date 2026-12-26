@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.26.0';
 const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
@@ -57,6 +57,7 @@ function parseRadii(str, allowFloat) {
 
 /* ---------- toast & status ---------- */
 function toast(msg, kind, ms) {
+  if (BT.bench) { if (kind === 'err' || kind === 'warn' || !BT.msg) BT.msg = msg; return; }   // mode benchmark: tanpa pesan di layar
   const el = document.createElement('div');
   el.className = 'toast' + (kind ? ' ' + kind : '');
   el.textContent = msg;
@@ -67,16 +68,17 @@ function toast(msg, kind, ms) {
   setTimeout(() => el.remove(), ms || (kind === 'err' ? 8000 : kind === 'warn' ? 7000 : 4000));
   status(msg);
 }
-function status(msg) { $('#statusMsg').textContent = msg; }
+function status(msg) { if (!BT.bench) $('#statusMsg').textContent = msg; }
 /* progres: ke pop-up loading bila sedang sibuk, selain itu ke bilah status */
 function setProgress(p, label) {
+  if (BT.bench) return;
   if (S.busy) { Busy.progress(p, label); return; }
   $('#prog').hidden = false;
   $('#progBar').style.width = Math.round(Math.max(0, Math.min(1, p || 0)) * 100) + '%';
   $('#progTxt').textContent = label + ' ' + Math.round((p || 0) * 100) + '%';
 }
 function hideProgress() { $('#prog').hidden = true; }
-const nextPaint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+const nextPaint = () => BT.bench ? Promise.resolve() : new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 function fmtDur(sec) {
   if (!isFinite(sec)) return '–';
   sec = Math.max(0, Math.round(sec));
@@ -210,6 +212,77 @@ window.addEventListener('error', (e) => {
 window.addEventListener('unhandledrejection', (e) => handleError(e.reason));
 
 /* =====================================================================
+ * PENCATAT DURASI PER TAHAP (Trace) — dipakai pesan "Selesai dalam … detik",
+ * log aplikasi, dan mode benchmark (app31_benchmark.js)
+ *
+ * Semua waktu memakai performance.now() (W3C High Resolution Time).
+ * Tahap: 'impor' | 'graf' | 'hitung' | 'tampil'; selain itu = 'lain'.
+ *   tahap  = waktu di utas utama + waktu hitung worker yang PALING LAMA bekerja
+ *            (worker berjalan bersamaan, jadi waktunya tidak dijumlahkan);
+ *   kirim  = lama kerja kelompok worker − worker terlama
+ *            (kirim data, menyalin hasil, antrean, menunggu worker lain);
+ *   total  = selisih jam awal dan akhir, BUKAN penjumlahan tahap;
+ *   lain   = total − semua tahap − kirim;
+ *   cpu    = khusus tahap 'hitung': utas utama + jumlah waktu semua worker.
+ * ===================================================================== */
+class Trace {
+  constructor(bench) {
+    this.bench = !!bench; this.acc = {}; this.kirim = 0; this.cpu = 0; this.workers = 0;
+    this.name = 'lain'; this.poolWall = 0; this.total = null;
+    this.t0 = this.p0 = performance.now();
+  }
+  /* tutup tahap berjalan, mulai tahap baru */
+  phase(name) {
+    if (this.total !== null) return;
+    const now = performance.now(), main = Math.max(0, now - this.p0 - this.poolWall);
+    this.acc[this.name] = (this.acc[this.name] || 0) + main;
+    if (this.name === 'hitung') this.cpu += main;
+    this.name = name; this.p0 = now; this.poolWall = 0;
+  }
+  /* satu kelompok kerja worker selesai: wall = lama di utas utama, calc = waktu hitung tiap worker */
+  pool(wall, calc) {
+    if (this.total !== null) return;
+    const used = calc.filter(v => v > 0), top = Math.min(wall, used.reduce((a, v) => Math.max(a, v), 0));
+    this.poolWall += wall; this.acc[this.name] = (this.acc[this.name] || 0) + top; this.kirim += wall - top;
+    if (this.name === 'hitung') { this.cpu += used.reduce((a, v) => a + v, 0); this.workers = Math.max(this.workers, used.length); }
+  }
+  stop() {
+    if (this.total !== null) return this;
+    this.phase('lain'); this.total = performance.now() - this.t0;
+    const a = this.acc;
+    this.lain = this.total - (a.impor || 0) - (a.graf || 0) - (a.hitung || 0) - (a.tampil || 0) - this.kirim;
+    return this;
+  }
+  /* angka per tahap (ms); null = tahap itu tidak ada / belum tercapai */
+  stages() {
+    const g = (k) => k in this.acc ? this.acc[k] : null;
+    return { impor: g('impor'), graf: g('graf'), hitung: g('hitung'), tampil: g('tampil'), total: this.total, kirim: this.kirim, lain: this.lain, cpu: this.cpu, workers: this.workers };
+  }
+}
+/* tunggu sampai peta tergambar. Tab tersembunyi tidak menggambar, jadi dibatasi 250 ms agar hasil tetap dilaporkan. */
+const paintDone = (max) => new Promise(res => {
+  const t = setTimeout(res, max || 250);
+  requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => { clearTimeout(t); c.port1.close(); res(); }; c.port2.postMessage(0); });
+});
+const BT = {
+  cur: null,          // pencatat yang sedang berjalan (penerima waktu worker)
+  bench: false,       // true selama mode benchmark: tanpa pop-up, pesan, dialog, log, dan laporan kemajuan
+  err: null, msg: '', segWeights: null, srcs: [],
+  start() { if (!this.bench) this.cur = new Trace(false); return this.cur; },
+  /* analisis biasa: tunggu gambar, tutup jam, kembalikan kalimat "Selesai dalam X detik." */
+  async done(tk) {
+    if (!tk || tk.bench) return '';
+    await paintDone(); tk.stop(); if (this.cur === tk) this.cur = null;
+    if (typeof ALOG !== 'undefined') ALOG.stages(tk.stages());
+    return tr(`Selesai dalam ${this.secs(tk.total)} detik.`);
+  },
+  secs(ms) { const s = ms / 1000; return fmtDec(+s.toFixed(s < 10 ? 2 : 1)); },
+  /* berkas asal peta, untuk mengukur ulang tahap impor (hanya acuan berkas, isinya tidak disimpan) */
+  source(file, replace) { if (!file) { this.srcs = []; this.srcPart = !replace; return; } if (replace) { this.srcs = [file]; this.srcPart = false; } else if (!this.srcPart && this.srcs.length) this.srcs.push(file); this.srcSig = this.planSig(); },
+  planSig() { let h = 0, n = 0; for (const L of S.layers) { n += L.segs.length; for (let i = 0; i < L.segs.length; i++) h = (Math.imul(h, 31) + Math.round(L.segs[i] * 1e4)) | 0; } return n + ':' + h; }
+};
+
+/* =====================================================================
  * WORKER POOL — membagi pekerjaan ke beberapa inti CPU
  * ===================================================================== */
 const Pool = {
@@ -235,9 +308,12 @@ const Pool = {
     opt = opt || {};
     if (this.cancelled) return Promise.reject(new Error('dibatalkan'));
     this.ensure();
-    if (this.inline) return this.runInline(task, data, n, opt);
-    return new Promise((resolve, reject) => {
-      const job = ++this.jobId;
+    const tk = BT.cur, tw = performance.now();   // pencatat durasi (Trace)
+    if (this.inline) return this.runInline(task, data, n, opt, tk);
+    return new Promise((resolve0, reject) => {
+      const job = ++this.jobId, calc = new Map();
+      const resolve = () => { if (tk) tk.pool(performance.now() - tw, [...calc.values()]); resolve0(); };
+      const quiet = !!(tk && tk.bench);
       const ws = this.workers.slice(0, Math.max(1, Math.min(opt.maxWorkers || 99, this.workers.length)));
       const nChunks = Math.max(1, Math.min(n, ws.length * (opt.chunksPerWorker || 6)));
       const chunks = [];
@@ -250,12 +326,13 @@ const Pool = {
       const partial = new Map();
       const fail = (err) => { if (failed) return; failed = true; this.cur = null; reject(err); };
       this.cur = fail;
-      const report = () => { let p = done; for (const v of partial.values()) p += v; opt.onProgress && opt.onProgress(p / n); };
+      const report = () => { if (quiet) return; let p = done; for (const v of partial.values()) p += v; opt.onProgress && opt.onProgress(p / n); };
       const dispatch = (w) => { if (next < chunks.length) { const [a, b] = chunks[next++]; w.postMessage({ cmd: 'run', job, from: a, to: b }); } };
       ws.forEach(w => {
         w.onmessage = (e) => {
           const m = e.data;
           if (m.job !== job || failed) return;
+          if (m.calc !== undefined) calc.set(w, (calc.get(w) || 0) + m.calc);
           Busy.beat();
           if (m.cmd === 'ready') dispatch(w);
           else if (m.cmd === 'progress') { partial.set(m.from, m.done); report(); }
@@ -268,27 +345,34 @@ const Pool = {
         };
         w.onerror = (ev) => { ev.preventDefault && ev.preventDefault(); fail(new Error(ev.message || 'Proses perhitungan berhenti tiba-tiba (kemungkinan memori habis).')); };
         w.onmessageerror = () => fail(new Error('Data hasil perhitungan tidak bisa diterima (kemungkinan terlalu besar).'));
-        w.postMessage({ cmd: 'init', task, data, job });
+        w.postMessage({ cmd: 'init', task, data, job, quiet });
       });
     });
   },
-  async runInline(task, data, n, opt) {
+  async runInline(task, data, n, opt, tk) {
+    const tw = performance.now(); let calc = 0, c0 = tw;
     const T = Tasks[task], ctx = T.init(data);
+    calc += performance.now() - c0;
     const step = Math.max(1, Math.ceil(n / 60));
     for (let a = 0; a < n; a += step) {
       if (this.cancelled) throw new Error('dibatalkan');
       const b = Math.min(n, a + step);
+      c0 = performance.now();
       const res = T.run(ctx, a, b); delete res._transfer;
+      calc += performance.now() - c0;
       opt.onResult && opt.onResult(a, b, res);
-      opt.onProgress && opt.onProgress(b / n);
+      if (!(tk && tk.bench)) opt.onProgress && opt.onProgress(b / n);
       await new Promise(r => setTimeout(r, 0));
     }
+    if (tk) tk.pool(performance.now() - tw, [calc]);
   }
 };
 const CAN_SHARE = typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated === true;
 
 async function withBusy(title, fn, opt) {
   opt = opt || {};
+  // mode benchmark (app31): jalankan isinya saja, tanpa pop-up, log, dan penyegaran panel; galat diteruskan ke pencatat
+  if (BT.bench) { try { await fn(() => {}); return true; } catch (e) { BT.err = e; return false; } }
   if (S.busy) {
     if (typeof ALOG !== 'undefined') ALOG.reject(title);   // log aplikasi: perintah ditolak (app22_log.js)
     toast('Masih ada proses berjalan. Tunggu hingga selesai atau klik Batal.', 'warn'); return false;
@@ -340,6 +424,7 @@ function segsByRole(role) {
 }
 /* catat setiap analisis beserta pengaturannya (dipakai Laporan; ikut tersimpan di file proyek) */
 function logRun(type, settings) {
+  if (BT.bench) return;   // ulangan benchmark punya catatan sendiri (app31)
   S.runs = S.runs || [];
   S.runs.push(Object.assign({ type, time: new Date().toISOString(), version: APP_VERSION }, settings || {}));
   if (S.runs.length > 200) S.runs.splice(0, S.runs.length - 200);
@@ -387,27 +472,33 @@ async function openFile(file) {
     const text = await file.text();
     prog(null, 'Mengurai garis…');
     await nextPaint();
-    if (lower.endsWith('.srproj.json') || lower.endsWith('.srproj')) { proj = JSON.parse(text); return; }
-    if (lower.endsWith('.dxf')) {
-      if (text.startsWith('AutoCAD Binary DXF')) throw new Error('DXF biner tidak didukung. Simpan ulang sebagai DXF ASCII.');
-      res = Geo.parseDXF(text);
-    } else if (lower.endsWith('.geojson') || lower.endsWith('.json')) {
-      const obj = JSON.parse(text);
-      if (obj && obj.app === PROJECT_ID) { proj = obj; return; }
-      res = Geo.parseGeoJSON(obj, name.replace(/\.[^.]+$/, ''));
-      res.defaultRole = 'axial';
-    } else {
-      res = Geo.parseLinesText(text, name.replace(/\.[^.]+$/, ''));
-    }
+    ({ res, proj } = parsePlanText(text, name));
   });
   if (!ok) return;
-  if (proj) { await loadProject(proj); return; }
+  if (proj) { await loadProject(proj); BT.source(file, true); return; }
   if (res) {
     if (res.geographic) toast('Koordinat lintang/bujur diproyeksikan ke meter (lokal).', 'ok');
-    await importLayers(res, name, mode);
+    await importLayers(res, name, mode, file);
   }
 }
-async function importLayers(res, fname, mode) {
+/* isi berkas → garis per layer (res) atau proyek (proj); dipakai openFile dan pengukuran tahap impor di benchmark */
+function parsePlanText(text, name) {
+  const lower = name.toLowerCase(), base = name.replace(/\.[^.]+$/, '');
+  if (lower.endsWith('.srproj.json') || lower.endsWith('.srproj')) return { res: null, proj: JSON.parse(text) };
+  if (lower.endsWith('.dxf')) {
+    if (text.startsWith('AutoCAD Binary DXF')) throw new Error('DXF biner tidak didukung. Simpan ulang sebagai DXF ASCII.');
+    return { res: Geo.parseDXF(text), proj: null };
+  }
+  if (lower.endsWith('.geojson') || lower.endsWith('.json')) {
+    const obj = JSON.parse(text);
+    if (obj && obj.app === PROJECT_ID) return { res: null, proj: obj };
+    const res = Geo.parseGeoJSON(obj, base);
+    res.defaultRole = 'axial';
+    return { res, proj: null };
+  }
+  return { res: Geo.parseLinesText(text, base), proj: null };
+}
+async function importLayers(res, fname, mode, file) {
   const layers = Array.from(res.layers.values()).filter(l => l.segs.length);
   if (!layers.length) {
     toast(`Tidak ada garis yang bisa dibaca dari ${fname}. ` + ((res.warnings || []).join(' ') || 'Pastikan gambar berada di model space dan berupa garis/polyline (bukan teks, arsiran, atau objek 3D).'), 'err', 10000);
@@ -438,6 +529,7 @@ async function importLayers(res, fname, mode) {
   if (typeof syncBasemapUI === 'function') syncBasemapUI();
   if (replace) { S.units = res.units !== undefined ? (Geo.UNIT_NAMES[res.units] || '') : (res.geographic ? 'meter' : ''); S.fileName = fname; }
   const total = layers.reduce((s, l) => s + l.segs.length / 4, 0);
+  BT.source(file, replace);
   logRun('import', { file: fname, mode: replace ? 'replace' : 'add', layers: layers.length, lines: total, osm: !!res.osm });
   toast(`${fname}: ${layers.length} layer, ${fmtInt(total)} garis dimuat. Periksa peran tiap layer di panel kiri.`, 'ok', 6000);
   if (typeof goalAfterImport === 'function') setTimeout(goalAfterImport, 450);
@@ -498,6 +590,7 @@ function resetAll() {
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
   S.links = []; S.linkPick = null; S.osmW = new Map();
   S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = []; S.locManual = null;
+  BT.srcs = []; BT.srcPart = false;
   if (typeof syncBasemapUI === 'function') syncBasemapUI();
   ['plan', 'vga', 'axial', 'seg'].forEach(m => S.disp[m] = defDisp());
   S.active = 'plan';

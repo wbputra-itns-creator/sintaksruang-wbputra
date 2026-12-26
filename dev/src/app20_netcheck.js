@@ -171,6 +171,9 @@ function netMergeProbe() {
   return NET.mp;
 }
 /* tampilkan saran oranye: bila kotak "Gabungkan" dicentang, atau data as jalan dipakai untuk model Axial */
+/* belokan nyata (titik semu yang TIDAK digabung) tidak ditandai secara bawaan (sejak 1.25.1): titik itu tetap
+   tersambung ujung ke ujung, bukan masalah. Bisa ditampilkan abu-abu lewat centang (sr_net_bends = on). */
+function netShowBends() { try { return localStorage.getItem('sr_net_bends') === 'on'; } catch (e) { return false; } }
 function netMergeShow() { return !!(NET.mp && NET.R && ($('#netFixMerge').checked || NET.R.reasons.some(r => r.code === 'centre'))); }
 /* tabel kelas jalan: padanan OSM, lebar tipikal (perkiraan), simpangan (bisa diubah), jumlah titik semu digabung */
 function netClsTableHTML(M) {
@@ -202,7 +205,11 @@ function netMergeHintHTML() {
     body = `<p>${tr('Coba nilai (jumlah titik semu yang digabung):')}</p><div class="netlad">${lad}</div>
       <p>${tr('Nilai yang dianjurkan untuk analisis axial: sekitar setengah lebar jalan, yaitu 2–3 m untuk jalan lingkungan/gang dan 4–5 m untuk jalan besar. Dengan nilai ini garis lurus hasil gabungan tetap berada di dalam badan jalan. Nilai lebih besar meluruskan tikungan yang sebenarnya menghalangi pandangan. Untuk analisis segmen cukup 1 m supaya bentuk jalan tidak berubah.')}</p>`;
   }
-  return `<p>${head}</p><p>${tr('Titik oranye penuh = ikut digabung; lingkaran oranye kosong = belokan nyata yang tetap menjadi batas garis.')}</p>${body}${bend}`;
+  const none = M.n === 0 && M.total > 0
+    ? `<p class="netok">✔ ${tr(`Tidak ada lagi titik semu yang bisa digabung dengan simpangan ini. Sisa ${fmtInt(M.total)} titik semu adalah belokan jalan yang tetap tersambung ujung ke ujung: bukan celah dan tidak perlu diperbaiki.`)}</p>` : '';
+  const legend = `<p>${tr('Titik oranye = titik semu yang bisa digabung (saran). Belokan nyata tidak ditandai karena garisnya tetap tersambung.')}</p>`
+    + `<label class="chk small"><input type="checkbox" id="netShowBends"${netShowBends() ? ' checked' : ''}> ${tr('Tampilkan juga belokan nyata (lingkaran abu-abu kecil)')}</label>`;
+  return `${none}<p>${head}</p>${legend}${body}${bend}`;
 }
 
 
@@ -232,9 +239,9 @@ function netStatusHTML(R) {
       const M = NET.mp, u = S.units || 'satuan';
       let t = `${pct(r.share)} sambungan berupa titik semu (potongan jalan berkelok): ini data <b>as jalan</b>, bukan garis axial. Untuk data seperti ini pakai analisis <b>Segmen</b> (sumber "As jalan"), atau centang "Gabungkan potongan segaris" sebelum analisis axial.`;
       if (M && M.total) t += ' ' + (M.n
-        ? tr(`${fmtInt(M.n)} dari ${fmtInt(M.total)} titik semu masih bisa diluruskan dengan simpangan ${fmtDec(M.eps)} ${u} (titik oranye penuh di peta).`)
+        ? tr(`${fmtInt(M.n)} dari ${fmtInt(M.total)} titik semu masih bisa diluruskan dengan simpangan ${fmtDec(M.eps)} ${u} (titik oranye di peta).`)
         : tr(`Semua ${fmtInt(M.total)} titik semu yang tersisa adalah belokan nyata (menyimpang lebih dari ${fmtDec(M.eps)} ${u}). Pada peta axial ini wajar: setiap belokan jalan menjadi garis axial baru, sama seperti bila digambar tangan. Garis-garisnya tetap tersambung ujung ke ujung.`));
-      return `<li class="note">${t}</li>`;
+      return `<li class="${M && M.total && !M.n ? 'info' : 'note'}">${t}</li>`;
     }
     if (r.code === 'edge') return `<li class="info">${fmtInt(r.n)} ujung buntu berada di batas area unduhan (efek tepi, bukan salah gambar).</li>`;
     if (r.code === 'empty') return '<li class="bad">Belum ada garis berperan Axial / As jalan.</li>';
@@ -354,7 +361,11 @@ function netApply() {
   const want = NET.sig + JSON.stringify(Object.assign({}, ch, { skip: [...ch.skip] }));
   const P = NET.prev && NET.prevSig === want && !netStale() ? NET.prev : netRepairNow();
   if (!P) return;
-  if (!P.changes.length) { toast('Tidak ada yang perlu dirapikan dengan pilihan ini.', 'ok'); return; }
+  if (!P.changes.length) {
+    const M = NET.mp;
+    toast(tr('Tidak ada yang perlu dirapikan dengan pilihan ini.') + (M && M.total ? ' ' + tr(`Sisa ${fmtInt(M.total)} titik semu adalah belokan jalan yang tetap tersambung, bukan celah.`) : ''), 'ok', 9000);
+    return;
+  }
   const D = NET.D;
   const before = S.layers.map(L => ({ id: L.id, role: L.role, visible: L.visible }));
   const linksBefore = S.links.slice();
@@ -509,14 +520,14 @@ function netDraw(g, T, exporting) {
   }
   // saran gabung: titik semu (oranye penuh = ikut digabung, lingkaran kosong = belokan nyata yang tetap)
   if (netMergeShow()) {
-    const M = NET.mp, mOn = $('#netFixMerge').checked;
-    g.lineWidth = 1.5;
+    const M = NET.mp, bends = netShowBends();
+    g.lineWidth = 1.2;
     for (let j = 0; j < M.total; j++) {
+      if (!M.on[j] && !bends) continue;
       const X = T.X(M.xs[j]), Y = T.Y(M.ys[j]);
       if (X < -9 || Y < -9 || X > T.W + 9 || Y > T.H + 9) continue;
-      g.beginPath(); g.arc(X, Y, 4, 0, 2 * Math.PI);
-      if (mOn && M.on[j]) { g.fillStyle = '#f76707'; g.strokeStyle = '#fff'; g.globalAlpha = 1; g.fill(); g.stroke(); }
-      else { g.strokeStyle = '#f76707'; g.globalAlpha = 0.85; g.stroke(); }
+      if (M.on[j]) { g.beginPath(); g.arc(X, Y, 4, 0, 2 * Math.PI); g.fillStyle = '#f76707'; g.strokeStyle = '#fff'; g.globalAlpha = 1; g.fill(); g.stroke(); }
+      else { g.beginPath(); g.arc(X, Y, 2.5, 0, 2 * Math.PI); g.strokeStyle = '#adb5bd'; g.globalAlpha = 0.6; g.stroke(); }
     }
     g.globalAlpha = 1;
   }
@@ -695,6 +706,7 @@ function netInit() {
   let epsT = 0;
   $('#netMergeEps').addEventListener('input', () => { $('#netMergeEps').dataset.user = '1'; clearTimeout(epsT); epsT = setTimeout(() => { NET.prev = null; netMergeProbe(); netRender(); requestDraw(); }, 250); });
   $('#netMergeHint').addEventListener('change', (e) => {
+    if (e.target.id === 'netShowBends') { try { localStorage.setItem('sr_net_bends', e.target.checked ? 'on' : 'off'); } catch (er) { /* abaikan */ } requestDraw(); return; }
     const inp = e.target.closest('input.netclseps'); if (!inp) return;
     const v = parseFloat(String(inp.value).replace(',', '.'));
     const I = netClsInfo(inp.dataset.cls);

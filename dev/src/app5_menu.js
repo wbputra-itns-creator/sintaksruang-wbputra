@@ -109,6 +109,7 @@ function toggleCheck(id, label) {
   status(`${label}: ${el.checked ? 'aktif' : 'nonaktif'}.`);
 }
 function cancelRunning() {
+  if (typeof BN !== 'undefined' && BN.running) { BN.cancel(); return; }
   if (S.busy) { Pool.cancel(); return; }
   if (S.agents) { stopAgents(); return; }
   toast('Tidak ada proses yang sedang berjalan.');
@@ -338,6 +339,7 @@ const MENU_DEFS = [
         { label: 'Jalankan agen', act: () => { openStep('stepAgent'); return startAgents(); }, dim: !countFilled() || !!S.agents },
         { label: 'Hentikan agen', act: () => S.agents ? stopAgents() : toast('Tidak ada simulasi agen yang berjalan.'), dim: !S.agents }] },
       '-',
+      { label: 'Benchmark durasi analisis…', act: () => BN.open(), hint: 'Ulangi analisis beberapa kali, lihat median dan kuartil, ekspor CSV' },
       { label: 'Batalkan proses berjalan', act: cancelRunning, dim: !(S.busy || S.agents) }
     ];
   } },
@@ -366,6 +368,7 @@ const MENU_DEFS = [
     { label: VL('Validasi dengan depthmapX (hasil & uji ulang)', 'Validation against depthmapX (results & re-run)'), act: () => showHelp('validasi'), hint: VL('Tabel selisih per kolom vs depthmapXcli 0.8.0/0.10.0, toleransi, penyebab selisih, dan uji ulang langsung di browser ini', 'Per-column differences vs depthmapXcli 0.8.0/0.10.0, tolerances, causes, and a live re-test in this browser') },
     { label: RSL('Kuesioner & tes penelitian (pre/post-test, SUS)…', 'Research questionnaire & tests (pre/post-test, SUS)…'), act: () => showHelp('riset'), hint: RSL('Buat kode peserta anonim lalu buka Google Form pre-test, post-test, atau SUS dengan kode sudah terisi', 'Make an anonymous participant code, then open the pre-test, post-test or SUS Google Form with the code filled in') },
     '-',
+    { label: 'Benchmark durasi analisis…', act: () => BN.open(), hint: 'Ulangi analisis beberapa kali, lihat median dan kuartil, ekspor CSV' },
     { label: 'Log aplikasi (perintah & durasi)…', act: () => ALOG.open(), hint: 'Riwayat perintah: tanggal, jam mulai, durasi HH:MM:SS, status; ekspor CSV/JSON' },
     { label: 'Periksa pembaruan', act: () => updCheck(true) },
     { label: 'Tentang ' + APP_NAME, act: showAbout }

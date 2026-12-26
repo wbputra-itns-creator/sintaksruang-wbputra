@@ -62,7 +62,8 @@ var ALOG = {   // var (bukan const): modul lain memeriksa "typeof ALOG" sebelum 
   device() {
     const ua = navigator.userAgent || '';
     let browser = 'lainnya';
-    const m = ua.match(/(Edg|OPR|Firefox|Chrome|Version)\/(\d+)/);
+    // urutan penting: UA Edge dan Opera juga memuat "Chrome/…", jadi nama yang lebih khusus dicari lebih dulu
+    const m = ['Edg', 'OPR', 'Firefox', 'Chrome', 'Version'].map(k => ua.match(new RegExp('(' + k + ')\\/(\\d+)'))).find(Boolean);
     if (m) browser = ({ Edg: 'Edge', OPR: 'Opera', Firefox: 'Firefox', Chrome: 'Chrome', Version: /Safari/.test(ua) ? 'Safari' : 'Browser' })[m[1]] + ' ' + m[2];
     const os = /Windows NT 10/.test(ua) ? 'Windows 10/11' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? (/iPhone|iPad/.test(ua) ? 'iOS' : 'macOS') : /Android/.test(ua) ? 'Android' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'lainnya';
     return {
@@ -184,13 +185,19 @@ var ALOG = {   // var (bukan const): modul lain memeriksa "typeof ALOG" sebelum 
     e.end = new Date().toISOString();
     this.entries.push(e); this.saveSoon(); this.refresh();
   },
+  /* lama setiap tahap (ms) dari pencatat durasi (Trace, app1_core.js) → ditempel ke baris yang baru selesai; ikut di ekspor JSON */
+  stages(st) {
+    const e = this.entries[this.entries.length - 1]; if (!e || !e.end || Date.now() - Date.parse(e.end) > 5000) return;
+    e.stages = {}; for (const k in st) e.stages[k] = st[k] === null || st[k] === undefined ? null : +st[k].toFixed(3);
+    this.saveSoon();
+  },
   /* perintah cepat yang tidak memakai logRun (mis. isovist titik) */
   instant(type, ms, settings) { this.onRun(type, Object.assign({}, settings || {}, { ms: Math.round(ms * 10) / 10 })); },
 
   kindName(k) {
     return ({ import: 'Impor file', osm: 'Mengunduh data OpenStreetMap', vga: 'Menjalankan VGA', vgaStep: 'Step depth VGA', iso: 'Isovist titik',
       isoPath: 'Isovist sepanjang jalur', axial: 'Analisis axial', seg: 'Analisis segmen', segStep: 'Step depth segmen', agents: 'Simulasi agen',
-      jgraph: 'J-graph', netcheck: 'Periksa jaringan', netfix: 'Rapikan jaringan', path: 'Gambar garis sirkulasi' })[k] || k || '–';
+      jgraph: 'J-graph', netcheck: 'Periksa jaringan', netfix: 'Rapikan jaringan', path: 'Gambar garis sirkulasi', bench: 'Benchmark durasi analisis' })[k] || k || '–';
   },
   statusText(s) { return tr(({ ok: 'selesai', error: 'gagal', cancel: 'dibatalkan', rejected: 'ditolak', run: 'berjalan' })[s] || s); },
 
@@ -214,7 +221,7 @@ var ALOG = {   // var (bukan const): modul lain memeriksa "typeof ALOG" sebelum 
     let R = this.entries;
     if (f.range === 'session') R = R.filter(e => e.sid === this.sid);
     else if (f.range === 'today') { const d = this.localParts(new Date().toISOString()).date; R = R.filter(e => this.localParts(e.start).date === d); }
-    if (f.kind === 'analysis') R = R.filter(e => /^(vga|vgaStep|iso|isoPath|axial|seg|segStep|agents|jgraph|netcheck|netfix)$/.test(e.kind));
+    if (f.kind === 'analysis') R = R.filter(e => /^(vga|vgaStep|iso|isoPath|axial|seg|segStep|agents|jgraph|netcheck|netfix|bench)$/.test(e.kind));
     else if (f.kind === 'file') R = R.filter(e => /^(import|osm)$/.test(e.kind) || /^(Membuka|Memuat|Menyimpan|Mengunduh)/.test(e.cmd));
     else if (f.kind === 'export') R = R.filter(e => /^(Membuat|Menyiapkan|Menyusun)/.test(e.cmd));
     else if (f.kind === 'problem') R = R.filter(e => e.status !== 'ok');

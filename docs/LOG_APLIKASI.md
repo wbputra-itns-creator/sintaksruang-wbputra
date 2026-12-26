@@ -52,6 +52,8 @@ Log disimpan di browser Anda (localStorage) dan **tidak pernah dikirim ke server
 
 ## Protokol uji kinerja untuk artikel
 
+> Sejak 1.26.0, pakai **Benchmark durasi** (`docs/BENCHMARK.md`) untuk angka di artikel. Durasi di log mencakup pop-up, progress bar, dan animasi. Untuk agen, `ms` terutama mengikuti kecepatan animasi; waktu hitungannya ada di `calcMs`. Ekspor JSON log juga memuat `stages` (lama setiap tahap, ms).
+
 Contoh: membuktikan bahwa analisis axial seluruh jaringan jalan Kota Pontianak selesai dalam waktu wajar tanpa layar macet.
 
 1. **Siapkan data yang sama untuk setiap ulangan.** Simpan proyek (.srproj.json) setelah data OSM/DXF dimuat dan dirapikan, supaya setiap ulangan memakai garis yang persis sama. Catat jumlah garis.

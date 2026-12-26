@@ -291,6 +291,7 @@
   <span id="statusMsg">Siap.</span>
   <span class="prog" id="prog" hidden><span class="bar"><i id="progBar"></i></span><span id="progTxt"></span><button class="btn xs" id="btnCancel">Batal</button></span>
   <button class="updpill" id="updPill" type="button" hidden title="Ada versi baru SintaksRuang">🔔 Pembaruan tersedia</button>
+  <button class="logpill" id="btnBench" type="button" title="Ukur durasi analisis berulang kali (untuk artikel), lalu ekspor CSV">⏱ Benchmark</button>
   <button class="logpill" id="btnLog" type="button" title="Log aplikasi">🕒 Log</button>
   <span class="cores" id="cores"></span>
 </footer>
@@ -502,6 +503,11 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- benchmark durasi (app31_benchmark.js); isinya disusun oleh JS -->
+<div class="modal" id="benchModal" hidden>
+  <div class="osmbox logbox" role="dialog" aria-labelledby="bnTitle" id="bnBox"></div>
 </div>
 
 <!-- log aplikasi (app22_log.js) -->

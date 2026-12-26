@@ -320,7 +320,7 @@ function matrixWorkers(V) {
   return b > 400e6 ? 1 : b > 150e6 ? 2 : b > 50e6 ? 3 : 99;
 }
 async function runVGA() {
-  if (S.busy) { toast('Masih ada proses berjalan. Tunggu hingga selesai atau klik Batal.', 'warn'); return; }
+  if (S.busy && !BT.bench) { toast('Masih ada proses berjalan. Tunggu hingga selesai atau klik Batal.', 'warn'); return; }
   if (!S.layers.length) { toast('Buka denah terlebih dahulu (tombol "Buka file" atau menu "Contoh").'); return; }
   if (!segsByRole('wall').length) toast('Tidak ada layer berperan "Dinding" — semua sel akan saling terlihat.', 'warn');
   if (!S.vga || countFilled() < 2) { toast('Isi ruang dulu: alat "Isi ruang" sudah aktif — klik di dalam ruang pada denah, lalu klik "Jalankan VGA" lagi.', 'warn', 7000); setTool('fill'); return; }
@@ -328,17 +328,19 @@ async function runVGA() {
   let opt = vgaOpts();
   const rad = parseRadii($('#vgaRadius').value, false)[0];
   if (!opt.global && !opt.local && !opt.iso) { toast('Centang minimal satu kelompok ukuran (Global, Lokal, atau Isovist).', 'warn'); return; }
-  if (!(await checkVgaBudget(opt, 'VGA', runVGA))) return;
+  if (!BT.bench && !(await checkVgaBudget(opt, 'VGA', runVGA))) return;
   opt = vgaOpts();   // pengguna bisa memilih "tanpa properti isovist" di dialog
   const n = countFilled();
-  const estAll = estimateVGA(n, opt), tStart = performance.now();
+  const estAll = BT.bench ? { t: 0, tIso: 0, tVis: 0 } : estimateVGA(n, opt), TK = BT.start(), tStart = performance.now();
   let tIsoReal = 0, tVisReal = 0, isoCheck = null;
   const phases = 2 + (opt.iso ? 1 : 0);
   let ph = 0;
   const lab = (t) => `Tahap ${++ph}/${phases}: ${t}`;
   const done = await withBusy('Menjalankan VGA', async () => {
+    TK.phase('graf');
     { const tv = performance.now(), had = V.matrix && V.matrixVersion === V.version;
       await ensureMatrix(lab('membangun graf visibilitas')); tVisReal = had ? 0 : (performance.now() - tv) / 1000; }
+    TK.phase('hitung');
     const N = V.n, W = V.W;
     {
       const keys = ['conn', 'fm', 'sm', 'nc', 'md', 'integ', 'integP', 'integT', 'ent', 'rent', 'control', 'ctrlab', 'clust'];
@@ -382,24 +384,28 @@ async function runVGA() {
       });
       tIsoReal = (performance.now() - tI) / 1000;
       // validasi: beberapa sel dihitung ulang dengan metode lama (semua ujung dinding) dan dibandingkan
+      TK.phase('lain');   // pemeriksaan ulang sel contoh bukan bagian hitungan ukuran
       setProgress(0.99, tr('Validasi: menghitung ulang sel contoh dengan metode lengkap'));
       isoCheck = isoValidate(R, N);
+      TK.phase('hitung');
       setAttr(V, 'Isovist Area', R.area); setAttr(V, 'Isovist Compactness', R.compact);
       setAttr(V, 'Isovist Drift Angle', R.driftAng); setAttr(V, 'Isovist Drift Magnitude', R.drift);
       setAttr(V, 'Isovist Min Radial', R.minr); setAttr(V, 'Isovist Max Radial', R.maxr);
       setAttr(V, 'Isovist Occlusivity', R.occ); setAttr(V, 'Isovist Perimeter', R.perim);
       if (!opt.global && !opt.local) S.disp.vga.attr = 'Isovist Area';
     }
+    TK.phase('tampil');
     S.active = 'vga';
     setScatterDefaults('vga');
-  }, { note: `${fmtInt(n)} sel · ukuran sel ${fmtDec(V.grid.s)} ${unitLabel()} · perkiraan ± ${fmtDur(estimateVGA(n, opt).t)}` });
-  if (done) {
+  }, { note: `${fmtInt(n)} sel · ukuran sel ${fmtDec(V.grid.s)} ${unitLabel()} · perkiraan ± ${fmtDur(estAll.t)}` });
+  if (done && !BT.bench) {
     const tReal = (performance.now() - tStart) / 1000;
     V.isoCheck = isoCheck;
     logRun('vga', { cells: n, grid: V.grid.s, gw: V.grid.w, gh: V.grid.h, units: S.units || '', radius: rad, global: !!opt.global, local: !!opt.local, iso: !!opt.iso,
       secs: +tReal.toFixed(2), estSecs: +estAll.t.toFixed(2), graphSecs: +tVisReal.toFixed(2), graphEstSecs: +estAll.tVis.toFixed(2), isoSecs: opt.iso ? +tIsoReal.toFixed(2) : null, isoEstSecs: opt.iso ? +estAll.tIso.toFixed(2) : null, isoCheck });
+    const took = await BT.done(TK);
     if (typeof jgAfterVGA === 'function') jgAfterVGA();
-    toast(tr(`VGA selesai: ${fmtInt(n)} sel dalam ${fmtDur(tReal)} (perkiraan ± ${fmtDur(estAll.t)}).`) + ' ' + tr('Pilih atribut lain di panel kanan "Tampilan". Saran berikutnya ada di panel 2: isovist titik, animasi isovist, dan J-graph.'), 'ok', 9000);
+    toast(tr(`VGA selesai: ${fmtInt(n)} sel (perkiraan ± ${fmtDur(estAll.t)}).`) + ' ' + took + ' ' + tr('Pilih atribut lain di panel kanan "Tampilan". Saran berikutnya ada di panel 2: isovist titik, animasi isovist, dan J-graph.'), 'ok', 9000);
     if (isoCheck) setTimeout(() => toast(isoCheck.ok
       ? (isoCheck.fast ? tr(`Validasi isovist (metode cepat): ${isoCheck.n} sel contoh dihitung ulang dengan metode lengkap — selisih relatif maks. ${isoCheck.maxRel.toExponential(1)} (batas 10⁻⁴).`)
         : tr(`Validasi isovist: denah kecil dihitung langsung dengan metode lengkap; ${isoCheck.n} sel contoh dicek ulang — selisih ${isoCheck.maxRel.toExponential(1)}.`))
@@ -436,14 +442,16 @@ function selectionList() {
 async function vgaStepDepth(kind) {
   const V = S.vga;
   const name = kind === 'visual' ? 'Visual step depth' : kind === 'metric' ? 'Metric step depth' : 'Angular step depth';
-  if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
+  if (S.busy && !BT.bench) { toast('Masih ada proses berjalan.', 'warn'); return; }
   if (!V || countFilled() < 2) { toast('Isi ruang dan jalankan VGA dulu.', 'warn'); return; }
   if (S.active !== 'vga') { setActive('vga'); toast('Peta VGA dibuka. Klik sel (atau Shift+seret area) sebagai titik asal, lalu klik "' + name + '" lagi.', 'warn', 7000); return; }
   if (!V.cellIdx || !S.sel.size) { toast('Pilih titik asal dulu: alat Pilih (V), klik sel di peta VGA (Shift+seret untuk area), lalu klik "' + name + '" lagi.', 'warn', 7000); setTool('select'); return; }
-  if ((!V.matrix || V.matrixVersion !== V.version) && !(await checkVgaBudget({}, name, () => vgaStepDepth(kind)))) return;
-  const nSel = S.sel.size;
+  if (!BT.bench && (!V.matrix || V.matrixVersion !== V.version) && !(await checkVgaBudget({}, name, () => vgaStepDepth(kind)))) return;
+  const nSel = S.sel.size, TK = BT.start();
   const ok = await withBusy(name, async () => {
+    TK.phase('graf');
     await ensureMatrix();
+    TK.phase('hitung');
     setProgress(null, 'Menghitung kedalaman dari ' + fmtInt(nSel) + ' sel…');
     await nextPaint();
     const n = V.n, W = V.W, M = V.matrix, G = V.grid;
@@ -462,7 +470,7 @@ async function vgaStepDepth(kind) {
         }
         fr = nx;
       }
-      setAttr(V, 'Visual Step Depth', dep); S.disp.vga.attr = 'Visual Step Depth';
+      setAttr(V, 'Visual Step Depth', dep); TK.phase('tampil'); S.disp.vga.attr = 'Visual Step Depth';
       logRun('vgaStep', { kind, origins: nSel, col: 'Visual Step Depth' });
       return;
     }
@@ -512,6 +520,7 @@ async function vgaStepDepth(kind) {
       done[u] = 1;
       outLen[u] = kind === 'metric' ? du : NaN; outAng[u] = cum[u];
     }
+    TK.phase('tampil');
     if (kind === 'metric') {
       setAttr(V, 'Metric Step Shortest-Path Angle', outAng);
       setAttr(V, 'Metric Step Shortest-Path Length', outLen);
@@ -525,7 +534,7 @@ async function vgaStepDepth(kind) {
       setAttr(V, 'Angular Step Depth', outAng); S.disp.vga.attr = 'Angular Step Depth';
     }
   });
-  if (ok) { if (kind !== 'visual') logRun('vgaStep', { kind, origins: nSel, col: kind === 'metric' ? 'Metric Step Shortest-Path Length' : 'Angular Step Depth' }); toast(`${name} dihitung dari ${fmtInt(nSel)} sel terpilih.`, 'ok'); }
+  if (ok && !BT.bench) { if (kind !== 'visual') logRun('vgaStep', { kind, origins: nSel, col: kind === 'metric' ? 'Metric Step Shortest-Path Length' : 'Angular Step Depth' }); const took = await BT.done(TK); toast(tr(`${name} dihitung dari ${fmtInt(nSel)} sel terpilih.`) + ' ' + took, 'ok'); }
 }
 
 /* ---------------- Isovist titik ---------------- */
@@ -544,22 +553,25 @@ function isovistAt(wx, wy) {
 /* ---------------- Axial ---------------- */
 async function runAxial() {
   const lines = segsByRole('axial');
-  if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
+  if (S.busy && !BT.bench) { toast('Masih ada proses berjalan.', 'warn'); return; }
   if (!S.layers.length) { toast('Buka denah atau contoh "Jaringan jalan" terlebih dahulu.'); return; }
   if (!lines.length) { toast('Belum ada garis axial. Ubah peran layer garis axial menjadi "Axial / As jalan" di panel kiri, atau gambar garis axial (tombol ✎).', 'err', 9000); openStep('stepPlan'); return; }
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
   if (tol === null) return;
   // pemeriksaan kesiapan jaringan (app20_netcheck.js): data salah → hasil salah; keputusan tetap di tangan pengguna
-  if (typeof netGuard === 'function' && !(await netGuard('axial'))) return;
+  if (!BT.bench && typeof netGuard === 'function' && !(await netGuard('axial'))) return;
   const radii = parseRadii($('#axRadii').value, false);
   const choice = $('#axChoice').checked, mode = $('#axChoiceMode').value, local = $('#axLocal').checked, full = $('#axFull').checked, compat = $('#axCompat').checked;
   let resultMsg = null;
+  const TK = BT.start();
   await withBusy('Analisis axial', async (prog) => {
+    TK.phase('graf');
     const N = lines.length / 4;
     prog(null, `Mencari perpotongan ${fmtInt(N)} garis…`);
     await nextPaint();
     const LK = resolveLinks(lines);
     const G = Geo.axialGraph(lines, tol, LK);
+    TK.phase('hitung');
     prog(0, `Menghitung kedalaman${choice ? ' & choice' : ''} (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
     const nr = radii.length, keys = ['td', 'nc', 'ent', 'rent', 'harm', 'intens', 'maxd'];
     const A = {}; keys.forEach(k => A[k] = radii.map(() => new Float64Array(N)));
@@ -617,6 +629,7 @@ async function runAxial() {
     M.components = comp;
     const sufMain = radii[0] > 0 ? ' R' + radii[0] : '';
     M.intel = pearsonR2(deg, M.attrs.get('Integration [HH]' + sufMain));
+    TK.phase('tampil');
     if (typeof pathTagModel === 'function') pathTagModel(M, 'axial');   // kolom "Added Line" (app21_sirkulasi.js)
     S.axial = M; S.sel.clear(); S.active = 'axial';
     S.disp.axial.attr = 'Integration [HH]' + sufMain;
@@ -627,7 +640,7 @@ async function runAxial() {
     resultMsg = [msg, comp > 1 ? 'warn' : 'ok', comp > 1 ? 10000 : 5000];
     if (S.disp.axial.lw < 1.5) S.disp.axial.lw = 2;
   }, { note: tr(`${fmtInt(lines.length / 4)} garis`) + ' · radius ' + radii.map(r => r > 0 ? r : 'n').join(', ') + (choice ? ' · choice ' + tr(mode === 'official' ? 'seperti depthmapX' : 'eksak') : '') });
-  if (resultMsg) toast(...resultMsg);
+  if (resultMsg && !BT.bench) { const took = await BT.done(TK); toast(tr(resultMsg[0]) + ' ' + took, resultMsg[1], resultMsg[2]); }
   zoomFitIfEmptyView();
 }
 function components(N, st, adj) {
@@ -639,17 +652,18 @@ function components(N, st, adj) {
   }
   return comp;
 }
-function axialStepDepth() {
+async function axialStepDepth() {
   const M = S.axial;
   if (!M) { toast('Jalankan analisis axial terlebih dahulu.', 'warn'); return; }
   if (S.active !== 'axial') { setActive('axial'); toast('Peta Axial dibuka. Klik garis asal, lalu klik "Step depth" lagi.', 'warn'); return; }
   if (!S.sel.size) { toast('Pilih garis asal dulu: klik garis di peta Axial (Shift+klik untuk beberapa), lalu klik "Step depth" lagi.', 'warn', 7000); setTool('select'); return; }
+  const TK = BT.start(), nSel = S.sel.size; TK.phase('hitung');
   const dep = new Float64Array(M.N).fill(NaN);
   let fr = selectionList(); fr.forEach(i => dep[i] = 0);
   let d = 0;
   while (fr.length) { d++; const nx = []; for (const u of fr) for (let e = M.st[u]; e < M.st[u + 1]; e++) { const v = M.adj[e]; if (isNaN(dep[v])) { dep[v] = d; nx.push(v); } } fr = nx; }
-  setAttr(M, 'Step Depth', dep); S.disp.axial.attr = 'Step Depth'; refreshAll();
-  toast(`Step depth dihitung dari ${S.sel.size} garis terpilih.`, 'ok');
+  setAttr(M, 'Step Depth', dep); TK.phase('tampil'); S.disp.axial.attr = 'Step Depth'; refreshAll();
+  if (!BT.bench) { const took = await BT.done(TK); toast(tr(`Step depth dihitung dari ${nSel} garis terpilih.`) + ' ' + took, 'ok'); }
 }
 function zoomFitIfEmptyView() { const bb = contentBBox(); if (bb && (S.view.k === 1 && S.view.cx === 0)) zoomFit(); }
 
@@ -681,22 +695,48 @@ function syncSegType() {
   $('#segWRow').hidden = !tulip; $('#segWByRow').hidden = !tulip;
   $('#segRadNote').textContent = t === 'angular' ? 'satuan sudut (90° = 1), mis. n,1,2' : t === 'tulip' ? 'n = global' : 'meter; n = global (1 radius = 1 kali hitung)';
 }
-async function runSeg() {
-  const lines = segsByRole('axial');
-  if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
-  if (!S.layers.length) { toast('Buka denah atau contoh "Jaringan jalan" terlebih dahulu.'); return; }
-  if (!lines.length) { toast('Belum ada garis axial / as jalan. Ubah peran layer menjadi "Axial / As jalan" di panel kiri.', 'err', 9000); openStep('stepPlan'); return; }
-  const src = $('#segSrc').value, at = $('#segType').value;
+/* pengaturan pembentukan peta segmen dari panel 4 (null bila ada isian salah) */
+function segMapOpts() {
+  const src = $('#segSrc').value;
   let stub = 0;
-  if (src === 'axial' && $('#segStubOn').checked) { const v = readNum('segStub', { label: 'Hapus stub', min: 0, max: 100, example: '40' }); if (v === null) return; stub = v / 100; }
+  if (src === 'axial' && $('#segStubOn').checked) { const v = readNum('segStub', { label: 'Hapus stub', min: 0, max: 100, example: '40' }); if (v === null) return null; stub = v / 100; }
   const split = src === 'axial' ? true : $('#segSplit').checked;
   // as jalan: gabungkan potongan segaris (titik sambung semu + Douglas–Peucker, lihat Geo.mergeChains)
   let merge = null;
-  if (src === 'centre' && $('#segMergeOn').checked) { const v = readNum('segMerge', { label: 'Simpangan maks. penggabungan', min: 0, example: '1' }); if (v === null) return; merge = v; }
+  if (src === 'centre' && $('#segMergeOn').checked) { const v = readNum('segMerge', { label: 'Simpangan maks. penggabungan', min: 0, example: '1' }); if (v === null) return null; merge = v; }
   const probe = src === 'centre' && merge === null ? (() => { const v = parseFloat(String($('#segMerge').value).replace(',', '.')); return v >= 0 ? v : 1; })() : null;
   const tol = readNum('axTol', { label: 'Toleransi sambungan', min: 0, example: '0 atau 0,05' });
-  if (tol === null) return;
-  if (typeof netGuard === 'function' && !(await netGuard('seg'))) return;
+  if (tol === null) return null;
+  return { src, stub, split, merge, probe, tol };
+}
+/* garis → peta segmen; peta yang sama dipakai ulang bila garis dan pengaturannya tidak berubah */
+function segMakeMap(lines, o, LK) {
+  const { src, stub, split, merge, probe, tol } = o;
+  const sig = geomSig(lines, [src, stub, split, tol, linkSignature(), 'orient-dmx'].concat(merge !== null ? ['merge', merge] : []));
+  let M;
+  if (S.seg && S.seg.sig === sig) {
+    M = S.seg; M.stale = false; if (M.statCache) M.statCache.clear(); if (M.orderCache) M.orderCache.clear();
+  } else {
+    const SM = Geo.buildSegmentMap(lines, { tol, stubPct: stub, split, unlinks: LK.unlinks, merge, probe });
+    if (!SM.N) throw new Error('Peta segmen kosong.');
+    M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol, sig, merge });
+    const N0 = SM.N, angConn = new Float64Array(N0), conn = new Float64Array(N0);
+    for (let i = 0; i < N0; i++) for (const st of [2 * i, 2 * i + 1]) for (let e = SM.outStart[st]; e < SM.outStart[st + 1]; e++) { conn[i]++; angConn[i] += SM.outX[e]; }
+    setAttr(M, 'Angular Connectivity', angConn);
+    setAttr(M, 'Axial Line Ref', Float64Array.from(SM.parent));
+    setAttr(M, 'Connectivity', conn);
+    setAttr(M, 'Segment Length', Float64Array.from(SM.len));
+  }
+  return M;
+}
+async function runSeg() {
+  const lines = segsByRole('axial');
+  if (S.busy && !BT.bench) { toast('Masih ada proses berjalan.', 'warn'); return; }
+  if (!S.layers.length) { toast('Buka denah atau contoh "Jaringan jalan" terlebih dahulu.'); return; }
+  if (!lines.length) { toast('Belum ada garis axial / as jalan. Ubah peran layer menjadi "Axial / As jalan" di panel kiri.', 'err', 9000); openStep('stepPlan'); return; }
+  const at = $('#segType').value, mo = segMapOpts();
+  if (!mo) return;
+  if (!BT.bench && typeof netGuard === 'function' && !(await netGuard('seg'))) return;
   let bins = 1024;
   if (at === 'tulip') { const v = readNum('segBins', { label: 'Tulip bins', min: 4, max: 1024, int: true, example: '1024' }); if (v === null) return; bins = v; }
   const rtype = at === 'tulip' ? $('#segRadType').value : at === 'angular' ? 'angular' : 'metric';
@@ -704,28 +744,17 @@ async function runSeg() {
   const choice = at === 'tulip' ? $('#segChoice').checked : at !== 'angular', mode = $('#segChoiceMode').value;
   const weighted = at === 'tulip' && $('#segWeighted').checked, wName = weighted ? $('#segWeightBy').value : null;
   let resultMsg = null;
+  const TK = BT.start();
   await withBusy('Analisis segmen', async (prog) => {
+    TK.phase('graf');
     prog(null, `Memotong ${fmtInt(lines.length / 4)} garis menjadi segmen…`);
     await nextPaint();
     const LK = resolveLinks(lines);
-    const sig = geomSig(lines, [src, stub, split, tol, linkSignature(), 'orient-dmx'].concat(merge !== null ? ['merge', merge] : []));
-    let M;
-    if (S.seg && S.seg.sig === sig) {
-      M = S.seg; M.stale = false; if (M.statCache) M.statCache.clear(); if (M.orderCache) M.orderCache.clear();
-    } else {
-      const SM = Geo.buildSegmentMap(lines, { tol, stubPct: stub, split, unlinks: LK.unlinks, merge, probe });
-      if (!SM.N) throw new Error('Peta segmen kosong.');
-      M = Object.assign(SM, { attrs: new Map(), attrNames: [], stale: false, src, stub, split, tol, sig, merge });
-      const N0 = SM.N, angConn = new Float64Array(N0), conn = new Float64Array(N0);
-      for (let i = 0; i < N0; i++) for (const st of [2 * i, 2 * i + 1]) for (let e = SM.outStart[st]; e < SM.outStart[st + 1]; e++) { conn[i]++; angConn[i] += SM.outX[e]; }
-      setAttr(M, 'Angular Connectivity', angConn);
-      setAttr(M, 'Axial Line Ref', Float64Array.from(SM.parent));
-      setAttr(M, 'Connectivity', conn);
-      setAttr(M, 'Segment Length', Float64Array.from(SM.len));
-    }
+    const M = segMakeMap(lines, mo, LK), { src, stub, split, merge, tol } = mo;
+    TK.phase('hitung');
     const N = M.N, nr = radii.length;
     let weights = null;
-    if (weighted) { weights = M.attrs.get(wName); if (!weights) throw new Error(`Kolom bobot "${wName}" tidak ada di peta segmen ini.`); }
+    if (weighted) { weights = M.attrs.get(wName) || (BT.bench && BT.segWeights && BT.segWeights.length === N ? BT.segWeights : null); if (!weights) throw new Error(`Kolom bobot "${wName}" tidak ada di peta segmen ini.`); }
     prog(0, `${SEG_TYPES[at]}: ${fmtInt(N)} segmen (${radii.map(r => r > 0 ? 'R' + r : 'Rn').join(', ')})`);
     const data = { N, len: M.len, outStart: M.outStart, outTo: M.outTo, outX: M.outX, inStart: M.inStart, inFrom: M.inFrom, inX: M.inX, parent: M.parent,
       radii, choice, choiceMode: mode, radiusType: rtype, analysis: at, bins, weights };
@@ -820,15 +849,17 @@ async function runSeg() {
         if (!first) first = P + 'Choice' + suf;
       }
     }
+    TK.phase('tampil');
     if (typeof pathTagModel === 'function') pathTagModel(M, 'seg');   // kolom "Added Line" (app21_sirkulasi.js)
     S.seg = M; S.sel.clear(); S.active = 'seg';
     S.disp.seg.attr = first;
     logRun('seg', { N, lines: lines.length / 4, src, stub, split, tol, merge, pieces: M.mergeInfo ? M.mergeInfo.pieces : null, at, bins, rtype, radii: radii.slice(), choice, mode, weighted, wName, unlinks: LK.unlinks.size });
     setScatterDefaults('seg');
-    refreshSegWeightOptions();
+    if (!BT.bench) refreshSegWeightOptions();
     resultMsg = tr(`Analisis segmen (${SEG_TYPES[at]}) selesai: ${fmtInt(N)} segmen. Atribut ditampilkan: ${first}.`) + (LK.unlinks.size ? ' ' + tr(`${LK.unlinks.size} unlink diterapkan.`) : '') + (LK.links.length ? ' ' + tr('Catatan: link manual hanya berlaku untuk peta axial, tidak untuk peta segmen.') : '');
   }, { note: [tr(`${fmtInt(lines.length / 4)} garis`), tr(SEG_TYPES[at]) + (at === 'tulip' ? ' ' + bins + ' bin' : ''), 'radius ' + tr(({ metric: 'metrik', steps: 'langkah', angular: 'sudut' })[rtype]) + ' ' + radii.map(r => r > 0 ? r : 'n').join(', '), at === 'tulip' && choice ? 'choice ' + tr(mode === 'official' ? 'seperti depthmapX' : 'eksak') : ''].filter(Boolean).join(' · ') });
-  if (resultMsg) toast(resultMsg, 'ok', 6000);
+  if (BT.bench) return;
+  if (resultMsg) { const took = await BT.done(TK); toast(resultMsg + ' ' + took, 'ok', 6000); }
   const M2 = S.seg;
   if (resultMsg && M2 && M2.mergeInfo) status(tr(`Penggabungan: ${fmtInt(M2.mergeInfo.pieces)} potongan as jalan → ${fmtInt(M2.mergeInfo.segs)} segmen (${fmtInt(M2.mergeInfo.joined)} sambungan semu digabung, simpangan maks. ${fmt(M2.mergeInfo.eps)}).`));
   else if (resultMsg && M2 && M2.src === 'centre' && M2.probe > 0) setTimeout(() => toast(tr(`Ada ${fmtInt(M2.probe)} sambungan semu: satu jalan terpecah menjadi beberapa segmen walaupun tidak ada persimpangan. Centang "Gabungkan potongan jalan segaris" di panel 4, lalu jalankan ulang agar satu jalan lurus menjadi satu segmen.`), 'warn', 12000), 6200);
@@ -841,55 +872,78 @@ function segStepDepth(kind, colName) {
   if (!M) { toast('Jalankan analisis segmen terlebih dahulu.', 'warn'); return null; }
   if (S.active !== 'seg') { setActive('seg'); toast('Peta Segmen dibuka. Klik segmen asal, lalu klik "' + name + '" lagi.', 'warn'); return null; }
   if (!S.sel.size) { toast('Pilih segmen asal dulu: klik segmen di peta (Shift+klik untuk beberapa), lalu klik "' + name + '" lagi.', 'warn', 7000); setTool('select'); return null; }
+  const TK = BT.start(); TK.phase('hitung');
   const dep = segStepDepthOfficial({ N: M.N, len: M.len, outStart: M.outStart, outTo: M.outTo, outX: M.outX, parent: M.parent }, Array.from(S.sel), kind);
   const col = colName || { angular: 'Angular Step Depth', topological: 'Topological Step Depth', metric: 'Metric Step Depth' }[kind];
-  setAttr(M, col, dep); S.disp.seg.attr = col;
+  setAttr(M, col, dep); TK.phase('tampil'); S.disp.seg.attr = col;
   logRun('segStep', { kind, origins: S.sel.size, col });
   refreshAll();
   const unreached = dep.reduce((c, v) => c + (isFinite(v) ? 0 : 1), 0);
-  toast(tr(`${name} dihitung dari ${S.sel.size} segmen terpilih → kolom "${col}".`) + (unreached ? ' ' + tr(`${fmtInt(unreached)} segmen tidak terjangkau (jaringan terpisah).`) : ''), 'ok', 6000);
+  const msg = (tr(`${name} dihitung dari ${S.sel.size} segmen terpilih → kolom "${col}".`) + (unreached ? ' ' + tr(`${fmtInt(unreached)} segmen tidak terjangkau (jaringan terpisah).`) : ''));
+  if (!BT.bench) BT.done(TK).then(took => toast(msg + ' ' + took, 'ok', 6000));
   return col;
 }
 
 /* ---------------- Agen ---------------- */
-async function startAgents() {
-  if (S.agents) { toast('Simulasi agen sedang berjalan. Klik "Hentikan" untuk berhenti.', 'warn'); return; }
-  if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
-  if (!S.layers.length) { toast('Buka denah terlebih dahulu.'); return; }
-  const V = S.vga;
-  if (!V || countFilled() < 2) { toast('Simulasi agen butuh ruang yang sudah diisi: klik di dalam denah dengan alat "Isi ruang" (sudah aktif), lalu jalankan agen lagi.', 'warn', 8000); setTool('fill'); return; }
-  const rate = readNum('agRate', { label: 'Laju pelepasan agen', min: 0.0001, max: 50, example: '0,1' }); if (rate === null) return;
-  const total = readNum('agSteps', { label: 'Total langkah waktu', min: 10, max: 1e6, int: true, example: '5000' }); if (total === null) return;
-  const life = readNum('agLife', { label: 'Umur agen', min: 5, max: 1e6, int: true, example: '1000' }); if (life === null) return;
-  const turn = readNum('agTurn', { label: 'Langkah sebelum belok', min: 1, max: 1000, int: true, example: '3' }); if (turn === null) return;
+/* isian panel agen → parameter simulasi (null bila ada isian salah) */
+function agentParams() {
+  const rate = readNum('agRate', { label: 'Laju pelepasan agen', min: 0.0001, max: 50, example: '0,1' }); if (rate === null) return null;
+  const total = readNum('agSteps', { label: 'Total langkah waktu', min: 10, max: 1e6, int: true, example: '5000' }); if (total === null) return null;
+  const life = readNum('agLife', { label: 'Umur agen', min: 5, max: 1e6, int: true, example: '1000' }); if (life === null) return null;
+  const turn = readNum('agTurn', { label: 'Langkah sebelum belok', min: 1, max: 1000, int: true, example: '3' }); if (turn === null) return null;
   const bins = parseInt($('#agFov').value, 10) || 15;
-  if ((!V.matrix || V.matrixVersion !== V.version)) {
-    if (!(await checkVgaBudget({}, 'Simulasi agen', startAgents))) return;
-    const ok = await withBusy('Menyiapkan simulasi agen', () => ensureMatrix());
-    if (!ok) return;
-  }
+  return { rate, total, life, steps: turn, vbin: bins >= 32 ? -1 : (bins - 1) / 2, speed: parseInt($('#agSpeed').value) };
+}
+/* keadaan awal simulasi; benih acak tetap, jadi pengaturan yang sama selalu memberi Gate Counts yang sama */
+function agentInit(P, sources) {
+  const V = S.vga;
   vgaIndex();
   if (!V.conn || V.conn.length !== V.n) { V.conn = new Int32Array(V.n); for (let u = 0; u < V.n; u++) { let c = 0; for (let x = 0; x < V.W; x++) c += popcnt(V.matrix[u * V.W + x]); V.conn[u] = c; } }
   if (!V.attrs.has('Connectivity')) setAttr(V, 'Connectivity', Float64Array.from(V.conn));
-  const P = { rate, total, life, steps: turn, vbin: bins >= 32 ? -1 : (bins - 1) / 2, speed: parseInt($('#agSpeed').value) };
+  return { P, t0: performance.now(), t: 0, list: [], gate: new Float64Array(V.n), rng: mulberry32(20240607), frames: 0, sources, cum: new Int32Array(V.W) };
+}
+async function startAgents() {
+  if (S.agents) { toast('Simulasi agen sedang berjalan. Klik "Hentikan" untuk berhenti.', 'warn'); return; }
+  if (S.busy && !BT.bench) { toast('Masih ada proses berjalan.', 'warn'); return; }
+  if (!S.layers.length) { toast('Buka denah terlebih dahulu.'); return; }
+  const V = S.vga;
+  if (!V || countFilled() < 2) { toast('Simulasi agen butuh ruang yang sudah diisi: klik di dalam denah dengan alat "Isi ruang" (sudah aktif), lalu jalankan agen lagi.', 'warn', 8000); setTool('fill'); return; }
+  const P = agentParams(); if (!P) return;
+  let TK = null;   // pencatat durasi: graf / hitung (langkah agen) / tampil (animasi)
+  if ((!V.matrix || V.matrixVersion !== V.version)) {
+    if (!(await checkVgaBudget({}, 'Simulasi agen', startAgents))) return;
+    TK = BT.start();
+    const ok = await withBusy('Menyiapkan simulasi agen', () => { TK.phase('graf'); return ensureMatrix(); });
+    if (!ok) return;
+  }
+  if (!TK) TK = BT.start();
+  TK.phase('graf');
   const fromSel = S.sel.size && S.active === 'vga';
-  const st = { P, t0: performance.now(), t: 0, list: [], gate: new Float64Array(V.n), rng: mulberry32(20240607), frames: 0, sources: fromSel ? Array.from(S.sel) : null, cum: new Int32Array(V.W) };
+  const st = agentInit(P, fromSel ? Array.from(S.sel) : null);
+  st.tk = TK; if (BT.cur === TK) BT.cur = null;   // simulasi berjalan di utas utama; worker analisis lain tidak ikut tercatat
+  TK.phase('tampil');
   S.agents = st; S.active = 'vga';
   $('#btnAgents').disabled = true; $('#btnAgentsStop').disabled = false;
   $('#agentPill').hidden = false;
-  toast(`Simulasi agen dimulai (${fmtInt(total)} langkah, dilepas dari ${fromSel ? S.sel.size + ' sel terpilih' : 'sel acak'}).`, 'ok');
+  toast(`Simulasi agen dimulai (${fmtInt(P.total)} langkah, dilepas dari ${fromSel ? S.sel.size + ' sel terpilih' : 'sel acak'}).`, 'ok');
   refreshAll();
   const loop = () => {
     if (S.agents !== st) return;
     const per = P.speed > 0 ? P.speed : 400;
+    TK.phase('hitung');
     const t0 = performance.now();
     for (let k = 0; k < per && st.t < P.total; k++) { agentStep(st); if (P.speed === 0 && performance.now() - t0 > 30) break; }
+    TK.phase('tampil');
     st.frames++;
     $('#agentTxt').textContent = `Simulasi agen · langkah ${fmtInt(st.t)} / ${fmtInt(P.total)} (${Math.floor(st.t / P.total * 100)}%) · ${st.list.length} agen aktif`;
     setProgress(st.t / P.total, tr('Agen'));
     if (st.frames % 40 === 0 || st.t >= P.total) { setAttr(V, 'Gate Counts', Float64Array.from(st.gate)); S.disp.vga.attr = 'Gate Counts'; refreshDisplay(); }
     requestDraw();
-    if (st.t >= P.total) { stopAgents(); toast('Simulasi agen selesai. Atribut "Gate Counts" ditambahkan ke peta VGA.', 'ok', 6000); return; }
+    if (st.t >= P.total) {
+      stopAgents();
+      BT.done(TK).then(took => toast(tr('Simulasi agen selesai. Atribut "Gate Counts" ditambahkan ke peta VGA.') + ' ' + took + ' ' + tr(`Hitungan agen saja ${BT.secs(TK.stages().hitung)} detik; selebihnya animasi dan persiapan.`), 'ok', 8000));
+      return;
+    }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -897,7 +951,7 @@ async function startAgents() {
 function stopAgents(silent) {
   const st = S.agents; if (!st) return;
   S.agents = null;
-  if (silent !== true && S.vga) logRun('agents', { rate: st.P.rate, total: st.P.total, steps: st.t, life: st.P.life, turn: st.P.steps, fov: st.P.vbin < 0 ? 32 : st.P.vbin * 2 + 1, sources: st.sources ? st.sources.length : 0, ms: Math.round(performance.now() - (st.t0 || performance.now())) });
+  if (silent !== true && S.vga) logRun('agents', { rate: st.P.rate, total: st.P.total, steps: st.t, life: st.P.life, turn: st.P.steps, fov: st.P.vbin < 0 ? 32 : st.P.vbin * 2 + 1, sources: st.sources ? st.sources.length : 0, ms: Math.round(performance.now() - (st.t0 || performance.now())), calcMs: st.tk ? +((st.tk.acc.hitung || 0).toFixed(1)) : null });   // ms = termasuk animasi; calcMs = hitungan saja
   if (!silent && S.vga && st.gate.length === S.vga.n) { setAttr(S.vga, 'Gate Counts', Float64Array.from(st.gate)); S.disp.vga.attr = 'Gate Counts'; }
   if (!silent && st.t < st.P.total) toast(`Simulasi agen dihentikan pada langkah ${fmtInt(st.t)}. Gate Counts sementara disimpan.`, 'warn');
   if (silent === true && st.t < st.P.total) toast('Simulasi agen dihentikan karena isian/denah berubah.', 'warn');

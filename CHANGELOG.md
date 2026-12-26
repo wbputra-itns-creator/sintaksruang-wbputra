@@ -1,5 +1,47 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.26.0 — Desember 2026
+
+<!-- notes-en
+- New: duration benchmark (Analysis → Analysis duration benchmark, or the ⏱ button in the status bar). Repeats axial, segment, VGA, step depth or agent analysis from scratch, with 1 warm-up, and shows median, quartiles, minimum and maximum
+- Times are split into map import, graph building, computation and display; compute time is measured inside the Web Workers, and data transfer is reported separately
+- CSV export with one row per repeat (26 columns). Data stay in your browser
+- After every analysis the app now says "Finished in X seconds". Agent simulations also show the computation time without animation
+- Analysis formulas and results are unchanged
+-->
+
+### Baru
+
+- **Benchmark durasi analisis** (tombol **⏱ Benchmark** di baris status, atau menu **Analisis**): mengulang axial, segmen, VGA, step depth, atau agen dari awal, bawaan 10 ulangan + 1 pemanasan, lalu menampilkan median, kuartil 1, kuartil 3, minimum, dan maksimum.
+- **Durasi per tahap** dalam milidetik: impor peta, pembuatan graf, perhitungan, dan tampilan hasil. Waktu hitung diukur di dalam Web Worker; waktu kirim data dicatat terpisah; total diukur sendiri.
+- **Ekspor CSV** satu baris per ulangan, 26 kolom, termasuk ulangan yang gagal atau dibatalkan. Data hanya disimpan di peramban.
+- Setelah setiap analisis tampil **"Selesai dalam X detik"**. Untuk agen, waktu hitungan tanpa animasi ikut disebutkan.
+
+### Diperbaiki
+
+- Durasi agen di log dan berkas proyek dahulu terutama mengukur kecepatan animasi. Sekarang waktu hitungannya ikut dicatat (`calcMs`). Nilai `ms` lama tetap ada dengan arti yang sama.
+- Microsoft Edge dahulu tercatat sebagai "Chrome" di log aplikasi; sekarang namanya benar. Baris log lama tidak diubah.
+
+### Tidak berubah
+
+- Algoritma, rumus, dan nilai hasil analisis: 309 kolom hasil pada dua contoh sama persis dengan 1.25.1 (`docs/BENCHMARK.md`, bagian Bukti).
+
+### Termasuk dari 1.25.1
+
+- Perbaikan tanda belokan di *Periksa & rapikan jaringan* (lihat di bawah), bila versi itu belum pernah diunggah.
+
+## 1.25.1 — Desember 2026
+
+<!-- notes-en
+- Network check: after "Apply repairs", the map no longer shows rings on every pseudo-node. Only merge suggestions are drawn (orange dots); real bends that stay connected are hidden by default (tick "Also show real bends" for small grey rings)
+- When nothing more can be merged, the panel and the message now say clearly that the remaining pseudo-nodes are bends that stay connected end to end, not gaps
+-->
+
+### Perbaikan
+
+- **Periksa & rapikan jaringan**: setelah **Terapkan perbaikan**, peta tidak lagi menampilkan lingkaran di setiap titik semu. Yang digambar hanya **saran gabung (titik oranye)**. **Belokan nyata** yang tetap tersambung disembunyikan secara bawaan; centang **"Tampilkan juga belokan nyata"** untuk melihatnya sebagai lingkaran abu-abu kecil.
+- Bila tidak ada lagi yang bisa digabung, panel dan pesan menjelaskan bahwa sisa titik semu adalah **belokan jalan yang tetap tersambung ujung ke ujung, bukan celah**, jadi tidak perlu diperbaiki. Ini sesuai dengan hasil "Pilih yang tersambung" yang menyatakan semua garis tersambung.
+
 ## 1.25.0 — Desember 2026
 
 <!-- notes-en
