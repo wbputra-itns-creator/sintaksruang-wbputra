@@ -1,18 +1,20 @@
 {
-  "version": "1.26.0",
-  "build": "0ecfdf29ff40",
+  "version": "1.28.0",
+  "build": "e982133b7eb6",
   "date": "Desember 2026",
   "notes": [
-    "Benchmark durasi analisis (tombol ⏱ Benchmark di baris status, atau menu Analisis): mengulang axial, segmen, VGA, step depth, atau agen dari awal, bawaan 10 ulangan + 1 pemanasan, lalu menampilkan median, kuartil 1, kuartil 3, minimum, dan maksimum.",
-    "Durasi per tahap dalam milidetik: impor peta, pembuatan graf, perhitungan, dan tampilan hasil. Waktu hitung diukur di dalam Web Worker; waktu kirim data dicatat terpisah; total diukur sendiri.",
-    "Ekspor CSV satu baris per ulangan, 26 kolom, termasuk ulangan yang gagal atau dibatalkan. Data hanya disimpan di peramban.",
-    "Setelah setiap analisis tampil \"Selesai dalam X detik\". Untuk agen, waktu hitungan tanpa animasi ikut disebutkan."
+    "Lembar perbandingan denah: beberapa denah dalam satu gambar, yaitu denah dengan nama ruang, convex map, J-graph berwarna RA, dan peta VGA dengan skala dan rentang warna yang sama. Bisa disimpan sebagai PNG, SVG, atau CSV.",
+    "Through Vision di VGA, nilainya sama dengan depthmapX.",
+    "Dari denah ke J-graph: lima langkah dari denah, garis atau ruang, hubungan, simpul, sampai J-graph. Ada contoh denah kantor.",
+    "Ruang bisa diberi nama dan dipisah. Simpul J-graph bisa diwarnai menurut RA atau Integration.",
+    "Varian, nama ruang, dan pemisah ikut tersimpan di file proyek. Proyek lama tetap bisa dibuka.",
+    "CSV J-graph mendapat kolom name di ujung kanan."
   ],
   "notes_en": [
-    "New: duration benchmark (Analysis → Analysis duration benchmark, or the ⏱ button in the status bar). Repeats axial, segment, VGA, step depth or agent analysis from scratch, with 1 warm-up, and shows median, quartiles, minimum and maximum",
-    "Times are split into map import, graph building, computation and display; compute time is measured inside the Web Workers, and data transfer is reported separately",
-    "CSV export with one row per repeat (26 columns). Data stay in your browser",
-    "After every analysis the app now says \"Finished in X seconds\". Agent simulations also show the computation time without animation",
-    "Analysis formulas and results are unchanged"
+    "New: plan comparison sheet. Several plans side by side: plan with room names, convex map, J-graph coloured by RA, and VGA maps on one shared scale; export as PNG, SVG, or CSV",
+    "New: Through Vision in VGA, with the same values as depthmapX",
+    "New: From plan to J-graph, step by step (axial lines or rooms), with an office sample plan",
+    "Rooms can be named and divided; J-graph nodes can be coloured by RA or Integration",
+    "Existing analysis results are unchanged"
   ]
 }

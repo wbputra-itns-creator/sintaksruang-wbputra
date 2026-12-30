@@ -83,6 +83,7 @@
           <label class="chk"><input type="checkbox" id="vgaGlobal" checked> Global: Visual Integration [HH], Mean Depth, Node Count, Entropy</label>
           <div class="row ind"><label>Radius (langkah)</label><input type="text" id="vgaRadius" value="n" style="width:60px"><small>n = tak terbatas</small></div>
           <label class="chk"><input type="checkbox" id="vgaLocal" checked> Lokal: Clustering Coefficient, Control, Controllability</label>
+          <label class="chk"><input type="checkbox" id="vgaThru"> Through Vision (sel yang paling sering dilewati garis pandang)</label>
           <label class="chk"><input type="checkbox" id="vgaIso"> Properti isovist (luas, keliling, kekompakan, drift…)</label>
         </fieldset>
         <button class="btn run" id="btnRunVGA">▶ Jalankan VGA</button>
@@ -118,12 +119,20 @@
           <ol class="iasteps">
             <li><div class="row"><label>Lebar pintu maks.</label><input type="text" inputmode="decimal" id="jgDoor" value="1,2" style="width:56px"><span class="unit">m</span><button type="button" class="ib" data-info="jgDoor" aria-label="Penjelasan">i</button><button class="btn sm" id="jgDetect" type="button">🔎 Kenali ruang</button></div>
               <small>Bukaan yang lebih sempit dianggap pintu (batas ruang); yang lebih lebar dianggap bagian ruang yang sama.</small>
-              <div class="btnrow"><button class="btn sm" id="jgMerge" type="button">🔗 Gabungkan dua ruang</button><button class="btn sm" id="jgUnmerge" type="button">↺ Batalkan gabungan</button></div></li>
+              <div class="btnrow"><button class="btn sm" id="jgMerge" type="button">🔗 Gabungkan dua ruang</button><button class="btn sm" id="jgUnmerge" type="button">↺ Batalkan gabungan</button></div>
+              <div class="btnrow"><button class="btn sm" id="jgSplit" type="button">✂ Pisahkan ruang</button><button class="btn sm" id="jgUnsplit" type="button">↺ Hapus garis pemisah</button></div>
+              <details id="jgNamesBox" hidden><summary>Nama ruang</summary><div id="jgNames"></div></details></li>
             <li><div class="btnrow"><button class="btn sm" id="jgPickRoot" type="button">🎯 Pilih ruang 1</button><select id="jgRootSel" aria-label="Ruang nomor 1"></select></div>
               <small>Ruang nomor 1 = awal kedalaman (biasanya ruang masuk). Klik tombol, lalu klik ruangnya di peta.</small></li>
-            <li><div class="btnrow"><button class="btn sm" id="jgOpen" type="button">🕸 Lihat J-graph</button><button class="btn sm" id="jgCsv" type="button">📄 CSV</button></div></li>
+            <li><div class="btnrow"><button class="btn sm" id="jgOpen" type="button">🕸 Lihat J-graph</button><button class="btn sm" id="jgCsv" type="button">📄 CSV</button><button class="btn sm" id="jgProc" type="button">👣 Dari denah ke J-graph</button></div></li>
           </ol>
           <div class="kv small" id="jgInfo"></div>
+        </div>
+        <div class="iabox" id="bdBox">
+          <div class="sub iahead">Lembar perbandingan <small>— beberapa denah dalam satu gambar</small> <button type="button" class="ib" data-info="bdSheet" aria-label="Penjelasan">i</button></div>
+          <div class="row"><label>Nama varian</label><input type="text" id="bdName" maxlength="24" style="width:90px"><button class="btn sm" id="bdSave" type="button">＋ Simpan sebagai varian</button></div>
+          <div class="btnrow"><button class="btn sm" id="bdShow" type="button">▦ Buka lembar perbandingan</button></div>
+          <div class="kv small" id="bdInfo"></div>
         </div>
       </div>
     </details>
@@ -273,7 +282,7 @@
     <section class="card" id="conclCard">
       <h3 id="conclTitle">Kesimpulan</h3>
       <div id="conclBody" class="concl"></div>
-      <div class="btnrow"><button class="btn sm" id="btnReport" type="button">🖨 Laporan lengkap (A4)…</button></div>
+      <div class="btnrow"><button class="btn sm" id="btnReport" type="button">🖨 Laporan lengkap (A4)…</button><button class="btn sm" id="btnP3" type="button" title="Tampilkan hasil sebagai lapisan 3D untuk presentasi">◫ Presentasi 3D…</button></div>
     </section>
     <section class="card">
       <h3>Scatter plot <small id="r2"></small></h3>
@@ -347,8 +356,9 @@
     <div class="osmhead"><h3 id="jgTitle">J-graph — kedalaman ruang dari ruang 1 <button type="button" class="ib" data-info="jgraph" aria-label="Penjelasan">i</button></h3><button class="iconbtn" id="jgClose" title="Tutup">✕</button></div>
     <div class="jgbody">
       <div class="jgleft">
+        <div class="row"><label>Warna simpul</label><select id="jgColorBy"><option value="depth">Kedalaman</option><option value="ra">RA (merah = terintegrasi)</option><option value="integ">Integration [HH]</option></select></div>
         <div class="jgfig" id="jgFig"></div>
-        <p class="small muted">Ruang 1 di bawah (lingkaran hijau tebal); setiap baris ke atas = satu langkah lebih dalam. Garis = pintu/bukaan. Huruf kecil = tipe ruang (a, b, c, d). Warna = kedalaman, sama dengan peta "J-graph Depth".</p>
+        <p class="small muted">Ruang 1 di bawah (lingkaran hijau tebal); setiap baris ke atas = satu langkah lebih dalam. Garis = pintu/bukaan. Huruf kecil = tipe ruang (a, b, c, d). Warna mengikuti pilihan di atas; warna kedalaman sama dengan peta "J-graph Depth".</p>
         <div class="btnrow"><button class="btn sm" id="jgPng" type="button">⬇ PNG</button><button class="btn sm" id="jgSvg" type="button">⬇ SVG</button><button class="btn sm" id="jgCsv2" type="button">📄 CSV ruang &amp; hubungan</button></div>
         <div class="jgconcl" id="jgConcl"></div>
       </div>
@@ -359,6 +369,14 @@
     </div>
   </div>
 </div>
+<div class="modal" id="bdModal" hidden><div class="osmbox bdbox" role="dialog" aria-labelledby="bdTitle">
+  <div class="osmhead"><h3 id="bdTitle">Lembar perbandingan denah <button type="button" class="ib" data-info="bdSheet" aria-label="Penjelasan">i</button></h3><button class="iconbtn" id="bdClose" title="Tutup">✕</button></div>
+  <div class="bdbody"><div class="bdside" id="bdSide"></div><div class="bdfig" id="bdFig"></div></div>
+</div></div>
+<div class="modal" id="ppModal" hidden><div class="osmbox ppbox" role="dialog" aria-labelledby="ppTitle">
+  <div class="osmhead"><h3 id="ppTitle">Dari denah ke J-graph</h3><button class="iconbtn" id="ppClose" title="Tutup">✕</button></div>
+  <div class="ppbody"><div class="pptools" id="ppTools"></div><div class="ppfig" id="ppFig"></div><div class="pptext" id="ppText"></div></div>
+</div></div>
 <div class="modal" id="tableModal" hidden>
   <div class="osmbox tbbox" role="dialog" aria-labelledby="tbTitle">
     <div class="osmhead"><h3 id="tbTitle">Tabel data</h3><button class="iconbtn" id="tbClose" title="Tutup">✕</button></div>
@@ -508,6 +526,12 @@
 <!-- benchmark durasi (app31_benchmark.js); isinya disusun oleh JS -->
 <div class="modal" id="benchModal" hidden>
   <div class="osmbox logbox" role="dialog" aria-labelledby="bnTitle" id="bnBox"></div>
+</div>
+
+<!-- presentasi 3D (app32_presentasi.js); isi panel disusun oleh JS -->
+<div class="p3modal" id="p3Modal" role="dialog" aria-label="Presentasi 3D" hidden>
+  <aside class="p3panel" id="p3Panel"></aside>
+  <div class="p3stage" id="p3Stage" tabindex="0"><canvas id="p3Canvas"></canvas><canvas id="p3Over"></canvas><button class="btn sm" id="p3Show" type="button" hidden>Tampilkan panel</button></div>
 </div>
 
 <!-- log aplikasi (app22_log.js) -->

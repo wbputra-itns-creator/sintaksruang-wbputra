@@ -2586,3 +2586,121 @@ mwzdetewt51o	{0} of {1} pseudo-nodes can still be straightened with deviation {2
 =Benchmark durasi analisis…	Analysis duration benchmark…
 =Benchmark durasi analisis	Analysis duration benchmark
 =Ulangi analisis beberapa kali, lihat median dan kuartil, ekspor CSV	Repeat an analysis, see median and quartiles, export CSV
+1x4tvbo11ednsz	{0} of {1} pseudo-nodes can be merged. Tick "Merge collinear pieces" and click Apply to straighten them.
+13zoct0u8pbog	Merge collinear pieces?
+1rtu28r1fkuolh	No repair is selected yet, so the map has not changed. {0} of {1} pseudo-nodes (orange dots on the map) can still be merged, but "Merge collinear pieces" is not ticked.
+1i5qqcr1uwibnq	Tick that option and merge now? You can undo the result with "Undo repair" or Ctrl+Z.
+1pio1wri7lkaw	Tick & merge
+=◫ Presentasi 3D…	◫ 3D presentation…
+=Presentasi 3D	3D presentation
+=Tampilkan hasil sebagai lapisan 3D untuk presentasi	Show the results as 3D layers for a presentation
+=Tampilkan panel	Show panel
+bunwhz1sq0bmv	Through Vision: number of sight lines passing through each cell (depthmapX VGAThroughVision). Takes longer in large open spaces.
+1sf61u71dccxzs	Finding the spots most often crossed by sight lines.
+hjepte1vmm2rs	Usually doorways and the middle of rooms. Same as Through vision in depthmapX.
+dc13zxurv5p	<p>Every pair of cells that can see each other is joined by a sight line. The value of a cell = <b>how many times those lines pass through it</b>. Red = places most often crossed by views, usually doorways and the middle of rooms.</p><p>The calculation follows <code>VGAThroughVision</code> in depthmapX: every pair is counted in both directions, end cells are not counted, and exactly diagonal lines (45°) are skipped. That last behaviour is in the depthmapX code and is kept so that the values match.</p><p>It takes longer than Control because every line is traced. Compare plans only when <b>the cell size is the same</b>.</p>
+120317u1wwuh0r	How many sight lines between two mutually visible cells pass through this cell (depthmapX: Through vision). High = main line of view, e.g. a doorway. Exactly diagonal lines are not counted, same as depthmapX. Values grow with the number of cells, so compare plans only when the cell size is the same.
+1g4qaa7pcvq72	Click the first point of the dividing line (on a wall), then the second point on the opposite wall. Esc = cancel.
+tki48j1awzm7r	Click two points for the room dividing line.
+1x8f2y31mjdm5j	Click the second point of the dividing line, on the opposite wall. Esc = cancel.
+1hy7jqh51xeoc	Room divided. There are now {0} rooms. The two sides of the line still count as connected.
+2is87s1pya1xt	That line does not divide a room. Draw it from wall to opposite wall, across the full width of the room.
+10gas84tnkyml	No room has been divided yet.
+obsw5av0wecc	Last dividing line removed.
+1iwaerp1l9a9it	room names
+103kpsr1jq7y15	VGA validation: Through Vision, all sight lines
+9rcg8cnxl8s6	Save plan variant
+1m8fn27pkuhlb	Room J-graph, RA colours
+1j0jt61180q87k	Plan and axial lines
+1obn2j5pzm1z	Axial J-graph, RA colours
+13a3eowzrni0v	There are no walls or axial lines to save yet.
+1c5a6qp1hocjup	Variant "{0}" saved.
+9e6hnk1kwkbjr	Not calculated yet:
+uhk6n5bnv0pr	Now open the next plan and save it too.
+eyfgg21tgcq7n	Cell sizes differ ({0}). Connectivity, Control, and Through Vision cannot be compared directly.
+arznhr1abuz9p	VGA radii differ ({0}).
+1gsih3t7zrrq6	The plans use different units, so their drawing scales are not the same.
+1drnzrv17cn9bb	Plan {0}: room {1} is not convex. For a strict convex map, divide it with "Split room".
+in5pqqzmvzy5	red = low RA
+1aqo9s813gt3zj	{0} lines: too many to draw
+uq9koar7engv	rooms not detected yet
+189b9tm1333xw3	not calculated yet
+1msdmqd1yxrngd	Scale
+198429j15gawsj	Plan comparison sheet
+1fk1ubzht7gj1	Plan 
+1ap2ng9zbvc8b	cell {0} {1}, {2} cells, radius {3}
+tm49ok1w98kls	{0} rooms (max. door width {1}; {2} merges, {3} manual dividers)
+9lhoguyyzewa	{0} axial lines, root {1}
+ar73ru16xdxwf	Colours: 
+ehv5ieqd2s7b	same range for all plans
+1s01vkz17be103	min–max range per plan (colours cannot be compared between plans)
+19jgob41au132n	 equal-interval classes
+y2oqg310x1z2s	All plans are drawn at the same scale. Low RA = integrated (Hillier & Hanson 1984).
+1bt046v1jppdav	Note: 
+ljfapo1zd1v0	No variants yet. Save a plan as a variant first.
+1aiyzdworlasy	Export failed: 
+ko1a1llo6faa	{0} variants saved
+gtgp291lo9n9e	No variants yet. Run VGA and detect rooms, then save.
+13bn6bw14t266l	No variants yet. Run an analysis, then click "Save as variant" in panel 2.
+eamlkc1095wyp	Plans (columns)
+n0dko9fdkv6	Variant name
+ggox40cnjrz2	Move left
+f0hndyl7ay88	Move right
+4f4b5p1b1yf30	Delete variant
+1ukddjnecxdx3	Axial J-graph root
+1utexmula9rx9	Same range for all plans
+1nrfg7ndx90jt	Range per plan
+eaudxg1qmpgwc	10 classes
+1l7wx2zofex4l	Notes below the figure
+7ovr4p1x0pdro	Variant "{0}" will be removed from the sheet. The original plan does not change.
+l0qkbqwi2ers	<p><b>In short:</b> several plans side by side in one figure. Columns = plans, rows = analysis types.</p>\n<ol><li>Open the first plan, fill the space, tick <b>Through Vision</b>, then run VGA.</li><li>Click <b>Detect rooms</b>, name the rooms, and choose room number 1.</li><li>Type a variant name and click <b>Save as variant</b>.</li><li>Open the next plan and repeat. Saved variants are kept.</li><li>Click <b>Open comparison sheet</b>.</li></ol>\n<p><b>For a valid comparison:</b> use the same cell size and radius for every plan. All plans are drawn at the same scale.</p>\n<p>The <b>convex map</b> is made from the automatically detected rooms. An L-shaped room is not convex; divide it with <b>Split room</b> if needed. A thick black mark = door or opening.</p>\n<p><b>RA</b> (Relative Asymmetry) = 2(MD − 1)/(k − 2). Low RA = integrated room, which is why it is red (Hillier &amp; Hanson 1984).</p>\n<p>Variants are saved in the project file. No plan is sent to a server.</p>
+9bpm1i13kvgva	Spatial units
+6lcz73s1vfsz	Links
+1f6beph1nz5i8o	Nodes
+13h1ghz8frxnr	Plan: 
+6e4wbr7n646r	List of links
+1y2v92a1hvdi1k	J-graph from 
+1ud6u8wvnj6p2	From plan to J-graph
+1y9n3in1213dyf	Start from the plan. Space Syntax does not read the walls but the <b>empty space</b> between them: where people can stand, look, and walk.
+aq6q7zgkuhlc	 lines
+z5llbg1iohxxy	Empty space is represented by <b>axial lines</b>: the longest straight lines of sight and movement, as few as possible, until every space is covered. This plan has {0}, from A to {1}.
+nax6xu1rszomt	 rooms
+ff7jd5hef6ec	The empty space is divided into {0}. Walls and doors are the boundaries.
+18lca9d1994elw	 links
+61zsvu1sx7p9d	Two lines that <b>cross</b> mean people can move directly from one to the other. Each blue dot = one <i>link</i>. There are {0}
+qztbzj1noyqsg	, for example {0} with {1}.
+oplopk1i130al	Two rooms joined by a <b>door or opening</b> are directly connected. Each blue dot = one <i>link</i>. There are {0}.
+1rpaea9b5tedj	Each {0} now becomes one box (<i>node</i>), and each connection becomes one connecting line (<i>link</i>). Length, area, and shape are no longer used; only <b>who is connected to whom</b> remains. Most links: {1}, with Connectivity = {2}.
+194pmii1eozd5r	The boxes are rearranged. {0} becomes the root at the bottom (depth 0). {1} directly connected to it move up to row 1, the next ones to row 2, and so on. Greatest depth = {2}.
+f2v0ux1ln8udr	From {0}: Total Depth = {1}, Mean Depth = {2}
+1dxm63y1suqy6o	Try another root: a shallow J-graph means the space is easy to reach from anywhere.
+dlee04i3crjs	{0} nodes are not connected to {1} and are placed in the top row.
+16l2zvi63qae4	Selected route: {0} = {1} steps.
+5g5dey197bubm	a line or box
+12wkh05e4tzim	a room or box
+u3hk13mk9hzj	Click {0} to highlight its shortest route from the root.
+nvcrjvnw36cc	Rooms and doors
+pb3j6t1y0dqmn	There are no axial lines yet. Draw them on the plan first, or use the office sample.
+1wz7a7u7zpjv4	There are {0} axial lines. The step-by-step view is limited to {1} lines so that it stays readable.
+9xmprt1lb95u6	Rooms not detected yet. Run VGA, then click "Detect rooms" in panel 2.
+veyx4bbzwymf	Use the office sample
+1g7xy701evtwv	Sample – office plan
+1lrvxe71rks1x1	Tick at least one measure group (Global, Local, Through Vision, or Isovist).
+1gnijee1t0py6v	Sample loaded: office plan with 6 axial lines. Open the Analysis menu → From plan to J-graph.
+1jcuh171biypz9	Office plan + axial lines — for learning J-graphs
+d0bpq1ka7lt0	From plan to J-graph (step by step)…
+5w5d2a809vcj	See how a plan is read as lines, nodes and links, then a J-graph
+1sfouir3rjuss	Plan comparison sheet…
+10bbq4uvj89ef	Put several plans side by side: convex map, J-graph, and VGA maps in one figure
+baa35naph8z	Through Vision (cells most often crossed by sight lines)
+407b89be18d4	✂ Split room
+1pughr91fs68yz	↺ Remove dividing line
+guakmdn12z9r	Room names
+1kuxoi3npns	👣 From plan to J-graph
+opznmt81t5ks	Comparison sheet
+134a07385m39	— several plans in one figure
+1snuhu31yzdsce	＋ Save as variant
+u7ic001vhhaw6	▦ Open comparison sheet
+myx4v81tmf5ub	Node colours
+nc6sya1ea6s5p	RA (red = integrated)
+1i03npp1fgafkd	Room 1 at the bottom (thick green circle); each row up = one step deeper. Lines = doors/openings. Small letters = room type (a, b, c, d). Colours follow the choice above; the depth colours match the "J-graph Depth" map.

@@ -302,6 +302,47 @@ function setupVGA(walls, s, seedX, seedY) {
   console.log(`J-graph: 3 ruang dari isian grid, bukaan lebar menyatu, ukuran HH, tipe a/b/c/d, control OK`);
 }
 
+// ---------- Uji 4e: Through Vision, pemisah ruang, convex map, RA (1.28.0) ----------
+{
+  const fs = require('fs'), path = require('path'), Val = require('../src/validate.js');
+  // (1) Through Vision = keluaran depthmapX asli (galeri, sel 1 m)
+  const F = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/dmx_v1_thru_sel1m.json'), 'utf8')).p;
+  const dxf = Geo.parseDXF(fs.readFileSync(path.join(__dirname, '../../public/validasi/galeri_dinding.dxf'), 'utf8'));
+  const segs = Float64Array.from([].concat(...[...dxf.layers.values()].map(l => Array.from(l.segs || l))));
+  const V = setupVGA(segs, 1, 20, 12), { g, n } = V, Wd = (n + 31) >>> 5;
+  const { rows } = Tasks.vis.run(Tasks.vis.init({ n, w: g.w, s: g.s, x0: g.x0, y0: g.y0, i0: V.i0, j0: V.j0, i1: V.i1, j1: V.j1, cellGrid: V.cellGrid, segs }), 0, n);
+  const T = Tasks.thru.init({ matrix: rows, n, W: Wd, w: g.w, h: g.h, cellGrid: V.cellGrid }), full = Tasks.thru.run(T, 0, n).thru;
+  const dm = new Map(F.map(([x, y, v]) => [Math.round(x * 1000) + ',' + Math.round(y * 1000), v]));
+  let diff = 0, miss = 0;
+  for (let f = 0; f < n; f++) { const c = V.cellGrid[f], v = dm.get(Math.round((g.x0 + (c % g.w + 0.5) * g.s) * 1000) + ',' + Math.round((g.y0 + (((c / g.w) | 0) + 0.5) * g.s) * 1000)); if (v === undefined) miss++; else if (v !== full[f]) diff++; }
+  ok(n === F.length && miss === 0 && diff === 0, `Through Vision = depthmapX: ${n} sel, tak cocok ${miss}, beda ${diff}`);
+  // dibagi ke beberapa worker lalu dijumlah = sekaligus
+  const parts = new Float64Array(n); for (const [a, b] of [[0, 100], [100, 500], [500, n]]) Tasks.thru.run(T, a, b).thru.forEach((v, i) => { parts[i] += v; });
+  ok(parts.every((v, i) => v === full[i]), 'Through Vision: jumlah potongan = hasil penuh');
+  // validator yang ditulis terpisah
+  const nb = u => { const o = []; for (let q = 0; q < n; q++) if ((rows[u * Wd + (q >>> 5)] >>> (q & 31)) & 1) o.push(q); return o; };
+  const VT = Val.throughVision({ n, nb, gi: u => V.cellGrid[u] % g.w - 1, gj: u => ((V.cellGrid[u] / g.w) | 0) - 1 });
+  ok(VT.every((v, i) => v === full[i]), 'Through Vision: validator independen sama');
+
+  // (2) satu ruang L 6 × 6 m (tanpa kuadran kanan atas), dipisah di x = 3
+  const LW = new Float64Array([0, 0, 6, 0, 6, 0, 6, 3, 6, 3, 3, 3, 3, 3, 3, 6, 3, 6, 0, 6, 0, 6, 0, 0]);
+  const LV = setupVGA(LW, 0.25, 1.1, 1.1);
+  const A = Geo.detectRooms(LV.g, LV.blocked, LV.filled, LW, 1), B = Geo.detectRooms(LV.g, LV.blocked, LV.filled, LW, 1, [[[3, 3.1], [3, -0.1]]]);
+  ok(A.k === 1 && B.k === 2 && B.edges.length === 1, `pemisah: ${A.k} → ${B.k} ruang, ${B.edges.length} hubungan`);
+  ok(B.rooms.reduce((t, r) => t + r.cells, 0) === A.rooms[0].cells, 'pemisah: jumlah sel tetap');
+  ok(Geo.detectRooms(LV.g, LV.blocked, LV.filled, LW, 1, [[[1, 1], [2, 1]]]).k === 1, 'pemisah yang tidak melintasi ruang tidak memisahkan');
+  const cv = Geo.roomConvexity(LV.g, A.label, 1)[0], cv2 = Geo.roomConvexity(LV.g, B.label, 2);
+  ok(cv > 0.8 && cv < 0.9 && cv2.every(v => near(v, 1)), `kecembungan: L ${cv.toFixed(3)} (hitung tangan 27/31,5 = 0,857), dua persegi ${cv2.map(v => v.toFixed(3))}`);
+  const ct = Geo.roomContacts(LV.g, LV.blocked, B.label);
+  ok(ct.length === 1 && Math.abs(ct[0].x - 3) <= 0.125 + 1e-9 && ct[0].dx === 1 && near(ct[0].width, 3, 0.1), 'satu bukaan selebar ± 3 m: ' + JSON.stringify(ct));
+  const per = Geo.roomOutlines(LV.g, A.label).reduce((t, q) => t + Math.hypot(q[2] - q[0], q[3] - q[1]), 0);
+  ok(Math.abs(per - 24) <= 8 * 0.25 + 1e-9, 'keliling garis tepi ± 24 m: ' + per);
+  // (3) gambar denah kantor: AB, AC, BD, DE, EF, akar A
+  const J = Geo.jgraph(6, [[0, 1], [0, 2], [1, 3], [3, 4], [4, 5]].map(([a, b]) => ({ a, b })), 0);
+  ok(Array.from(J.depth).join() === '0,1,1,2,3,4' && near(J.ra[0], 2 * (11 / 5 - 1) / 4), 'contoh kantor: kedalaman dan RA = 2(MD − 1)/(k − 2)');
+  console.log(`Through Vision: ${n} sel sama dengan depthmapX; pemisah, kecembungan, bukaan, RA OK`);
+}
+
 // ---------- Uji 4d: perbaikan jalur isovist (titik di dalam kolom, ruas menembus dinding) ----------
 {
   // dua ruang 5 × 5 m, dinding x = 5 dengan pintu y 2–3; kolom 1 × 1 m di ruang kanan; ruang ketiga tertutup (x 10–15)

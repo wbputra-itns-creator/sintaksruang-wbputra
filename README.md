@@ -108,6 +108,8 @@ Modul antarmuka di `dev/src/`:
 | `app26_validasi.js`, `validasi_data.js` | Bantuan → Validasi dengan depthmapX: tabel selisih, penyebab, toleransi, uji ulang di browser, CSV depthmapX pengguna |
 | `app27_dxfdasar.js` | ekspor *Gambar dasar untuk depthmapX*: ZIP berisi DXF terpisah (VGA, axial, segmen), unlink/link, BACA_SAYA (lihat `docs/EKSPOR.md` 1a) |
 | `app22_log.js` | *Log aplikasi*: riwayat perintah, durasi HH:MM:SS, jeda layar, ekspor CSV/JSON, lampiran laporan (lihat `docs/LOG_APLIKASI.md`) |
+| `app33_banding.js`, `app34_proses.js` | *Lembar perbandingan denah* dan *Dari denah ke J-graph* (lihat `docs/LEMBAR_PERBANDINGAN.md`) |
+| `app32_presentasi.js`, `present3d.js` | *Presentasi 3D*: potongan berlapis dari hasil analisis, elevasi, nama jalan, ekspor PNG (lihat `docs/PRESENTASI_3D.md`) |
 | `app31_benchmark.js` | *Benchmark durasi*: ulangan analisis, median dan kuartil, ekspor CSV (lihat `docs/BENCHMARK.md`) |
 
 ## Mengunggah ke GitHub

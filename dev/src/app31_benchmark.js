@@ -151,7 +151,7 @@ var BN = {
     const V = ctx.snap.vga, grid = V ? { ukuran_sel: V.grid.s, satuan: S.units || 'satuan' } : {}, cm = m => m === 'official' ? 'seperti depthmapX' : 'eksak';
     const L = linkCounts(), src = { peta_diubah: ctx.texts.length ? yn(BT.srcSig !== BT.planSig()) : null };
     const segMap = () => ({ sumber: val('segSrc'), stub_persen: val('segSrc') === 'axial' && on('segStubOn') ? val('segStub') : null, pecah: val('segSrc') === 'axial' ? null : yn(on('segSplit')), gabung: val('segSrc') === 'centre' && on('segMergeOn') ? val('segMerge') : null, toleransi: val('axTol'), unlink: L.u });
-    if (kind === 'vga') return { radius: parseRadii(val('vgaRadius'), false).slice(0, 1).map(r => r > 0 ? r : 'n').join(''), mode: '', par: kv({ ...grid, global: yn(on('vgaGlobal')), lokal: yn(on('vgaLocal')), isovist: yn(on('vgaIso')), ...src }) };
+    if (kind === 'vga') return { radius: parseRadii(val('vgaRadius'), false).slice(0, 1).map(r => r > 0 ? r : 'n').join(''), mode: '', par: kv({ ...grid, global: yn(on('vgaGlobal')), lokal: yn(on('vgaLocal')), through_vision: yn(on('vgaThru')), isovist: yn(on('vgaIso')), ...src }) };
     if (kind === 'axial') return { radius: rad(val('axRadii'), false), mode: (on('axCompat') ? 'depthmapX 0.8.0' : 'depthmapX terbaru') + (on('axChoice') ? '; choice ' + cm(val('axChoiceMode')) : ''),
       par: kv({ toleransi: val('axTol'), choice: yn(on('axChoice')), lokal: yn(on('axLocal')), lengkap: yn(on('axFull')), link: L.l, unlink: L.u, ...src }) };
     if (kind === 'segmen') { const t = val('segType'), tl = t === 'tulip';

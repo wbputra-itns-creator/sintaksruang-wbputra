@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.26.0';
+const APP_VERSION = '1.28.0';
 const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
@@ -523,6 +523,7 @@ async function importLayers(res, fname, mode, file) {
     if (l.cls) L.cls = l.cls;         // kelas jalan OSM (Geo.ROAD_CLASSES)
     osmStoreWidths(l.segs, l.wid);
   }
+  if (res.ctx) S.osmX = Geo.p3MergeCtx(S.osmX, res.ctx);   // data pelengkap Presentasi 3D (app32)
   // posisi geografis (untuk peta latar OSM dan sisipan OSM berikutnya)
   if (replace) S.geoRef = res.geographic && res.origin ? { origin: res.origin.slice(), source: res.osm ? 'osm' : 'geojson' } : null;
   else if (!S.geoRef && res.osm && res.origin) S.geoRef = { origin: res.origin.slice(), source: 'osm' };
@@ -573,6 +574,7 @@ function applyScale(f) {
   if (S.axial) { scaleArr(S.axial.lines, f); S.axial.stale = true; }
   if (S.seg) { S.seg = null; }
   if (S.links.length) S.links = S.links.map(l => Object.assign({}, l, { a: scaleKey(l.a, f), b: scaleKey(l.b, f), x: (l.x || 0) * f, y: (l.y || 0) * f }));
+  S.p3 = null; S.osmX = null;   // potongan & data pelengkap Presentasi 3D memakai koordinat lama
   if (S.geoRef) { S.geoRef = null; S.basemap.on = false; syncBasemapUI(); setTimeout(() => toast('Posisi geografis dilepas karena koordinat diskalakan; peta latar dimatikan.', 'warn', 7000), 50); }
   S.units = f === 0.001 || f === 0.01 || f === 0.3048 || f === 0.0254 ? 'meter' : S.units;
   S.iso = null; S.isoPath = null; if (typeof iaReset === 'function') iaReset(); S.active = 'plan'; S.sel.clear();
@@ -588,7 +590,7 @@ function resetAll() {
   if (typeof jgClear === 'function') jgClear(true);
   if (typeof iaReset === 'function') iaReset();
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
-  S.links = []; S.linkPick = null; S.osmW = new Map();
+  S.links = []; S.linkPick = null; S.osmW = new Map(); S.osmX = null; S.p3 = null;
   S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = []; S.locManual = null;
   BT.srcs = []; BT.srcPart = false;
   if (typeof syncBasemapUI === 'function') syncBasemapUI();

@@ -131,7 +131,8 @@ const MENU_DEFS = [
     { label: 'Sisipkan peta dari OpenStreetMap…', act: osmOpen, hint: 'Jalan, bangunan, sungai dari OSM + peta latar' },
     { label: 'Buka contoh', sub: [
       { label: 'Denah galeri — untuk VGA & isovist', act: () => loadSample('gallery') },
-      { label: 'Jaringan jalan kota — untuk axial & segmen', act: () => loadSample('town') }] },
+      { label: 'Jaringan jalan kota — untuk axial & segmen', act: () => loadSample('town') },
+      { label: 'Denah kantor + garis axial — untuk belajar J-graph', act: () => loadSample('office') }] },
     '-',
     { label: 'Simpan proyek', key: 'Ctrl+S', act: saveProject, dim: !hasPlan() },
     { label: 'Simpan otomatis (di browser ini)', check: typeof AS !== 'undefined' && AS.on, act: () => asToggle(), hint: 'Menyimpan pekerjaan otomatis setiap ±20 detik bila ada perubahan. Data tetap di komputer Anda.' },
@@ -140,6 +141,7 @@ const MENU_DEFS = [
     { label: 'Ekspor', dim: !hasPlan(), sub: () => [
       { label: 'Gambar peta (PNG, dengan legenda, skala & parameter)', act: () => hasPlan() ? exportPNG() : toast('Belum ada yang bisa diekspor.') },
       { label: 'Gambar peta tanpa teks parameter (PNG)', act: () => hasPlan() ? exportPNG({ noParams: true }) : toast('Belum ada yang bisa diekspor.'), hint: 'Untuk gambar artikel yang parameternya ditulis di keterangan gambar' },
+      { label: P3L('Presentasi 3D (lapisan bertumpuk)…', '3D presentation (stacked layers)…'), act: () => p3Open(), dim: !hasPlan(), hint: P3L('Potongan kota atau bangunan dalam 3D dengan hasil analisis, untuk presentasi dan gambar artikel', 'A 3D cut of the city or building with the analysis results, for presentations and figures') },
       { label: 'Gambar peta vektor (SVG, seluruh peta + parameter)', act: () => hasPlan() ? exportSVG() : toast('Belum ada yang bisa diekspor.'), hint: 'Tetap tajam saat diperbesar; bisa diedit di Inkscape/Illustrator' },
       '-',
       { label: 'Tabel atribut + parameter analisis (CSV)', act: () => hasPlan() ? exportCSV() : toast('Belum ada yang bisa diekspor.'), dim: !(activeModel() && activeModel().attrNames.length), hint: 'Baris awal "# …" berisi parameter (grid, radius, versi)' },
@@ -270,6 +272,7 @@ const MENU_DEFS = [
         { label: 'Hitung ukuran global (integrasi)', check: $('#vgaGlobal').checked, act: () => toggleCheck('vgaGlobal', 'Ukuran global VGA') },
         { label: 'Radius VGA…', act: () => focusInput('stepVGA', 'vgaRadius', 'Ketik radius (n = global, mis. 3 untuk lokal).') },
         { label: 'Hitung ukuran lokal (clustering, control)', check: $('#vgaLocal').checked, act: () => toggleCheck('vgaLocal', 'Ukuran lokal VGA') },
+        { label: 'Hitung Through Vision', check: $('#vgaThru').checked, act: () => toggleCheck('vgaThru', 'Through Vision') },
         { label: 'Hitung properti isovist', check: $('#vgaIso').checked, act: () => toggleCheck('vgaIso', 'Properti isovist') },
         '-',
         { label: 'Jalankan VGA', act: () => { openStep('stepVGA'); return runVGA(); }, dim: !countFilled() },
@@ -277,6 +280,8 @@ const MENU_DEFS = [
         { label: 'Visual step depth dari pilihan', act: () => vgaStepDepth('visual'), dim: !(ready && S.sel.size && S.active === 'vga') },
         { label: 'Metric step depth dari pilihan', act: () => vgaStepDepth('metric'), dim: !(ready && S.sel.size && S.active === 'vga') },
         { label: 'Angular step depth dari pilihan', act: () => vgaStepDepth('angular'), dim: !(ready && S.sel.size && S.active === 'vga') }] },
+      { label: 'Dari denah ke J-graph (langkah demi langkah)…', act: () => ppOpen(), hint: 'Melihat bagaimana denah dibaca menjadi garis, simpul dan hubungan, lalu J-graph' },
+      { label: 'Lembar perbandingan denah…', act: () => bdOpen(), hint: 'Menyandingkan beberapa denah: convex map, J-graph, dan peta VGA dalam satu gambar' },
       { label: 'Isovist dari titik', key: 'I', act: () => setTool('isovist') },
       { label: 'Animasi isovist (jalur)', sub: () => [
         { label: 'Buat jalur (titik awal → jelajah → akhir)', key: 'J', act: iaStart, dim: !segsByRole('wall').length },
@@ -347,6 +352,8 @@ const MENU_DEFS = [
     { label: 'Cetak laporan (A4)…', key: 'Ctrl+P', act: reportOpen, dim: !reportAvailable(), hint: 'Peta, rumus, algoritma, scatter, data, validasi, pembahasan metode, dan kesimpulan setiap analisis' },
     { label: 'Unduh laporan (HTML)', act: reportQuickDownload, dim: !reportAvailable(), hint: 'Buka di browser lalu cetak / simpan PDF A4' },
     '-',
+    { label: P3L('Presentasi 3D (lapisan bertumpuk)…', '3D presentation (stacked layers)…'), act: () => p3Open(), dim: !hasPlan(), hint: P3L('Potongan kota atau bangunan dalam 3D dengan hasil analisis, untuk presentasi dan gambar artikel', 'A 3D cut of the city or building with the analysis results, for presentations and figures') },
+    '-',
     { label: 'Kesimpulan analisis aktif', act: () => { const c = $('#conclCard'); if (!c) return; if ($('#app').classList.contains('hide-right')) togglePanel('right'); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1400); } }
   ] },
   { label: 'Bantuan', items: () => [
@@ -362,6 +369,7 @@ const MENU_DEFS = [
     { label: 'Panduan VGA', act: () => showHelp('vga') },
     { label: 'Panduan axial', act: () => showHelp('axial') },
     { label: 'Panduan segmen', act: () => showHelp('segmen') },
+    { label: P3L('Panduan Presentasi 3D', '3D presentation guide'), act: () => showHelp('presentasi') },
     { label: 'Kamus ukuran & rumus', act: () => showHelp('ukuran') },
     { label: 'Menyiapkan file DXF', act: () => showHelp('dxf') },
     { label: 'Pintasan papan ketik', act: () => showHelp('pintasan') },

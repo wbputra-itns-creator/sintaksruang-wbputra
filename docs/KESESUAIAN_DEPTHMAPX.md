@@ -223,7 +223,7 @@ Tanda: ✅ ada dan sudah dicocokkan · 🟡 ada dengan cara berbeda atau sebagia
 | Step depth visual, metrik, sudut | ✅ |
 | Analisis metrik penuh (Metric Mean Shortest-Path Distance, Angle, Straight-Line) | ❌ |
 | Analisis sudut penuh | ❌ |
-| *Through vision* | ❌ |
+| *Through vision* | ✅ (sejak 1.28.0, lihat `LEMBAR_PERBANDINGAN.md` bagian 4) |
 | Merge titik antar lantai (link VGA) | ❌ |
 | Lapisan *gates* dan *push values to layer* | ❌ |
 | Boundary graph | ❌ (juga belum selesai di depthmapX) |

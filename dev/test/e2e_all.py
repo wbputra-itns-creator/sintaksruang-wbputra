@@ -2102,6 +2102,21 @@ async def sc_netmerge(b, t):
     hint = await page.inner_text('#netMergeHint')
     t.check('Titik oranye = titik semu yang bisa digabung' in hint and 'Perkiraan aplikasi' in hint and 'Lebar terukur dari OSM' in hint, 'tabel kelas / catatan perkiraan tidak tampil')
     t.check('4 dari 7 titik semu masih bisa diluruskan' in await page.inner_text('#netStatus'), 'status tanpa jumlah saran')
+    # 1.26.1: Terapkan tanpa centang gabung padahal ada saran -> dialog tawaran, bukan "tidak ada yang perlu dirapikan"
+    t.check('4 dari 7 titik semu bisa digabung' in await page.inner_text('#netMergeHint'), 'saran tanpa centang tidak menyebut jumlah yang bisa digabung')
+    await page.click('#netApply'); await page.wait_for_selector('#askModal:not([hidden])', timeout=5000)
+    body = await page.inner_text('#askBody')
+    t.check('4 dari 7 titik semu' in body and 'belum dicentang' in body and 'Sisa 3 titik semu' in body, f'isi dialog tawaran gabung: {body[:200]}')
+    await page.click('#askBtns .btn:not(.primary)'); await page.wait_for_timeout(200)
+    r = await page.evaluate("[$('#netFixMerge').checked, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).length]")
+    t.check(r == [False, 0], f'Batal pada dialog tetap mengubah peta {r}')
+    await page.click('#netApply'); await ask_ok(page, 400)
+    r = await page.evaluate("[$('#netFixMerge').checked, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).length, S.undo.length && S.undo[S.undo.length - 1].type]")
+    t.check(r[0] is True and r[1] >= 1 and r[2] == 'netfix', f'"Centang & gabungkan" tidak menggabung {r}')
+    await page.click('#netUndo'); await page.wait_for_timeout(300)
+    await page.click('#netFixMerge'); await page.wait_for_timeout(150)
+    r = await page.evaluate("[$('#netFixMerge').checked, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).length, NET.mp && NET.mp.n]")
+    t.check(r == [False, 0, 4], f'kembali sesudah batalkan perapian {r}')
     # ubah simpangan kelas pejalan → 5 m: titik pejalan ikut digabung, disimpan di perangkat
     await page.fill('#netMergeHint input[data-cls="pejalan"]', '5'); await page.press('#netMergeHint input[data-cls="pejalan"]', 'Enter')
     await page.evaluate("$('#netMergeHint input[data-cls=\"pejalan\"]') && $('#netMergeHint input[data-cls=\"pejalan\"]').dispatchEvent(new Event('change', { bubbles: true }))")
@@ -2441,6 +2456,163 @@ async def sc_benchmark(b, t):
     t.fail += page.errs; await page.close()
 
 
+async def sc_present3d(b, t):
+    """1.27.0: Presentasi 3D — warna & nilai sama dengan peta 2D, jumlah, elevasi, gagal/ulang, proyek, PNG, EN"""
+    page = await new_page(b)
+    ready = "P3.open && P3.rn && !P3.fetching && Object.keys(P3.G).length > 0"
+    # warna piksel WebGL di titik denah (dilihat tegak lurus dari atas), lapisan lain dimatikan
+    PIX = """(only, pts) => { S.p3.gap = 0; S.p3.frame = false; for (const k of P3_LAYERS) S.p3.on[k] = k === only; p3Layout(); p3View('top'); P3.cam.updateMatrixWorld(); P3.rn.render(P3.scene, P3.cam);
+      const c = document.createElement('canvas'), w = P3.rn.domElement.width, h = P3.rn.domElement.height; c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(P3.rn.domElement, 0, 0);
+      return pts.map(([x, y]) => { const q = p3Project((x - S.p3.cx) * P3.k, 1, -(y - S.p3.cy) * P3.k, w, h); return [...g.getImageData(Math.round(q[0]), Math.round(q[1]), 1, 1).data].slice(0, 3); }); }"""
+    # 0. tanpa denah: ada penjelasan, mode tidak terbuka
+    await page.evaluate("(p3Open(), 0)"); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("$('#p3Modal').hidden") and 'Buka denah' in await toast_last(page), 'tanpa denah')
+    # 1. denah bangunan (tanpa posisi geografis) + VGA
+    await page.evaluate("loadSample('gallery')"); await idle(page); await page.evaluate("changeGrid(1); fillAt(20, 12, true); (runVGA(), 0)"); await idle(page); await page.wait_for_timeout(300)
+    ref = await page.evaluate("JSON.stringify([...S.vga.attrs].map(([n, a]) => [n, Array.from(a)]))")
+    await page.click('#btnP3'); await page.wait_for_function(ready, timeout=30000); await page.wait_for_timeout(300)
+    r = await page.evaluate("[S.p3.shape, S.p3.solid, P3.info.cells, S.vga.n, P3.pv.attr, S.disp.vga.attr, !!$('#p3Net'), $('#p3L_line').disabled, P3.terr]")
+    t.check(r == ['square', False, r[3], r[3], r[5], r[5], False, True, None], f'denah galeri {r}')
+    r = await page.evaluate("(P => { const M = S.vga, d = S.disp.vga, c = makeColorizer(M, d), v = M.attrs.get(d.attr), ids = [0, 37, 90, 150, M.n - 1]; return [P('vga', ids.map(i => [M.px[i], M.py[i]])), ids.map(i => { const k = 3 * c(v[i]); return [c.lut[k], c.lut[k + 1], c.lut[k + 2]]; })]; })(" + PIX + ")")
+    t.check(all(abs(a - b) <= 1 for p, q in zip(*r) for a, b in zip(p, q)) and len({tuple(q) for q in r[1]}) > 2, f'warna sel VGA 3D vs 2D {r}')
+    # ganti atribut lewat panel; hasil analisis tidak berubah; Esc menutup dan fokus kembali
+    a2 = await page.evaluate("S.vga.attrNames.find(a => a !== P3.pv.attr)"); await page.select_option('#p3A_vga', 'vga|' + a2)
+    t.check(await page.evaluate("P3.pv.attr") == a2 and await page.evaluate("JSON.stringify([...S.vga.attrs].map(([n, a]) => [n, Array.from(a)]))") == ref, 'ganti atribut / hasil berubah')
+    await page.fill('#p3Size', 'abc'); await page.press('#p3Size', 'Tab'); t.check(await page.evaluate("S.p3.size > 0") and 'Isi angka' in await toast_last(page), 'ukuran salah')
+    await page.focus('#p3Stage'); await page.keyboard.press('h'); t.check(not await page.is_visible('#p3Panel') and await page.is_visible('#p3Show'), 'pintasan H'); await page.keyboard.press('h')
+    await page.keyboard.press('Escape'); t.check(not await page.is_visible('#p3Modal') and await page.evaluate("Object.keys(P3.G).length") == 0, 'Esc menutup')
+    # 2. peta OSM tiruan: nama jalan & tinggi dari impor, pohon/tempat aktivitas/elevasi diunduh
+    tile = Image.new('RGB', (256, 256)); tile.putdata([(128, 100 + x // 16, 0) for y in range(256) for x in range(256)]); bio = io.BytesIO(); tile.save(bio, 'PNG'); TILE = bio.getvalue()
+    st = {'terr': 0, 'over': 0, 'fail': True}
+    async def h_ter(route):
+        st['terr'] += 1
+        if st['fail']: await route.fulfill(status=503, body='', headers={'Access-Control-Allow-Origin': '*'})
+        else: await route.fulfill(status=200, body=TILE, headers={'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*'})
+    await page.route(re.compile(r'https://s3\.amazonaws\.com/elevation-tiles-prod/.*'), h_ter)
+    def answer(q):
+        s, w, n, e = query_bbox(q); els = []
+        if '"natural"="tree"' in q:
+            els += [{'type': 'node', 'id': 1 + i, 'lat': C_LAT + i * 1e-4, 'lon': C_LON, 'tags': {'natural': 'tree'}} for i in range(4)]
+            els += [{'type': 'node', 'id': 50, 'lat': C_LAT, 'lon': C_LON + 1e-4, 'tags': {'amenity': 'cafe'}}, {'type': 'node', 'id': 51, 'lat': C_LAT, 'lon': C_LON, 'tags': {'amenity': 'bench'}}]
+        for wy in world_select(q):
+            g = dict(wy['tags']);
+            if 'highway' in g: g['name'] = f"Jalan {wy['id']}"
+            elif wy['id'] % 2: g['building:levels'] = '4'
+            els.append({'type': 'way', 'id': wy['id'], 'tags': g, 'geometry': [{'lat': p['lat'], 'lon': p['lon']} for p in wy['nodes']]})
+        return els
+    async def h(route):
+        st['over'] += 1; q = unquote_plus(parse_qs(route.request.post_data)['data'][0])
+        await route.fulfill(status=200, body=json.dumps({'elements': answer(q)}), headers={'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'})
+    await page.unroute(is_overpass); await page.route(is_overpass, h)
+    n0 = len(page.errs)
+    await page.evaluate("resetAll(); osmOpen(); OP.center = [110.3658, -7.7926]; osmSetWidth(1200, true); for (const c of $$('#osmCats input')) c.checked = ['major', 'minor', 'building'].includes(c.value); (osmInsert(), 0)"); await idle(page); await page.wait_for_timeout(700)
+    r = await page.evaluate("[S.osmX.roads.length > 5, S.osmX.h.length > 0, S.osmX.trees.length, S.osmX.areas.length]"); t.check(r == [True, True, 0, 0], f'data dari impor OSM {r}')
+    await page.evaluate("$('#segRadii').value = 'n'; (runSeg(), 0)"); await idle(page); await page.wait_for_timeout(300)
+    await page.evaluate("S.p3 = { size: 800 }; (p3Open(), 0)"); await page.wait_for_function(ready + " && P3.note !== ''", timeout=30000); await page.wait_for_timeout(300)
+    x = await page.inner_text('#p3Note'); t.check('elevasi' in x and 'Coba lagi' in x and 'pohon' not in x, 'elevasi gagal → bisa diulang: ' + x)
+    page.errs = page.errs[:n0] + [e for e in page.errs[n0:] if '503' not in e]   # 503 memang disengaja
+    st['fail'] = False; o0 = st['over']; await page.click('#p3Note button'); await page.wait_for_function("!P3.fetching && P3.terr", timeout=15000)
+    t.check(st['over'] == o0, 'data OSM yang sudah ada tidak diunduh lagi')
+    # jumlah dihitung ulang dengan cara lain: bangunan = titik tengah kotak (dari data asal) di dalam lingkaran; segmen = jarak titik–ruas < R
+    r = await page.evaluate("""(ctr => { const c = S.p3, R = c.size / 2; let nb = 0; for (const [lo, la] of ctr) { const q = Geo.lonLatToLocal(lo, la, S.geoRef.origin); if (Math.hypot(q[0] - c.cx, q[1] - c.cy) <= R) nb++; }
+      const s = S.seg.segs; let ns = 0; for (let i = 0; i < s.length; i += 4) { const dx = s[i + 2] - s[i], dy = s[i + 3] - s[i + 1], t = Math.max(0, Math.min(1, ((c.cx - s[i]) * dx + (c.cy - s[i + 1]) * dy) / (dx * dx + dy * dy))); if (Math.hypot(s[i] + dx * t - c.cx, s[i + 1] + dy * t - c.cy) < R) ns++; }
+      return [P3.info.walls, nb, P3.info.lines, ns, P3.info.trees, P3.info.pois, P3.info.known > 0 && P3.info.known < nb, P3.labels.length > 2]; })""", [[sum(p['lon'] for p in wy['nodes'][:4]) / 4, sum(p['lat'] for p in wy['nodes'][:4]) / 4] for wy in WORLD if 'building' in wy['tags']])
+    t.check(r[0] == r[1] > 5 and r[2] == r[3] > 10 and r[4:] == [4, 1, True, True], f'jumlah di potongan {r}'); t.note(f'{r[0]} bangunan, {r[2]} segmen')
+    # elevasi: tepi ubin tidak diuji, titik di tengah tangga warna = nilai ubin asli ±0,1 m
+    r = await page.evaluate("""[-250, -40, 130, 300].map(dx => { const c = S.p3, l = Geo.localToLonLat(c.cx + dx, c.cy, S.geoRef.origin), p = Geo.terrPx(l[0], l[1], 14), i = ((p[0] - .5) % 256 + 256) % 256, f = i - Math.floor(i), v = k => 100 + Math.floor((k % 256) / 16); return [Geo.p3Sample(P3.terr, c.cx + dx, c.cy), v(Math.floor(i)) * (1 - f) + v(Math.floor(i) + 1) * f]; })""")
+    t.check(sum(abs(a - b) <= 0.1 for a, b in r) >= 3 and all(abs(a - b) <= 1 for a, b in r), f'elevasi {r}')
+    r = await page.evaluate("(P => { S.p3.ex = 0; p3Build(); const M = S.seg, a = P3.pl.attr, c = makeColorizer(M, Object.assign({}, S.disp.seg, { attr: a })), v = M.attrs.get(a), R = S.p3.size / 2, mid = i => [(M.segs[4 * i] + M.segs[4 * i + 2]) / 2, (M.segs[4 * i + 1] + M.segs[4 * i + 3]) / 2], ids = P3.info.lineIds.filter(i => c(v[i]) > 200 && Math.hypot(mid(i)[0] - S.p3.cx, mid(i)[1] - S.p3.cy) < R * .9).slice(0, 5); return [P('line', ids.map(mid)), ids.map(i => { const k = 3 * c(v[i]); return [c.lut[k], c.lut[k + 1], c.lut[k + 2]]; })]; })(" + PIX + ")")
+    t.check(len(r[0]) > 1 and all(abs(a - b) <= 1 for p, q in zip(*r) for a, b in zip(p, q)), f'warna segmen 3D vs 2D {r}')
+    # ponsel: panggung pendek tetap memuat model (tanpa ringkasan angka), panel bisa disembunyikan
+    await page.set_viewport_size({'width': 390, 'height': 800}); await page.wait_for_timeout(300)
+    r = await page.evaluate("(() => { const T = [], g = document.createElement('canvas').getContext('2d'); g.fillText = s => T.push(String(s)); const b = $('#p3Stage').getBoundingClientRect(); p3Overlay(g, b.width, b.height, 1); const a = T.join('|'); T.length = 0; p3Overlay(g, 1280, 720, 1); return [b.width <= 390, b.height < 520, a.includes('Pohon'), a.includes('OpenStreetMap'), T.join('|').includes('Pohon'), $('#p3Modal').scrollWidth <= 390 && $('#p3Panel').scrollWidth <= 390]; })()")
+    t.check(r == [True, True, False, True, True, True], f'tampilan ponsel {r}'); await page.set_viewport_size({'width': 1440, 'height': 900}); await page.wait_for_timeout(200)
+    # 3. PNG berisi gambar + parameter; tercatat di riwayat
+    await page.evaluate("for (const k of P3_LAYERS) S.p3.on[k] = true; S.p3.gap = 150; S.p3.ex = 1.5; S.p3.title = 'Judul <b>uji</b>'; p3Build(); p3Render(); p3View('iso'); window.__png = null; window.download = (n, d) => { createImageBitmap(d).then(i => window.__png = [n, i.width, i.height, d.size]); }; 0")
+    await page.select_option('#p3Res', '1920'); await page.click('#p3Png'); await page.wait_for_function('__png', timeout=15000); r = await page.evaluate("[...__png, S.runs[S.runs.length - 1].type, p3Params().join('|'), p3Sources().join('|')]")
+    t.check(r[0].endswith('_presentasi3D.png') and r[1:3] == [1920, 1080] and r[3] > 40000 and r[4] == 'present3d' and 'SintaksRuang' in r[5] and 'elevasi × 1,5' in r[5] and 'OpenStreetMap' in r[6] and 'SRTM' in r[6], f'PNG {r}')
+    # 4. proyek: pengaturan, elevasi, dan data pelengkap ikut tersimpan; proyek lama tetap terbuka
+    await page.evaluate("p3Close(); window.__P = JSON.parse(JSON.stringify(projectObject())); 0"); n1 = dict(st)
+    await page.evaluate("(loadProject(__P), 0)"); await idle(page); await page.evaluate("(p3Open(), 0)"); await page.wait_for_function(ready + " && P3.terr", timeout=20000)
+    t.check(await page.evaluate("S.p3.title + S.p3.size + P3.info.trees") == 'Judul <b>uji</b>8004' and st == n1, 'proyek dibuka lagi tanpa mengunduh ulang')
+    await page.evaluate("p3Close(); delete __P.p3; delete __P.osmX; (loadProject(__P), 0)"); await idle(page); t.check(await page.evaluate("S.p3 === null && S.osmX === null && S.layers.length > 1"), 'proyek lama tanpa data 3D')
+    await page.evaluate("(loadProject(Object.assign({}, __P, { p3: { size: 'x', shape: 5, on: 3, terr: { N: 9 } }, osmX: { roads: 7, trees: ['a'] } })), 0)"); await idle(page)
+    # 5. English
+    await page.evaluate("i18nSet('en'); (p3Open(), 0)"); await page.wait_for_function(ready, timeout=20000); await page.wait_for_timeout(200)
+    x = await page.inner_text('#p3Panel'); t.check('Layer spacing' in x and 'PNG picture' in x and 'Lapisan' not in x and 'Bangunan' not in x, 'panel EN')
+    await page.evaluate("i18nSet('id')"); t.check('Jarak lapisan' in await page.inner_text('#p3Panel'), 'kembali ke ID')
+    t.fail += page.errs; await page.close()
+
+
+async def sc_banding(b, t):
+    """Lembar perbandingan denah: Through Vision, nama & pemisah ruang, varian, SVG/PNG/CSV, proyek, laporan; proses denah → J-graph; EN."""
+    page = await new_page(b)
+    # 1. proses denah → J-graph pada contoh kantor (garis axial A–F)
+    await page.evaluate("void loadSample('office'), 0"); await page.wait_for_timeout(500)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    r = await page.evaluate("""(() => { const D = ppData(), W = segsByRole('wall'), L = D.lines; let hit = 0;
+      const o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      for (let i = 0; i < L.length; i += 4) for (let k = 0; k < W.length; k += 4) { const a = [L[i], L[i + 1]], b = [L[i + 2], L[i + 3]], c = [W[k], W[k + 1]], d = [W[k + 2], W[k + 3]]; if (o(a, b, c) * o(a, b, d) <= 0 && o(c, d, a) * o(c, d, b) <= 0) hit++; }
+      return [D.edges.map(e => D.names[e.a] + D.names[e.b]).join(), hit]; })()""")
+    t.check(r == ['AB,AC,BD,DE,EF', 0], f'contoh kantor: hubungan, garis menembus dinding {r}')
+    await page.evaluate("ppOpen('ax')")
+    for k in range(1, 6):
+        await page.click(f'#ppTools [data-s="{k}"]'); x = await page.evaluate("[$('#ppFig').innerHTML.length, $('#ppText').innerText]")
+        t.check(x[0] > 500 and len(x[1]) > 60 and 'NaN' not in x[0].__str__() + x[1], f'langkah {k}: {x}')
+    await page.click('#ppFig g[data-n="5"] text >> nth=-1'); x = await page.inner_text('#ppText'); t.check('A → B → D → E → F' in x and '= 4 langkah' in x, f'rute terpendek: {x[-120:]}')
+    await page.select_option('#ppRoot', '3'); x = await page.inner_text('#ppText'); t.check('Total Depth = 9' in x, f'akar D: {x[:300]}')
+    await page.click('#ppTools [data-s="svg"]'); await page.click('#ppTools [data-s="png"]'); await page.wait_for_function("__dl.length >= 2 || document.querySelectorAll('.toast').length > 3", timeout=15000)
+    await page.evaluate("ppClose()")
+    # varian yang hanya punya garis axial
+    await page.evaluate("$('#bdName').value = 'kantor'; bdSave(); 0")
+    # 2. dua denah VGA dengan Through Vision, nama ruang, dan pemisah
+    H = """async (o) => { const w = [], L = (...a) => w.push(...a), W = o.w;
+      L(0,0,W,0, W,0,W,3.6, 0,0,0,7.2, 0,7.2,6.4,7.2, 6.4,7.2,6.4,3.6); if (W > 6.4) L(6.4,3.6,W,3.6);
+      L(3.6,5.7,3.6,3.6, 3.6,5.7,4.2,5.7, 5,5.7,6.4,5.7, 3.6,3.6,6.4,3.6, 3.6,5.7,3.6,6, 3.6,6.9,3.6,7.2, o.k,3.6,o.k,2.2, o.k,1.3,o.k,0);
+      resetAll(); addLayer('DINDING', w, 'wall'); zoomFit(); S.units = 'meter'; S.fileName = o.n + '.dxf'; changeGrid(0.2); fillAt(2, 2, true); $('#vgaThru').checked = true; await runVGA(); setNum('jgDoor', 1); jgRun(); return JG.R.k; }"""
+    NM = """(o) => { for (const [x, y, n] of o.at) jgSetName(jgRoomAt(x, y), n); JG.rootPt = [5, 6.5]; jgCompute(); refreshAll(); $('#bdName').value = o.n; bdSave(); return JG.R.rooms.map(r => r.name).join(); }"""
+    k = await page.evaluate('(' + H + ')', {'n': 'a1', 'w': 9.5, 'k': 6.4}); t.check(k == 4, f'ruang denah a1: {k}')
+    t.check(await page.evaluate("S.vga.attrNames.includes('Through vision') && S.vga.attrs.get('Through vision').every(v => v >= 0) && Math.max(...S.vga.attrs.get('Through vision')) > 1000"), 'atribut Through vision')
+    # pemisah: klik dua titik di peta; garis yang tidak melintasi ruang ditolak
+    await page.evaluate("jgStartPick('split'); jgPickAt(1, 1); jgPickAt(2, 1); 0"); t.check(await page.evaluate("JG.R.k") == 4, 'pemisah pendek harus ditolak'); await page.keyboard.press('Escape')
+    await page.evaluate("jgStartPick('split'); jgPickAt(3.6, 3.7); jgPickAt(3.6, -0.1); 0"); t.check(await page.evaluate("JG.R.k") == 5, 'ruang L terpisah menjadi dua')
+    n = await page.evaluate('(' + NM + ')', {'n': 'a1', 'at': [[5, 6.5, 'H'], [5, 4.8, 'WC'], [1, 2, 'L'], [5, 1.8, 'K<b>'], [8, 1.8, 'B']]}); t.check(sorted(n.split(',')) == ['B', 'H', 'K<b>', 'L', 'WC'], f'nama ruang: {n}')
+    P1 = json.loads(await page.evaluate("JSON.stringify(projectObject())"))
+    await page.evaluate('(' + H + ')', {'n': 'c', 'w': 6.4, 'k': 3.6}); await page.evaluate('(' + NM + ')', {'n': 'c', 'at': [[5, 6.5, 'H'], [5, 4.8, 'WC'], [1, 2, 'L/B'], [5, 1.8, 'K']]})
+    t.check(await page.evaluate("BD.list.map(v => v.name).join()") == 'kantor,a1,c', 'varian bertahan saat denah diganti')
+    # 3. lembar
+    await page.click('#bdShow') if await page.is_visible('#bdShow') else await page.evaluate('bdOpen()'); await page.wait_for_timeout(300)
+    x = await page.evaluate("""(() => { const s = bdSVG(), d = new DOMParser().parseFromString(s, 'image/svg+xml'), v = BD.list[1], ra = bdGraph(v).G.ra, R = v.jg.rooms.map(r => r.name);
+      return { err: d.querySelectorAll('parsererror').length, img: d.querySelectorAll('image').length, bad: /NaN|undefined|Infinity/.test(s), b: d.querySelectorAll('b').length, txt: d.documentElement.textContent, ra: Object.fromEntries(R.map((n, i) => [n, ra[i]])), fig: $('#bdFig svg') !== null }; })()""")
+    t.check(x['err'] == 0 and not x['bad'] and x['b'] == 0 and x['img'] == 8 and x['fig'], f"SVG lembar: galat {x['err']}, NaN {x['bad']}, peta {x['img']} (harus 8)")
+    # graf a1: WC–H–L–K–B (rantai): RA ujung = 1; tengah = 1/3; H dan K = 0,5
+    t.check(all(abs(x['ra'][k] - v) < 1e-9 for k, v in {'WC': 1, 'H': 0.5, 'L': 1 / 3, 'K<b>': 0.5, 'B': 1}.items()), f"RA rantai 5 ruang: {x['ra']}")
+    t.check('0,2 meter' in x['txt'] and 'radius n' in x['txt'] and 'Through Vision' in x['txt'], 'parameter analisis di lembar')
+    csv = await page.evaluate("bdCSV()"); t.check('a1' in csv and 'WC' in csv and 'NaN' not in csv, 'CSV lembar')
+    png = await page.evaluate("(async () => { const b = await svgToPNG(bdSVG(), 3); const i = await createImageBitmap(b instanceof Blob ? b : new Blob([b])); return [i.width, i.height]; })()"); t.check(png[0] > 1200 and png[1] > 2000, f'PNG lembar {png}')
+    await page.evaluate("const s = $('#bdSide [data-row=thru]'); s.checked = false; s.dispatchEvent(new Event('change', { bubbles: true }))"); t.check(await page.evaluate("(bdSVG().match(/<image/g) || []).length") == 6, 'baris bisa disembunyikan')
+    # EN
+    await page.evaluate("i18nSet('en')"); await page.wait_for_timeout(300); x = await page.inner_text('#bdModal'); t.check('Plans (columns)' in x and 'Denah' not in x and 'Rentang' not in x and 'Keterangan' not in x, f'lembar EN: {[w for w in ("Denah", "Rentang", "Keterangan") if w in x]}')
+    x = await page.evaluate("bdSVG()"); t.check('Denah' not in x and 'ruang' not in x.replace('sintaksruang', ''), 'gambar EN masih memuat teks Indonesia')
+    await page.evaluate("$('#bdClose').click(); ppOpen('room'); PP.step = 5; ppRender()"); x = await page.inner_text('#ppModal'); t.check('Total Depth' in x and 'Kotak' not in x and 'Akar' not in x, 'proses EN'); await page.evaluate("ppClose(); i18nSet('id')")
+    # 4. proyek: varian, nama, dan pemisah tersimpan; varian rusak dibuang; proyek lama tetap terbuka
+    t.check(len(P1['variants']) == 2 and len(P1['jgraph']['splits']) == 1, 'proyek menyimpan varian dan pemisah')
+    bad = json.loads(json.dumps(P1['variants'][1])); bad['id'] = 'x1'; bad['jg']['rooms'][0]['lx'] = '"><script>'; bad2 = json.loads(json.dumps(P1['variants'][1])); bad2['id'] = 'x2'; bad2['jg']['edges'] = [{'a': 0, 'b': 99}]; P1['variants'] += [bad, bad2, None, 5]
+    await page.evaluate("BD.list = []; 0"); await page.evaluate("(P) => { void loadProject(P); return 0; }", P1); await idle(page); await page.wait_for_timeout(400)
+    x = await page.evaluate("[BD.list.map(v => v.name).join(), JG.R && JG.R.k, JG.R && JG.R.rooms.map(r => r.name).sort().join()]"); t.check(x == ['kantor,a1', 5, 'B,H,K<b>,L,WC'], f'proyek dibuka lagi: {x}')
+    for q in ('variants',): P1.pop(q)
+    P1['jgraph'].pop('splits', None); P1['jgraph'].pop('names', None)
+    await page.evaluate("(P) => { void loadProject(P); return 0; }", P1); await idle(page); await page.wait_for_timeout(300); t.check(await page.evaluate("JG.R && JG.R.k") == 4, 'proyek lama tanpa data 1.28 terbuka')
+    # 5. laporan: rumus + validator independen Through Vision
+    await page.evaluate('reportOpen()')
+    for _ in range(300):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    html = await page.evaluate('RP.html || ""'); t.check('VGAThroughVision' in html, 'rumus Through Vision di laporan')
+    v = await page.evaluate("JSON.stringify((RP.val && RP.val.items || RP.val || []), (k, x) => ArrayBuffer.isView(x) ? 0 : x).slice(0, 200000)"); t.check('Through vision' in v or 'Through vision' in html, 'validator Through Vision')
+    t.fail += page.errs; await page.close()
+
+
 SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
@@ -2469,11 +2641,13 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial banguna
              ('Laporan: peta lokasi bertingkat + citra satelit', sc_locmaps),
              ('Zoom berdampingan + lengkapi peta OSM', sc_zoom_extend),
              ('Bantuan → Kuesioner & tes penelitian (kode peserta, tautan Form)', sc_riset),
+             ('Presentasi 3D (warna = 2D, elevasi, data pelengkap, PNG, proyek, EN)', sc_present3d),
+             ('Lembar perbandingan denah + proses J-graph (Through Vision, varian, EN)', sc_banding),
              ('Bangunan Google Open Buildings (FlatGeobuf, lengkapi OSM, confidence, atribusi)', sc_gob)]
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox']) if CHROME else await p.chromium.launch()
+        b = await p.chromium.launch(executable_path=CHROME, args=['--no-sandbox', '--enable-unsafe-swiftshader']) if CHROME else await p.chromium.launch()
         for rep in range(REPEAT):
             for name, fn in SCENARIOS:
                 if ONLY and ONLY not in name: continue

@@ -86,6 +86,7 @@ Atribut ini bisa ditampilkan, dipilih untuk scatter, dan diekspor seperti atribu
 | `depth_from_room1` | kedalaman dari ruang 1 (kosong = tidak terjangkau) |
 | `connectivity`, `total_depth`, `mean_depth`, `RA`, `RRA`, `integration_HH`, `control`, `type` | ukuran di atas (`inf` = tak hingga) |
 | `mean …` | rata-rata atribut VGA per ruang (Visual Integration [HH], Connectivity, Isovist Area bila ada) |
+| `name` | nama ruang bila diisi (sejak 1.28.0, kolom paling kanan) |
 | `room_a, room_b, contact_links, contact_width` | tabel kedua: setiap hubungan antarruang |
 
 ## 7. Validasi

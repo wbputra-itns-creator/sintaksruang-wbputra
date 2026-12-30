@@ -184,9 +184,91 @@ Geo.linkBlocked = function (g, blocked) {
  *      nomornya berbeda; lebar kontak ≈ jumlah pasangan tegak/datar × ukuran sel.
  *   6. Nomor ruang: diurutkan dari atas ke bawah, lalu kiri ke kanan (titik label ruang).
  * ===================================================================== */
-Geo.detectRooms = function (g, blocked, filled, walls, doorW) {
+/* pemisah ruang buatan pengguna (1.28.0): true bila langkah sel a→b menyeberangi salah satu garis pemisah.
+   Sel yang pusatnya tepat di garis selalu masuk sisi yang sama (tanda >= 0), jadi tidak ada sel terasing. */
+Geo.splitCut = function (g, splits) {
+  if (!splits || !splits.length) return () => false;
+  const cx = c => g.x0 + ((c % g.w) + 0.5) * g.s, cy = c => g.y0 + (((c / g.w) | 0) + 0.5) * g.s;
+  return (a, b) => {
+    const ax = cx(a), ay = cy(a), bx = cx(b), by = cy(b);
+    for (const [p, q] of splits) {
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      const da = dx * (ay - p[1]) - dy * (ax - p[0]), db = dx * (by - p[1]) - dy * (bx - p[0]);
+      if ((da >= 0) === (db >= 0)) continue;
+      const t = da / (da - db), x = ax + t * (bx - ax), y = ay + t * (by - ay), L2 = dx * dx + dy * dy;
+      const u = L2 > 0 ? ((x - p[0]) * dx + (y - p[1]) * dy) / L2 : -1;
+      if (u >= 0 && u <= 1) return true;
+    }
+    return false;
+  };
+};
+/* titik sambungan antarruang (tanda pintu di convex map). Pasangan sel bertetangga yang nomor ruangnya berbeda
+   dikelompokkan bila berdekatan (≤ 1,5 sel); setiap kelompok = satu pintu/bukaan.
+   Hasil: [{a, b, x, y, dx, dy, width}] dengan (dx, dy) = arah melintasi batas. */
+Geo.roomContacts = function (g, blocked, label) {
+  const { w, h, x0, y0, s } = g, cut = Geo.linkBlocked(g, blocked), M = new Map();
+  for (let c = 0; c < w * h; c++) {
+    const a = label[c]; if (a < 0) continue;
+    const i = c % w, j = (c / w) | 0;
+    for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
+      const ni = i + di, nj = j + dj; if (ni < 0 || ni >= w || nj >= h) continue;
+      const nc = nj * w + ni, b = label[nc]; if (b < 0 || b === a || cut(c, nc)) continue;
+      const key = Math.min(a, b) + '|' + Math.max(a, b); let L = M.get(key); if (!L) M.set(key, L = []);
+      L.push({ x: x0 + (i + 0.5 + di / 2) * s, y: y0 + (j + 0.5 + dj / 2) * s, di, dj, diag: !!(di && dj), g: -1 });
+    }
+  }
+  const out = [];
+  for (const [key, all] of M) {
+    const [a, b] = key.split('|').map(Number), L = all.some(p => !p.diag) ? all.filter(p => !p.diag) : all;
+    for (const p of L) {
+      if (p.g >= 0) continue;
+      const q = [p]; p.g = 1;
+      for (let k = 0; k < q.length; k++) for (const r of L) if (r.g < 0 && Math.hypot(r.x - q[k].x, r.y - q[k].y) <= 1.5 * s + 1e-9) { r.g = 1; q.push(r); }
+      const mx = q.reduce((t, r) => t + r.x, 0) / q.length, my = q.reduce((t, r) => t + r.y, 0) / q.length;
+      const m = q.reduce((t, r) => (Math.hypot(r.x - mx, r.y - my) < Math.hypot(t.x - mx, t.y - my) ? r : t), q[0]);
+      const nx = q.filter(r => r.di && !r.dj).length, ny = q.filter(r => r.dj && !r.di).length;
+      out.push({ a, b, x: m.x, y: m.y, dx: nx >= ny ? 1 : 0, dy: nx >= ny ? 0 : 1, width: q.length * s });
+    }
+  }
+  return out;
+};
+/* garis tepi setiap ruang mengikuti tepi sel grid: [[x1, y1, x2, y2], …]; potongan segaris disatukan */
+Geo.roomOutlines = function (g, label) {
+  const { w, h, x0, y0, s } = g, out = [], at = (i, j) => (i < 0 || j < 0 || i >= w || j >= h ? -1 : label[j * w + i]);
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w;) {   // tepi mendatar
+      const a = at(i, j); if (a < 0 || at(i, j + side) === a) { i++; continue; }
+      let e = i + 1; while (e < w && at(e, j) === a && at(e, j + side) !== a) e++;
+      const y = y0 + (j + (side > 0 ? 1 : 0)) * s; out.push([x0 + i * s, y, x0 + e * s, y]); i = e;
+    }
+    for (let i = 0; i < w; i++) for (let j = 0; j < h;) {   // tepi tegak
+      const a = at(i, j); if (a < 0 || at(i + side, j) === a) { j++; continue; }
+      let e = j + 1; while (e < h && at(i, e) === a && at(i + side, e) !== a) e++;
+      const x = x0 + (i + (side > 0 ? 1 : 0)) * s; out.push([x, y0 + j * s, x, y0 + e * s]); j = e;
+    }
+  }
+  return out;
+};
+/* kecembungan ruang = luas sel ÷ luas selubung cembung (1 = cembung). Ruang convex map yang benar mendekati 1. */
+Geo.roomConvexity = function (g, label, k) {
+  const { w, h } = g, P = Array.from({ length: k }, () => []), n = new Int32Array(k);
+  for (let j = 0; j < h; j++) {
+    const lo = new Map(), hi = new Map();
+    for (let i = 0; i < w; i++) { const a = label[j * w + i]; if (a < 0) continue; n[a]++; if (!lo.has(a)) lo.set(a, i); hi.set(a, i + 1); }
+    for (const [a, l] of lo) { const r = hi.get(a); P[a].push([l, j], [l, j + 1], [r, j], [r, j + 1]); }
+  }
+  return P.map((p, a) => {
+    if (!p.length) return NaN;
+    p.sort((u, v) => u[0] - v[0] || u[1] - v[1]);
+    const half = L => { const o = []; for (const q of L) { while (o.length > 1 && (o[o.length - 1][0] - o[o.length - 2][0]) * (q[1] - o[o.length - 2][1]) - (o[o.length - 1][1] - o[o.length - 2][1]) * (q[0] - o[o.length - 2][0]) <= 0) o.pop(); o.push(q); } o.pop(); return o; };
+    const H = half(p).concat(half(p.slice().reverse()));
+    let A = 0; for (let i = 0; i < H.length; i++) { const q = H[(i + 1) % H.length]; A += H[i][0] * q[1] - q[0] * H[i][1]; }
+    return n[a] / (Math.abs(A) / 2);
+  });
+};
+Geo.detectRooms = function (g, blocked, filled, walls, doorW, splits) {
   const { w, h, x0, y0, s } = g, n = w * h, r = doorW / 2;
-  const cut = Geo.linkBlocked(g, blocked);
+  const cut = Geo.linkBlocked(g, blocked), sp = Geo.splitCut(g, splits);
   const cx = (c) => x0 + ((c % w) + 0.5) * s, cy = (c) => y0 + (((c / w) | 0) + 0.5) * s;
   // indeks dinding per kotak (ukuran kotak B) agar pencarian jarak cepat
   const B = Math.max(2 * r, s, 1e-9), wb = new Map();
@@ -225,7 +307,7 @@ Geo.detectRooms = function (g, blocked, filled, walls, doorW) {
       const ni = i + di, nj = j + dj;
       if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
       const nc = nj * w + ni;
-      if (filled[nc] && !cut(c, nc)) cb(nc);
+      if (filled[nc] && !cut(c, nc) && !sp(c, nc)) cb(nc);   // garis pemisah membagi ruang, tetapi kedua sisinya tetap berhubungan (langkah 5)
     }
   };
   // 2–3. inti ruang
@@ -255,7 +337,9 @@ Geo.detectRooms = function (g, blocked, filled, walls, doorW) {
   for (let c = 0; c < n; c++) {
     const L0 = lab[c]; if (L0 < 0) continue;
     const R0 = rooms[L0]; R0.cells++; R0.sx += cx(c); R0.sy += cy(c);
-    const sc = clear[c] + (core[c] >= 0 ? 1e6 : 0);
+    let cl = clear[c];
+    if (splits) for (const [p, q2] of splits) { const dd = ptSegDist(cx(c), cy(c), p[0], p[1], q2[0], q2[1])[0]; if (dd < cl) cl = dd; }   // label tidak menempel di garis pemisah
+    const sc = cl + (core[c] >= 0 ? 1e6 : 0);
     if (sc > R0.best) { R0.best = sc; R0.lc = c; }
   }
   // 6. penomoran: atas → bawah, kiri → kanan
@@ -1343,7 +1427,8 @@ Geo.parseOverpass = function (json, opt) {
     }
   }
   for (const [k, L] of layers) if (!L.segs.length) layers.delete(k);
-  return { layers, geographic: true, origin: o, counts, osm: true, units: 6 };
+  return { layers, geographic: true, origin: o, counts, osm: true, units: 6,
+    ctx: Geo.osmContext ? Geo.osmContext(json && json.elements, o, bb) : null };   // 1.27.0: nama jalan & tinggi bangunan untuk Presentasi 3D (present3d.js)
 };
 
 /* ---------- 1.25.0: Google Open Buildings (bangunan hasil deteksi citra satelit) ----------

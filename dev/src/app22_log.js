@@ -197,7 +197,7 @@ var ALOG = {   // var (bukan const): modul lain memeriksa "typeof ALOG" sebelum 
   kindName(k) {
     return ({ import: 'Impor file', osm: 'Mengunduh data OpenStreetMap', vga: 'Menjalankan VGA', vgaStep: 'Step depth VGA', iso: 'Isovist titik',
       isoPath: 'Isovist sepanjang jalur', axial: 'Analisis axial', seg: 'Analisis segmen', segStep: 'Step depth segmen', agents: 'Simulasi agen',
-      jgraph: 'J-graph', netcheck: 'Periksa jaringan', netfix: 'Rapikan jaringan', path: 'Gambar garis sirkulasi', bench: 'Benchmark durasi analisis' })[k] || k || '–';
+      jgraph: 'J-graph', variant: 'Simpan varian denah', netcheck: 'Periksa jaringan', netfix: 'Rapikan jaringan', path: 'Gambar garis sirkulasi', bench: 'Benchmark durasi analisis' })[k] || k || '–';
   },
   statusText(s) { return tr(({ ok: 'selesai', error: 'gagal', cancel: 'dibatalkan', rejected: 'ditolak', run: 'berjalan' })[s] || s); },
 

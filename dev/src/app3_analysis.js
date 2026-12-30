@@ -107,7 +107,7 @@ function changeGrid(s) {
 const VGA_K = { vis: 5e-9, glob: 4.2e-12, loc: 6e-12, iso: 1.2e-4 };
 function workersEff() { return Pool.inline ? 1 : Pool.size > 1 ? Pool.size * 0.85 : 1; }
 function maxCells() { return CAN_SHARE ? 70000 : 50000; }
-function vgaOpts() { return { global: $('#vgaGlobal').checked, local: $('#vgaLocal').checked, iso: $('#vgaIso').checked }; }
+function vgaOpts() { return { global: $('#vgaGlobal').checked, local: $('#vgaLocal').checked, iso: $('#vgaIso').checked, thru: $('#vgaThru').checked }; }
 /* biaya properti isovist per sel DIUKUR, bukan ditebak: banyaknya dinding sangat menentukan (peta OSM
    bisa ribuan kali lebih berat daripada denah bangunan). Sampel ≤ 24 sel terisi (tersebar merata)
    dihitung dengan metode cepat di utas utama; hasilnya disimpan sampai dinding/isian berubah. */
@@ -170,6 +170,15 @@ function isoSeconds(n) {
   // ×1,3: cadangan untuk variasi antarsel dan pemindahan data antar-worker
   return c ? (c.prepMs / 1000) + 1.3 * n * c.ms / 1000 / workersEff() : VGA_K.iso * n / workersEff();
 }
+/* Through Vision: n sel × sel yang terlihat × panjang garis pandang (± 0,35 × akar jumlah sel, dalam langkah) */
+var THRU_NS = 4;   // nanodetik per langkah garis, diukur di Chrome
+function thruSeconds(n) { return n * (n * visShare()) * 0.35 * Math.sqrt(n) * THRU_NS * 1e-9; }
+/* bagian sel yang saling terlihat: dari graf bila sudah ada, selain itu anggap 0,4 */
+function visShare() {
+  const V = S.vga, c = V && V.attrs && V.attrs.get('Connectivity');
+  if (!c || !V.cellGrid || V.n < 2) return 0.4;
+  let s = 0; for (let i = 0; i < c.length; i++) s += c[i]; return s / c.length / V.n;
+}
 function estimateVGA(n, opt) {
   const tVis = visSeconds(n) / workersEff();
   let t = 0;
@@ -178,6 +187,7 @@ function estimateVGA(n, opt) {
   t = t / workersEff() + tVis;
   const tIso = opt.iso ? isoSeconds(n) : 0;
   t += tIso;
+  if (opt.thru) t += thruSeconds(n) / workersEff();
   const mat = n * Math.ceil(n / 32) * 4;
   const copies = CAN_SHARE ? 1 : 1 + Math.min(Pool.size, mat > 400e6 ? 1 : mat > 150e6 ? 2 : mat > 50e6 ? 3 : 99);
   return { t, tIso, tVis, mat, mem: mat * copies };
@@ -327,13 +337,13 @@ async function runVGA() {
   const V = S.vga;
   let opt = vgaOpts();
   const rad = parseRadii($('#vgaRadius').value, false)[0];
-  if (!opt.global && !opt.local && !opt.iso) { toast('Centang minimal satu kelompok ukuran (Global, Lokal, atau Isovist).', 'warn'); return; }
+  if (!opt.global && !opt.local && !opt.iso && !opt.thru) { toast('Centang minimal satu kelompok ukuran (Global, Lokal, Through Vision, atau Isovist).', 'warn'); return; }
   if (!BT.bench && !(await checkVgaBudget(opt, 'VGA', runVGA))) return;
   opt = vgaOpts();   // pengguna bisa memilih "tanpa properti isovist" di dialog
   const n = countFilled();
   const estAll = BT.bench ? { t: 0, tIso: 0, tVis: 0 } : estimateVGA(n, opt), TK = BT.start(), tStart = performance.now();
   let tIsoReal = 0, tVisReal = 0, isoCheck = null;
-  const phases = 2 + (opt.iso ? 1 : 0);
+  const phases = 2 + (opt.iso ? 1 : 0) + (opt.thru ? 1 : 0);
   let ph = 0;
   const lab = (t) => `Tahap ${++ph}/${phases}: ${t}`;
   const done = await withBusy('Menjalankan VGA', async () => {
@@ -372,6 +382,18 @@ async function runVGA() {
       }
       S.disp.vga.attr = opt.global ? 'Visual Integration [HH]' + (rad > 0 ? ' R' + rad : '') : opt.local ? 'Visual Clustering Coefficient' : 'Connectivity';
     }
+    if (opt.thru) {
+      // Through Vision (depthmapX: VGAThroughVision): setiap worker mengembalikan jumlah sebagian, lalu dijumlah
+      const thru = new Float64Array(N), L = lab('Through Vision');
+      setProgress(0, L);
+      await Pool.run('thru', { matrix: V.matrix, n: N, W, w: V.grid.w, h: V.grid.h, cellGrid: V.cellGrid }, N, {
+        maxWorkers: matrixWorkers(V),
+        onResult: (a, b, res) => { for (let i = 0; i < N; i++) thru[i] += res.thru[i]; },
+        onProgress: p => setProgress(p, L)
+      });
+      setAttr(V, 'Through vision', thru);   // nama kolom sama dengan depthmapX
+      if (!opt.global && !opt.local) S.disp.vga.attr = 'Through vision';
+    }
     if (opt.iso) {
       const keys = ['area', 'perim', 'compact', 'maxr', 'minr', 'occ', 'drift', 'driftAng'];
       const R = {}; keys.forEach(k => R[k] = new Float64Array(N));
@@ -392,7 +414,7 @@ async function runVGA() {
       setAttr(V, 'Isovist Drift Angle', R.driftAng); setAttr(V, 'Isovist Drift Magnitude', R.drift);
       setAttr(V, 'Isovist Min Radial', R.minr); setAttr(V, 'Isovist Max Radial', R.maxr);
       setAttr(V, 'Isovist Occlusivity', R.occ); setAttr(V, 'Isovist Perimeter', R.perim);
-      if (!opt.global && !opt.local) S.disp.vga.attr = 'Isovist Area';
+      if (!opt.global && !opt.local && !opt.thru) S.disp.vga.attr = 'Isovist Area';
     }
     TK.phase('tampil');
     S.active = 'vga';
@@ -401,7 +423,7 @@ async function runVGA() {
   if (done && !BT.bench) {
     const tReal = (performance.now() - tStart) / 1000;
     V.isoCheck = isoCheck;
-    logRun('vga', { cells: n, grid: V.grid.s, gw: V.grid.w, gh: V.grid.h, units: S.units || '', radius: rad, global: !!opt.global, local: !!opt.local, iso: !!opt.iso,
+    logRun('vga', { cells: n, grid: V.grid.s, gw: V.grid.w, gh: V.grid.h, units: S.units || '', radius: rad, global: !!opt.global, local: !!opt.local, iso: !!opt.iso, thru: !!opt.thru,
       secs: +tReal.toFixed(2), estSecs: +estAll.t.toFixed(2), graphSecs: +tVisReal.toFixed(2), graphEstSecs: +estAll.tVis.toFixed(2), isoSecs: opt.iso ? +tIsoReal.toFixed(2) : null, isoEstSecs: opt.iso ? +estAll.tIso.toFixed(2) : null, isoCheck });
     const took = await BT.done(TK);
     if (typeof jgAfterVGA === 'function') jgAfterVGA();

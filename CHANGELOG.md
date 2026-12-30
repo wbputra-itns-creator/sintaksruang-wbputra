@@ -1,5 +1,64 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.28.0 — Desember 2026
+
+<!-- notes-en
+- New: plan comparison sheet. Several plans side by side: plan with room names, convex map, J-graph coloured by RA, and VGA maps on one shared scale; export as PNG, SVG, or CSV
+- New: Through Vision in VGA, with the same values as depthmapX
+- New: From plan to J-graph, step by step (axial lines or rooms), with an office sample plan
+- Rooms can be named and divided; J-graph nodes can be coloured by RA or Integration
+- Existing analysis results are unchanged
+-->
+
+### Baru
+
+- **Lembar perbandingan denah**: beberapa denah dalam satu gambar, yaitu denah dengan nama ruang, convex map, J-graph berwarna RA, dan peta VGA dengan skala dan rentang warna yang sama. Bisa disimpan sebagai PNG, SVG, atau CSV.
+- **Through Vision** di VGA, nilainya sama dengan depthmapX.
+- **Dari denah ke J-graph**: lima langkah dari denah, garis atau ruang, hubungan, simpul, sampai J-graph. Ada contoh denah kantor.
+- Ruang bisa **diberi nama** dan **dipisah**. Simpul J-graph bisa diwarnai menurut RA atau Integration.
+- Varian, nama ruang, dan pemisah ikut tersimpan di file proyek. Proyek lama tetap bisa dibuka.
+- CSV J-graph mendapat kolom `name` di ujung kanan.
+
+### Tidak berubah
+
+- Rumus dan hasil analisis yang sudah ada. Penjelasan dan validasi: `docs/LEMBAR_PERBANDINGAN.md`.
+
+## 1.27.0 — Desember 2026
+
+<!-- notes-en
+- New: 3D presentation (Report → 3D presentation). Shows terrain, buildings, VGA map, axial or segment map and greenery as stacked layers cut from the city or building
+- Choose the centre, shape and size of the cut, the attribute of each layer and the layer spacing; rotate, auto-rotate, full screen, light or dark background
+- PNG export up to 3840 × 2160 with legend, counts, analysis parameters and data sources
+- Elevation (Terrain Tiles), street names, trees and places (OpenStreetMap) are downloaded for the cut only; your plan is not sent
+- Values and colours are the same as in the 2D map; analysis results are unchanged
+-->
+
+### Baru
+
+- **Presentasi 3D** (menu **Laporan → Presentasi 3D**, atau tombol di kartu kesimpulan): potongan kota atau bangunan sebagai lapisan bertumpuk, yaitu topografi, bangunan, peta VGA, peta axial atau segmen, dan ruang hijau.
+- **Potongan bebas**: pusat dipilih di peta kecil, bentuk lingkaran atau kotak, ukuran bebas. Jarak lapisan bisa digeser dari menyatu sampai terpisah.
+- **Simpan PNG** 1920 × 1080 atau 3840 × 2160, lengkap dengan judul, legenda, ringkasan angka, parameter analisis, dan sumber data.
+- **Data pelengkap** diunduh hanya untuk area potongan: elevasi (Terrain Tiles), nama jalan, pohon, dan tempat aktivitas (OpenStreetMap). Denah tidak dikirim, dan pilihan ini bisa dimatikan.
+- Pengaturan dan data pelengkap ikut tersimpan di file proyek. Proyek lama tetap bisa dibuka.
+
+### Tidak berubah
+
+- Rumus dan hasil analisis. Nilai dan warna di 3D sama dengan peta 2D (`docs/PRESENTASI_3D.md`).
+
+## 1.26.1 — Desember 2026
+
+<!-- notes-en
+- Network check: clicking Apply while "Merge collinear pieces" is not ticked but merge suggestions exist no longer says "nothing to repair". A dialog shows how many pseudo-nodes can be merged and offers "Tick & merge" (undoable)
+- The suggestion box without the tick now states how many pseudo-nodes can be merged (e.g. 677 of 919), not only the total
+- The "nothing to repair" message counts only real bends as bends
+-->
+
+### Perbaikan
+
+- **Periksa & rapikan jaringan**: bila **Terapkan** diklik saat **Gabungkan potongan segaris** belum dicentang padahal masih ada saran oranye, aplikasi tidak lagi menjawab "Tidak ada yang perlu dirapikan". Muncul dialog yang menyebut jumlah titik semu yang bisa digabung dan tombol **Centang & gabungkan** (bisa dibatalkan dengan *Batalkan perapian* atau Ctrl+Z).
+- Kotak saran tanpa centang kini menyebut **berapa titik semu yang bisa digabung** (misalnya 677 dari 919), bukan hanya jumlah semuanya.
+- Pesan "Tidak ada yang perlu dirapikan" hanya menghitung belokan nyata sebagai belokan.
+
 ## 1.26.0 — Desember 2026
 
 <!-- notes-en

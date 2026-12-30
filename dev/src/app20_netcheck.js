@@ -195,7 +195,7 @@ function netMergeHintHTML() {
   const u = S.units || 'satuan', on = $('#netFixMerge').checked;
   const head = on
     ? `<b>${tr('Saran (oranye di peta)')}:</b> ${fmtInt(M.n)} ${tr('dari')} ${fmtInt(M.total)} ${tr('titik semu ikut digabung')} (${fmtInt(NET.R.N)} → ${fmtInt(M.lines)} ${tr('garis')}).`
-    : `<b>${tr('Saran (oranye di peta)')}:</b> ${fmtInt(M.total)} ${tr('titik semu. Centang "Gabungkan potongan segaris" untuk meluruskannya.')}`;
+    : `<b>${tr('Saran (oranye di peta)')}:</b> ${tr(`${fmtInt(M.n)} dari ${fmtInt(M.total)} titik semu bisa digabung. Centang "Gabungkan potongan segaris" lalu klik Terapkan untuk meluruskannya.`)}`;
   const kept = M.total - M.n;
   const bend = kept && isFinite(M.bendMed) ? `<p>${tr(`${fmtInt(kept)} titik semu tetap karena belokan jalan di sekitarnya lebih besar dari simpangan maks. (besar belokan setempat, nilai tengah: ${fmtDec(+M.bendMed.toPrecision(2))} ${u}).`)}</p>` : '';
   let body = '';
@@ -354,6 +354,19 @@ function netPreview() {
   toast(`Pratinjau: ${fmtInt(nCh)} perubahan. Periksa di peta, lalu klik "Terapkan".`, 'ok', 6000);
 }
 /* tulis hasil ke layer baru; layer asli → Abaikan + disembunyikan (bisa dikembalikan dengan Ctrl+Z) */
+/* Terapkan ditekan tanpa centang gabung, padahal ada titik semu yang bisa digabung → tawarkan langsung */
+async function netAskMerge(M) {
+  const kept = M.total - M.n;
+  const v = await ask(tr('Gabungkan potongan segaris?'),
+    `<p>${tr(`Belum ada perbaikan yang dipilih, jadi peta belum berubah. Masih ada ${fmtInt(M.n)} dari ${fmtInt(M.total)} titik semu (titik oranye di peta) yang bisa digabung, tetapi pilihan "Gabungkan potongan segaris" belum dicentang.`)}</p>`
+    + (kept > 0 ? `<p>${tr(`Sisa ${fmtInt(kept)} titik semu adalah belokan jalan yang tetap tersambung, bukan celah.`)}</p>` : '')
+    + `<p>${tr('Centang pilihan itu dan gabungkan sekarang? Hasilnya bisa dibatalkan dengan "Batalkan perapian" atau Ctrl+Z.')}</p>`,
+    [{ label: tr('Batal'), value: null }, { label: tr('Centang & gabungkan'), value: 'merge', kind: 'primary' }]);
+  if (v !== 'merge') return;
+  const cb = $('#netFixMerge'); cb.checked = true; cb.onchange && cb.onchange();
+  netApply();
+}
+
 function netApply() {
   if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
   const tApply = performance.now();   // durasi untuk log aplikasi
@@ -362,8 +375,11 @@ function netApply() {
   const P = NET.prev && NET.prevSig === want && !netStale() ? NET.prev : netRepairNow();
   if (!P) return;
   if (!P.changes.length) {
-    const M = NET.mp;
-    toast(tr('Tidak ada yang perlu dirapikan dengan pilihan ini.') + (M && M.total ? ' ' + tr(`Sisa ${fmtInt(M.total)} titik semu adalah belokan jalan yang tetap tersambung, bukan celah.`) : ''), 'ok', 9000);
+    const M = NET.mp, cb = $('#netFixMerge');
+    /* centang "Gabungkan potongan segaris" mati padahal masih ada saran oranye: jangan bilang "tidak ada yang perlu dirapikan" */
+    if (M && M.n > 0 && cb && !cb.checked && $('#netModel').value === 'axial') { netAskMerge(M); return; }
+    const kept = M ? M.total - (cb && cb.checked ? M.n : 0) : 0;
+    toast(tr('Tidak ada yang perlu dirapikan dengan pilihan ini.') + (kept > 0 ? ' ' + tr(`Sisa ${fmtInt(kept)} titik semu adalah belokan jalan yang tetap tersambung, bukan celah.`) : ''), 'ok', 9000);
     return;
   }
   const D = NET.D;

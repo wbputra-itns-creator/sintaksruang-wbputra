@@ -96,6 +96,14 @@ async function valVGA(K) {
   add('Visual Integration [HH]' + suf, 'integ'); add('Visual Integration [P-value]' + suf, 'integP'); add('Visual Integration [Tekl]' + suf, 'integT');
   add('Visual Entropy' + suf, 'ent'); add('Visual Relativised Entropy' + suf, 'rent');
   add('Visual Clustering Coefficient', 'clust'); add('Visual Control', 'control'); add('Visual Controllability', 'ctrlab');
+  if (has('Through vision')) {
+    if (n <= 1500) {
+      const w = V.grid.w, cg = V.cellGrid;
+      await valYield(tr('Validasi VGA: Through Vision semua garis pandang'));
+      const tv = Val.throughVision({ n, nb, gi: u => (cg[u] % w) - 1, gj: u => ((cg[u] / w) | 0) - 1 });
+      res.comps.push(valCmp('Through vision', ids.map(f => V.attrs.get('Through vision')[f]), ids.map(f => tv[f]), ids));
+    } else res.notes.push(RL('Through Vision tidak dihitung ulang di sini karena jumlah sel lebih dari 1.500 (semua garis pandang harus ditelusuri lagi).', 'Through Vision is not recomputed here because there are more than 1,500 cells (every line of sight would have to be traced again).'));
+  }
   // properti isovist per sel
   if (has('Isovist Area')) {
     const { bb } = isoWallsAndBox(), big = walls.length / 4 > 1500;

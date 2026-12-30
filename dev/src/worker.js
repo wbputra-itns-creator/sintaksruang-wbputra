@@ -351,6 +351,68 @@ const VgaTask = {
 };
 
 /* =====================================================================
+ * 2b) THROUGH VISION (sejak 1.28.0)
+ *    Nilai sel c = berapa kali garis pandang antara dua sel yang saling terlihat MELEWATI c.
+ *    Setiap pasangan (A, B) dihitung dua arah (A→B dan B→A); sel ujung tidak dihitung.
+ *    Diadaptasi dari depthmapX (GPL-3.0), Turner (2007) & Varoudis:
+ *      salalib/vgamodules/vgathroughvision.cpp  (VGAThroughVision::run)
+ *      salalib/spacepix.cpp                     (PixelBase::quickPixelateLine)
+ *    Garis dirasterkan langkah demi langkah menurut sumbu terpanjang. Bila garis tepat di batas dua
+ *    sel, KEDUA sel dihitung. Dua sifat kode asli sengaja dipertahankan supaya nilainya sama:
+ *      (a) garis tepat diagonal (|dx| = |dy|) tidak menambah nilai sel mana pun, karena
+ *          quickPixelateLine memakai t = 0 untuk kasus itu;
+ *      (b) posisi dijumlah bertahap (ppx += dx), jadi pembulatan bilangan pecahan ikut menentukan
+ *          apakah garis dianggap tepat di batas. Karena itu kedua arah ditelusuri sendiri-sendiri.
+ * ===================================================================== */
+const ThruTask = {
+  /* d: n, W, matrix (bit), w (lebar grid), h, cellGrid (nomor sel grid setiap simpul) */
+  init(d) {
+    const { n, w, h } = d, idx = new Int32Array(w * h).fill(-1), ci = new Int32Array(n), cj = new Int32Array(n);
+    for (let f = 0; f < n; f++) { const c = d.cellGrid[f]; idx[c] = f; ci[f] = c % w; cj[f] = (c / w) | 0; }
+    // Grid aplikasi punya satu baris dan satu kolom cadangan lebih banyak di kiri bawah daripada depthmapX.
+    // Nomor baris/kolom digeser 1 supaya pembulatan pada sifat (b) sama dengan depthmapX.
+    for (let f = 0; f < n; f++) { ci[f]--; cj[f]--; }
+    const idx1 = new Int32Array(w * h).fill(-1);
+    for (let c = w + 1; c < w * h; c++) if (idx[c] >= 0) idx1[c - w - 1] = idx[c];
+    return { n, W: d.W, M: d.matrix, w, idx1, ci, cj };
+  },
+  /* tambah 1 ke setiap sel antara p dan q; list depthmapX tanpa elemen pertama dan terakhir */
+  trace(c, px, py, qx, qy, out) {
+    let dx = qx - px, dy = qy - py;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ax === ay) return;                       // sifat (a)
+    const { w } = c, idx = c.idx1, horiz = ax > ay, t = horiz ? ax : ay;
+    dx /= t; dy /= t;
+    let x = px + 0.5 + dx, y = py + 0.5 + dy;    // i = 1 (i = 0 adalah sel asal)
+    for (let i = 1; i < t; i++) {
+      const fx = Math.floor(x), fy = Math.floor(y);
+      let f;
+      if (horiz && y - fy < 1e-9) {              // tepat di batas dua baris
+        f = idx[fy * w + fx]; if (f >= 0) out[f]++;
+        f = idx[(fy - 1) * w + fx]; if (f >= 0) out[f]++;
+      } else if (!horiz && x - fx < 1e-9) {      // tepat di batas dua kolom
+        f = idx[fy * w + fx]; if (f >= 0) out[f]++;
+        f = idx[fy * w + fx - 1]; if (f >= 0) out[f]++;
+      } else { f = idx[fy * w + fx]; if (f >= 0) out[f]++; }
+      x += dx; y += dy;
+    }
+  },
+  run(c, from, to, progress) {
+    const { n, W, M, ci, cj } = c, out = new Float64Array(n);
+    let lastP = Date.now();
+    for (let s = from; s < to; s++) {
+      const base = s * W, sx = ci[s], sy = cj[s];
+      for (let k = 0; k < W; k++) {
+        let b = M[base + k];
+        while (b) { const t = b & -b, v = (k << 5) + 31 - Math.clz32(t); b ^= t; this.trace(c, ci[v], cj[v], sx, sy, out); }
+      }
+      if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(s - from + 1); }
+    }
+    return { thru: out, _transfer: [out.buffer] };
+  }
+};
+
+/* =====================================================================
  * 3) PROPERTI ISOVIST per sel (poligon isovist eksak)
  * ===================================================================== */
 function buildSegGrid(segs, bbox, target) {
@@ -1353,7 +1415,7 @@ function segStepDepthOfficial(d, sel, kind) {
   return out;
 }
 
-const Tasks = { vis: VisTask, vga: VgaTask, iso: IsoTask, axial: AxialTask, seg: SegTask };
+const Tasks = { vis: VisTask, vga: VgaTask, thru: ThruTask, iso: IsoTask, axial: AxialTask, seg: SegTask };
 
 /* ---------- protokol pesan ---------- */
 if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && self instanceof WorkerGlobalScope) {
