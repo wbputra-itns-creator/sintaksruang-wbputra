@@ -248,6 +248,30 @@ Val.vgaMeasures = function (d, roots, tick) {
   return out;
 };
 
+/* ---------- Through Vision: ditulis ulang dari definisi quickPixelateLine (daftar piksel lengkap, elemen pertama
+   dan terakhir dibuang), dihitung untuk SEMUA pasangan. d: { n, nb(u), gi(u), gj(u) } dengan gi/gj = kolom/baris depthmapX. */
+Val.throughVision = function (d, tick) {
+  const at = new Map(), out = new Float64Array(d.n);
+  for (let u = 0; u < d.n; u++) at.set(d.gi(u) + ',' + d.gj(u), u);
+  const line = (p, q) => {
+    let dx = q[0] - p[0], dy = q[1] - p[1]; const L = [], n = Math.max(Math.abs(dx), Math.abs(dy));
+    if (Math.abs(dx) === Math.abs(dy)) return L;
+    const flat = Math.abs(dx) > Math.abs(dy); dx /= n; dy /= n;
+    let x = p[0] + 0.5, y = p[1] + 0.5;
+    for (let k = 0; k <= n; k++, x += dx, y += dy) {
+      const s = flat ? y : x;
+      if (Math.abs(Math.floor(s) - s) < 1e-9) { L.push(flat ? [Math.floor(x), Math.floor(y + 0.5)] : [Math.floor(x + 0.5), Math.floor(y)], flat ? [Math.floor(x), Math.floor(y - 0.5)] : [Math.floor(x - 0.5), Math.floor(y)]); }
+      else L.push([Math.floor(x), Math.floor(y)]);
+    }
+    return L.slice(1, -1);
+  };
+  for (let u = 0; u < d.n; u++) {
+    for (const v of d.nb(u)) for (const [i, j] of line([d.gi(v), d.gj(v)], [d.gi(u), d.gj(u)])) { const c = at.get(i + ',' + j); if (c !== undefined) out[c]++; }
+    if (tick) tick(u);
+  }
+  return out;
+};
+
 /* ---------- isovist: (1) poligon dengan sinar brute force + rumus ukuran ditulis ulang ---------- */
 /* walls: dinding asli; bb: kotak batas (4 sisinya ikut menjadi penghalang, seperti aplikasi/depthmapX).
    Sudut kritis = setiap ujung dinding, setiap titik silang dua dinding, dan 4 sudut kotak; sinar ke a − ε, a, a + ε

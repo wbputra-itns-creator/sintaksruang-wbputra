@@ -10,7 +10,7 @@
  * Koreksi pengguna (ruang 1, gabungan) disimpan sebagai titik koordinat, jadi tetap berlaku bila ruang
  * dikenali ulang dan ikut tersimpan di proyek.
  * ===================================================================== */
-var JG = { V: null, key: '', ver: -1, root: -1, doorW: 1.2, R0: null, R: null, G: null, L: null, rootPt: null, merges: [], pick: null, mergeA: null, show: true };
+var JG = { V: null, key: '', ver: -1, root: -1, doorW: 1.2, R0: null, R: null, G: null, L: null, rootPt: null, merges: [], splits: [], names: [], pick: null, mergeA: null, show: true, colorBy: 'depth' };
 var JG_ATTRS = ['J-graph Room', 'J-graph Depth', 'J-graph Connectivity', 'J-graph Integration [HH]', 'J-graph Control'];
 
 function jgFillKey(V) {
@@ -21,6 +21,14 @@ function jgFillKey(V) {
 function jgU2() { return S.units === 'meter' ? ' m²' : S.units ? ' ' + S.units + '²' : ''; }
 function jgF(v, F) { return v === Infinity ? '∞' : (F || fmt)(v); }
 function jgVgaDone() { const V = S.vga; return !!(V && V.attrNames && V.attrNames.some(n => /^Visual|^Isovist/.test(n))); }
+function jgName(i) { const r = JG.R && JG.R.rooms[i]; return (r && r.name) || String(i + 1); }
+/* beri nama ruang i (kosong = kembali ke nomor) */
+function jgSetName(i, nm) {
+  const r = JG.R.rooms[i]; nm = String(nm || '').trim().slice(0, 24);
+  JG.names = JG.names.filter(([p]) => jgRoomAt(p[0], p[1]) !== i);
+  if (nm) { JG.names.push([[r.lx, r.ly], nm]); r.name = nm; } else delete r.name;
+  requestDraw(); jgRender();
+}
 /* hasil J-graph masih cocok dengan grid & isian VGA sekarang? */
 function jgValid() {
   if (!JG) return false;   // modul ini dimuat terakhir; fungsi bisa terpanggil sebelum JG diisi
@@ -44,9 +52,10 @@ function jgRun(quiet) {
   const V = S.vga;
   const t0 = performance.now();
   const walls = Geo.mergeCollinear(segsByRole('wall'), V.grid.s * 1e-6);
-  if (JG.V && JG.V !== V) { JG.rootPt = null; JG.merges = []; }   // grid baru: koreksi lama tidak berlaku
+  if (JG.V && JG.V !== V) { JG.rootPt = null; JG.merges = []; JG.splits = []; JG.names = []; }   // grid baru: koreksi lama tidak berlaku
   JG.doorW = dw; JG.V = V; JG.key = jgFillKey(V); JG.ver = V.version; JG.pick = null; JG.mergeA = null;
-  JG.R0 = Geo.detectRooms(V.grid, V.blocked, V.filled, walls, dw);
+  JG.walls = walls;
+  JG.R0 = Geo.detectRooms(V.grid, V.blocked, V.filled, walls, dw, JG.splits);
   jgCompute();
   if (!quiet) {
     S.active = 'vga'; JG.show = true;
@@ -100,6 +109,8 @@ function jgCompute() {
   edges = edges.map(e => { const a = perm[e.a], b = perm[e.b]; return { a: Math.min(a, b), b: Math.max(a, b), links: e.links, width: e.width }; }).sort((p, q) => p.a - q.a || p.b - q.b);
   const lab = new Int32Array(R0.label.length).fill(-1);
   for (let c = 0; c < lab.length; c++) { const l = R0.label[c]; if (l >= 0) lab[c] = perm[grp[l]]; }
+  // nama ruang disimpan sebagai titik + teks, jadi tetap menempel walau ruang dinomori ulang
+  for (const [p, nm] of JG.names) { const r = jgRoomAt(p[0], p[1], { label: lab }); if (r >= 0 && !roomsN[r].name) roomsN[r].name = nm; }
   JG.R = { label: lab, rooms: roomsN, edges, k };
   JG.root = root >= 0 ? 0 : -1;
   JG.G = Geo.jgraph(k, edges, JG.root >= 0 ? 0 : null);
@@ -138,7 +149,7 @@ function jgAfterVGA() {
 function jgClear(quiet) {
   if (!JG) return;
   if (S.vga) jgRemoveAttrs(S.vga);
-  Object.assign(JG, { V: null, key: '', ver: -1, root: -1, R0: null, R: null, G: null, L: null, rootPt: null, merges: [], pick: null, mergeA: null });
+  Object.assign(JG, { V: null, key: '', ver: -1, root: -1, R0: null, R: null, G: null, L: null, rootPt: null, merges: [], splits: [], names: [], pick: null, mergeA: null });
   if (!quiet) refreshAll();
 }
 
@@ -148,14 +159,24 @@ function jgStartPick(kind) {
   JG.pick = kind; JG.mergeA = null;
   if (S.tool !== 'select') setTool('select');
   S.active = 'vga'; JG.show = true;
-  $('#hint').textContent = tr(kind === 'root' ? 'Klik ruang yang menjadi RUANG NOMOR 1 (awal kedalaman), mis. ruang masuk. Esc = batal.' : 'Klik ruang pertama yang akan digabung, lalu ruang kedua. Esc = batal.');
-  status(kind === 'root' ? 'Klik ruang nomor 1 di peta.' : 'Klik dua ruang yang akan digabung.');
+  $('#hint').textContent = tr(kind === 'root' ? 'Klik ruang yang menjadi RUANG NOMOR 1 (awal kedalaman), mis. ruang masuk. Esc = batal.' : kind === 'split' ? 'Klik titik pertama garis pemisah (di dinding), lalu titik kedua di dinding seberang. Esc = batal.' : 'Klik ruang pertama yang akan digabung, lalu ruang kedua. Esc = batal.');
+  status(kind === 'root' ? 'Klik ruang nomor 1 di peta.' : kind === 'split' ? 'Klik dua titik garis pemisah ruang.' : 'Klik dua ruang yang akan digabung.');
   refreshAll();
 }
 function jgCancelPick() { if (!JG || !JG.pick) return false; JG.pick = null; JG.mergeA = null; setTool(S.tool); status('Pemilihan ruang dibatalkan.'); refreshAll(); return true; }
 function jgPickAt(wx, wy) {
   if (!JG.pick) return false;
   if (!jgValid()) { JG.pick = null; refreshAll(); return false; }
+  if (JG.pick === 'split') {
+    JG.mergeA = [wx, wy]; JG.pick = 'split2'; $('#hint').textContent = tr('Klik titik kedua garis pemisah, di dinding seberang. Esc = batal.');
+    refreshAll(); return true;
+  }
+  if (JG.pick === 'split2') {
+    const k0 = JG.R.k; JG.splits.push([JG.mergeA, [wx, wy]]); JG.pick = null; JG.mergeA = null; setTool(S.tool); jgRedetect();
+    if (JG.R.k > k0) toast(tr(`Ruang dipisah. Sekarang ada ${JG.R.k} ruang. Kedua sisi garis tetap dianggap berhubungan.`), 'ok', 7000);
+    else { JG.splits.pop(); jgRedetect(); toast('Garis itu tidak memisahkan ruang. Tarik dari dinding ke dinding seberangnya, melintasi seluruh lebar ruang.', 'warn', 8000); }
+    refreshAll(); return true;
+  }
   const r = jgRoomAt(wx, wy);
   if (r < 0) { toast('Klik di dalam ruang yang terisi grid.', 'warn'); return true; }
   if (JG.pick === 'root') {
@@ -177,6 +198,11 @@ function jgPickAt(wx, wy) {
   refreshAll();
   return true;
 }
+function jgRedetect() { const V = JG.V; JG.R0 = Geo.detectRooms(V.grid, V.blocked, V.filled, JG.walls, JG.doorW, JG.splits); jgCompute(); }
+function jgUnsplit() {
+  if (!JG.splits.length) { toast('Belum ada ruang yang dipisah.'); return; }
+  JG.splits.pop(); jgRedetect(); refreshAll(); toast('Garis pemisah terakhir dihapus.');
+}
 function jgUnmerge() {
   if (!JG.merges.length) { toast('Belum ada ruang yang digabung.'); return; }
   JG.merges = []; jgCompute(); refreshAll(); toast('Semua gabungan ruang dibatalkan.');
@@ -194,15 +220,18 @@ function jgDraw(g, T, exporting) {
     g.strokeStyle = 'rgba(20,24,32,.85)'; g.lineWidth = 4; g.beginPath(); g.moveTo(T.X(A.lx), T.Y(A.ly)); g.lineTo(T.X(B.lx), T.Y(B.ly)); g.stroke();
     g.strokeStyle = '#ffffff'; g.lineWidth = 1.6; g.stroke();
   }
+  for (const [p, q] of JG.splits) { g.strokeStyle = '#ff7a00'; g.lineWidth = 2; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(T.X(p[0]), T.Y(p[1])); g.lineTo(T.X(q[0]), T.Y(q[1])); g.stroke(); g.setLineDash([]); }
+  if (JG.pick === 'split2' && JG.mergeA) { g.fillStyle = '#ff7a00'; g.beginPath(); g.arc(T.X(JG.mergeA[0]), T.Y(JG.mergeA[1]), 5, 0, Math.PI * 2); g.fill(); }
   const ff = getComputedStyle(document.body).fontFamily;
   const a2 = JG.pick === 'merge2' && JG.mergeA ? jgRoomAt(JG.mergeA[0], JG.mergeA[1]) : -1;
   R.rooms.forEach((r, i) => {
-    const x = T.X(r.lx), y = T.Y(r.ly), lab = String(i + 1), rad = lab.length > 2 ? 13 : 11;
+    const x = T.X(r.lx), y = T.Y(r.ly), lab = String(i + 1), nm = r.name, rad = lab.length > 2 ? 13 : 11;
     if (i === JG.root) { g.fillStyle = '#0e7c86'; g.beginPath(); g.arc(x, y, rad + 4, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = i === a2 ? '#ff7a00' : '#ffffff'; g.strokeStyle = '#1b2230'; g.lineWidth = 1.5;
     g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill(); g.stroke();
     g.fillStyle = '#1b2230'; g.font = `700 ${lab.length > 2 ? 10 : 11}px ${ff}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(lab, x, y + 0.5);
+    if (nm) { g.font = `600 12px ${ff}`; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(nm, x, y + rad + 11); g.fillText(nm, x, y + rad + 11); }
   });
   g.restore();
 }
@@ -213,7 +242,15 @@ function jgColor(d, maxD) {
   const t = maxD > 0 ? d / maxD : 0, i = Math.round(t * 255) * 3;
   return [lut[i], lut[i + 1], lut[i + 2]];
 }
-function jgSVG() {
+/* pewarnaan simpul: 'depth' (kedalaman), 'ra' (RA; dibalik: merah = RA kecil = terintegrasi), 'integ' (Integration [HH]) */
+function jgNodeColors(G, by, lut0) {
+  const lut = lut0 || Geo.rampLUT(S.disp.vga.scheme || 'spectral', !!S.disp.vga.invert, 256);
+  const v = by === 'ra' ? G.ra : by === 'integ' ? G.integ : G.depth, F = Array.from(v).filter(x => isFinite(x) && x >= 0);
+  const lo = by === 'depth' ? 0 : Math.min(...F), hi = Math.max(...F);
+  return { lo, hi, col: i => { const x = v[i]; if (!(x >= 0)) return [220, 224, 230]; let t = x === Infinity ? 1 : hi > lo ? (x - lo) / (hi - lo) : by === 'depth' ? 0 : 1; if (by === 'ra') t = hi > lo ? 1 - t : 1; const k = 3 * Math.round(Math.max(0, Math.min(1, t)) * 255); return [lut[k], lut[k + 1], lut[k + 2]]; } };
+}
+function jgSVG(by) {
+  by = by || JG.colorBy;
   const R = JG.R, G = JG.G, L = JG.L; if (!R || !G || !L) return '';
   const rows = L.rows, nRow = rows.length + (L.unreach.length ? 1 : 0);
   const maxW = Math.max(1, L.unreach.length, ...rows.map(r => r.length));
@@ -221,7 +258,7 @@ function jgSVG() {
   const H = padT + padB + Math.max(1, nRow - 1) * rowH;
   const X = (i) => 80 + L.pos[i] * (W - 110);
   const Y = (i) => H - padB - (G.depth[i] >= 0 ? G.depth[i] : rows.length) * rowH;
-  const maxD = G.maxDepth || 0;
+  const NC = jgNodeColors(G, by);
   let s = '';
   // garis bantu & label kedalaman
   for (let d = 0; d < rows.length; d++) {
@@ -239,14 +276,15 @@ function jgSVG() {
   // simpul
   for (let i = 0; i < R.k; i++) {
     const x = X(i), y = Y(i), d = G.depth[i];
-    const [r, g, b] = d >= 0 ? jgColor(d, maxD) : [220, 224, 230];
+    const [r, g, b] = NC.col(i);
     const lum = 0.299 * r + 0.587 * g + 0.114 * b, tc = lum > 150 ? '#1b2230' : '#ffffff';
     if (i === JG.root) s += `<circle cx="${x}" cy="${y}" r="21" fill="none" stroke="#0e7c86" stroke-width="3"/>`;
     s += `<circle cx="${x}" cy="${y}" r="16" fill="rgb(${r},${g},${b})" stroke="#1b2230" stroke-width="1.2"${d < 0 ? ' stroke-dasharray="3 2"' : ''}/>`;
     s += `<text x="${x}" y="${y + 4}" text-anchor="middle" class="nd" fill="${tc}">${i + 1}</text>`;
     s += `<text x="${x + 19}" y="${y - 12}" class="ty">${G.type[i]}</text>`;
+    if (R.rooms[i].name) s += `<text x="${x + 20}" y="${y + 15}" class="nm">${escapeHtml(R.rooms[i].name)}</text>`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Helvetica, Arial, sans-serif"><style>.lv{font-size:12px;fill:#6b7280}.cap{font-size:11px;fill:#6b7280}.nd{font-size:13px;font-weight:700}.ty{font-size:10px;fill:#6b7280;font-style:italic}</style><rect width="${W}" height="${H}" fill="#ffffff"/>${s}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Helvetica, Arial, sans-serif"><style>.lv{font-size:12px;fill:#6b7280}.cap{font-size:11px;fill:#6b7280}.nd{font-size:13px;font-weight:700}.nm{font-size:12px;font-weight:600;fill:#1b2230;stroke:#fff;stroke-width:3px;paint-order:stroke}.ty{font-size:10px;fill:#6b7280;font-style:italic}</style><rect width="${W}" height="${H}" fill="#ffffff"/>${s}</svg>`;
 }
 /* rata-rata atribut VGA per ruang (untuk dibandingkan dengan ukuran J-graph) */
 function jgRoomMeans(attr) {
@@ -318,7 +356,7 @@ function jgRender() {
     ];
     $('#jgSum').innerHTML = kv.map(([k, v]) => `<div><span>${escapeHtml(k)}</span><b>${escapeHtml(v)}</b></div>`).join('');
     const head = [tr('Ruang'), tr('Luas') + u2, tr('Kedalaman'), 'Conn', 'MD', 'RA', 'RRA', 'Integration [HH]', 'Control', tr('Tipe')].concat(vm ? [tr('Rata-rata') + ' ' + va] : []);
-    const rows = R.rooms.map((r, i) => [i + 1, fmt(r.area), G.depth[i] >= 0 ? G.depth[i] : '–', G.conn[i], fmt(G.md[i]), fmt(G.ra[i]), fmt(G.rra[i]), jgF(G.integ[i]), fmt(G.ctrl[i]), G.type[i]].concat(vm ? [fmt(vm[i])] : []));
+    const rows = R.rooms.map((r, i) => [i + 1 + (r.name ? ' · ' + r.name : ''), fmt(r.area), G.depth[i] >= 0 ? G.depth[i] : '–', G.conn[i], fmt(G.md[i]), fmt(G.ra[i]), fmt(G.rra[i]), jgF(G.integ[i]), fmt(G.ctrl[i]), G.type[i]].concat(vm ? [fmt(vm[i])] : []));
     $('#jgTab').innerHTML = `<table><thead><tr>${head.map(h => `<th>${escapeHtml(String(h))}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${escapeHtml(String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     $('#jgConcl').innerHTML = '<ul>' + sm.concl.map(c => `<li>${escapeHtml(tr(c))}</li>`).join('') + '</ul>';
   } finally { I18N.raw = false; }
@@ -341,8 +379,8 @@ function jgCSV() {
   const { R, G, vm, va } = sm, q = (v) => isFinite(v) ? String(+v.toFixed(6)) : '';
   const V = S.vga, extra = ['Visual Integration [HH]', 'Connectivity', 'Isovist Area'].map(n => V.attrNames.find(m => m.startsWith(n))).filter(Boolean);
   const means = extra.map(n => jgRoomMeans(n));
-  let s = ['room', 'area', 'cells', 'label_x', 'label_y', 'depth_from_room1', 'connectivity', 'total_depth', 'mean_depth', 'RA', 'RRA', 'integration_HH', 'control', 'type'].concat(extra.map(n => 'mean ' + n)).join(',') + '\n';
-  R.rooms.forEach((r, i) => { s += [i + 1, q(r.area), r.cells, q(r.lx), q(r.ly), G.depth[i] >= 0 ? G.depth[i] : '', G.conn[i], G.td[i], q(G.md[i]), q(G.ra[i]), q(G.rra[i]), G.integ[i] === Infinity ? 'inf' : q(G.integ[i]), q(G.ctrl[i]), G.type[i]].concat(means.map(m => q(m[i]))).map(v => /,|"/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',') + '\n'; });
+  let s = ['room', 'area', 'cells', 'label_x', 'label_y', 'depth_from_room1', 'connectivity', 'total_depth', 'mean_depth', 'RA', 'RRA', 'integration_HH', 'control', 'type'].concat(extra.map(n => 'mean ' + n), 'name').join(',') + '\n';
+  R.rooms.forEach((r, i) => { s += [i + 1, q(r.area), r.cells, q(r.lx), q(r.ly), G.depth[i] >= 0 ? G.depth[i] : '', G.conn[i], G.td[i], q(G.md[i]), q(G.ra[i]), q(G.rra[i]), G.integ[i] === Infinity ? 'inf' : q(G.integ[i]), q(G.ctrl[i]), G.type[i]].concat(means.map(m => q(m[i])), r.name || '').map(v => /,|"/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',') + '\n'; });
   s += '\nroom_a,room_b,contact_links,contact_width\n';
   for (const e of R.edges) s += [e.a + 1, e.b + 1, e.links, q(e.width)].join(',') + '\n';
   download(baseName() + '_jgraph.csv', s, 'text/csv');
@@ -355,8 +393,11 @@ function jgUI() {
   const vdone = jgVgaDone(), ok = vdone && jgValid();
   $('#vgaNext').hidden = !vdone;
   $('#jgDetect').disabled = !vdone || S.busy;
-  for (const id of ['jgPickRoot', 'jgMerge', 'jgOpen', 'jgCsv']) $('#' + id).disabled = !ok || S.busy;
+  for (const id of ['jgPickRoot', 'jgMerge', 'jgSplit', 'jgOpen', 'jgCsv']) $('#' + id).disabled = !ok || S.busy;
   $('#jgUnmerge').disabled = !ok || !JG.merges.length;
+  $('#jgUnsplit').disabled = !ok || !JG.splits.length;
+  $('#jgSplit').classList.toggle('on', JG.pick === 'split' || JG.pick === 'split2');
+  jgNamesUI(ok);
   $('#jgPickRoot').classList.toggle('on', JG.pick === 'root');
   $('#jgMerge').classList.toggle('on', JG.pick === 'merge' || JG.pick === 'merge2');
   const sel = $('#jgRootSel');
@@ -376,6 +417,15 @@ function jgUI() {
   else info = tr(`${JG.R.k} ruang · ${JG.R.edges.length} hubungan`) + ' · ' + (JG.root >= 0 ? tr(`kedalaman maks. ${JG.G.maxDepth}`) : tr('ruang 1 belum dipilih')) + (JG.merges.length ? ' · ' + tr(`${JG.merges.length} gabungan`) : '');
   I18N.raw = true; try { $('#jgInfo').textContent = info; } finally { I18N.raw = false; }
 }
+/* daftar nama ruang di panel 2 (maks. 80 ruang) */
+function jgNamesUI(ok) {
+  const box = $('#jgNames'); if (!box) return;
+  $('#jgNamesBox').hidden = !ok;
+  const sig = ok ? JG.R.rooms.map(r => fmt(r.area) + (r.name || '')).join('|') : '';
+  if (box.dataset.sig === sig || box.contains(document.activeElement)) return;
+  box.dataset.sig = sig; I18N.raw = true;
+  try { box.innerHTML = ok ? JG.R.rooms.slice(0, 80).map((r, i) => `<label><b>${i + 1}</b><input type="text" maxlength="24" data-room="${i}" value="${escapeHtml(r.name || '')}" placeholder="${escapeHtml(tr('nama ruang'))}"><small>${fmt(r.area)}${jgU2()}</small></label>`).join('') : ''; } finally { I18N.raw = false; }
+}
 function jgRerender() { const s = $('#jgRootSel'); if (s) s.dataset.sig = ''; jgUI(); jgRender(); }
 function jgInit() {
   if (!$('#jgBox')) return;
@@ -383,6 +433,10 @@ function jgInit() {
   $('#jgPickRoot').onclick = () => JG.pick === 'root' ? jgCancelPick() : jgStartPick('root');
   $('#jgMerge').onclick = () => (JG.pick === 'merge' || JG.pick === 'merge2') ? jgCancelPick() : jgStartPick('merge');
   $('#jgUnmerge').onclick = jgUnmerge;
+  $('#jgSplit').onclick = () => (JG.pick === 'split' || JG.pick === 'split2') ? jgCancelPick() : jgStartPick('split');
+  $('#jgUnsplit').onclick = jgUnsplit;
+  $('#jgNames').addEventListener('change', e => { const i = e.target.dataset.room; if (i != null && jgValid()) jgSetName(+i, e.target.value); });
+  $('#jgColorBy').onchange = e => { JG.colorBy = e.target.value; jgRender(); };
   $('#jgOpen').onclick = jgOpen;
   $('#jgCsv').onclick = jgCSV;
   $('#jgRootSel').onchange = (e) => {
@@ -454,7 +508,7 @@ async function rpSecJgraph(o) {
   }
   if (o.maps) {
     h += rpH2(RL('Hasil', 'Results'));
-    h += rpFig(`<div class="jgsvg">${jgSVG()}</div>`, RL(`J-graph dari ruang 1 (bawah, lingkaran tebal). Setiap baris ke atas = satu pintu lebih dalam; huruf kecil = tipe ruang; warna = kedalaman.`, `J-graph from room 1 (bottom, thick circle). Each row upwards = one door deeper; small letters = space type; colour = depth.`));
+    h += rpFig(`<div class="jgsvg">${jgSVG('depth')}</div>`, RL(`J-graph dari ruang 1 (bawah, lingkaran tebal). Setiap baris ke atas = satu pintu lebih dalam; huruf kecil = tipe ruang; warna = kedalaman.`, `J-graph from room 1 (bottom, thick circle). Each row upwards = one door deeper; small letters = space type; colour = depth.`));
     h += await rpMapFig('vga', 'J-graph Depth', RL('Kedalaman ruang dari ruang 1 di denah (atribut J-graph Depth), dengan nomor ruang dan garis hubungan antarruang.', 'Spatial depth from room 1 on the plan (attribute J-graph Depth), with room numbers and connections between rooms.'));
   }
   if (o.stats) {

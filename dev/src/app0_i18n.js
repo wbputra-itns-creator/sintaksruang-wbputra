@@ -159,6 +159,7 @@ function i18nRerender() {
   try { if (typeof HINTS !== 'undefined') $('#hint').textContent = HINTS[S.tool] || ''; } catch (e) { console.warn(e); }
   try { for (const o of document.querySelectorAll('#schemeSel option')) if (Geo.SCHEMES[o.value]) o.textContent = Geo.SCHEMES[o.value].name; } catch (e) { console.warn(e); }
   if (typeof jgRerender === 'function') call('jgRerender');
+  call('bdUI'); call('bdRender', true); call('ppRender');
   call('asPill'); // status simpan otomatis di bilah bawah (app25)
   const open = id => { const e = document.getElementById(id); return e && !e.hidden; };
   if (open('helpModal') && typeof HELP_CUR !== 'undefined') call('showHelp', HELP_CUR);
@@ -166,6 +167,7 @@ function i18nRerender() {
   if (open('tableModal')) call('tableRender');
   if (open('osmModal')) call('osmUpdateInfo');
   if (open('netPanel')) call('netRender');
+  if (open('p3Modal')) call('p3Render');
   if (open('updBox')) call('updShow');
   if (typeof conclSig !== 'undefined') { conclSig = ''; call('conclRefresh'); }
 }

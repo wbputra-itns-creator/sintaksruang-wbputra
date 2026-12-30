@@ -411,15 +411,17 @@ function unpackAttrs(M, a) { M.attrs = new Map(); M.attrNames = []; if (!a) retu
 function projectObject() {
   const P = { app: PROJECT_ID, version: APP_VERSION, saved: new Date().toISOString(), fileName: S.fileName, units: S.units, view: S.view, disp: S.disp, active: S.active, bgDark: S.bgDark,
     layers: S.layers.map(L => ({ name: L.name, role: L.role, visible: L.visible, color: L.color, osm: !!L.osm, level: L.level || 0, cls: L.cls || undefined, added: L.added || undefined, addedSrc: L.addedSrc || undefined, addedTime: L.addedTime || undefined, splitPts: L.splitPts && L.splitPts.length ? L.splitPts : undefined, segs: L.segs.map(v => +v.toPrecision(12)) })),
-    geoRef: S.geoRef, osmW: S.osmW && S.osmW.size ? [...S.osmW] : undefined, loc: S.locManual || undefined, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [] };
+    geoRef: S.geoRef, osmW: S.osmW && S.osmW.size ? [...S.osmW] : undefined, loc: S.locManual || undefined, basemap: S.basemap, models: S.models, compare: S.compare, runs: S.runs || [],
+    osmX: S.osmX || undefined, p3: S.p3 || undefined };   // Presentasi 3D (app32)
   if (S.isoPath) P.isoPath = { pts: S.isoPath.pts.map(p => [+p[0].toPrecision(12), +p[1].toPrecision(12)]), speed: S.isoPath.speed };
   if (S.vga) {
     const V = S.vga, cells = [];
     for (let c = 0; c < V.filled.length; c++) if (V.filled[c]) cells.push(c);
     P.vga = { s: V.grid.s, seeds: V.seeds, cells, attrs: V.cellGrid ? packAttrs(V) : null };
     // J-graph disimpan sebagai pengaturan (dihitung ulang saat dibuka): lebar pintu, titik ruang 1, gabungan manual
-    if (typeof jgValid === 'function' && jgValid()) P.jgraph = { doorW: JG.doorW, root: JG.rootPt, merges: JG.merges };
+    if (typeof jgValid === 'function' && jgValid()) P.jgraph = { doorW: JG.doorW, root: JG.rootPt, merges: JG.merges, splits: JG.splits, names: JG.names };
   }
+  if (typeof BD !== 'undefined' && BD.list.length) P.variants = BD.list;   // varian lembar perbandingan (app33)
   if (S.links.length) P.links = S.links;
   if (S.axial) P.axial = { lines: Array.from(S.axial.lines), tol: S.axial.tol, attrs: packAttrs(S.axial), intel: S.axial.intel, sig: S.axial.sig, stale: !!S.axial.stale };
   if (S.seg) P.seg = { segs: Array.from(S.seg.segs), parent: Array.from(S.seg.parent), tol: S.seg.tol, src: S.seg.src, stub: S.seg.stub, split: S.seg.split, merge: S.seg.merge != null ? S.seg.merge : null, mergeInfo: S.seg.mergeInfo || null, attrs: packAttrs(S.seg), sig: S.seg.sig, stale: !!S.seg.stale };
@@ -467,6 +469,7 @@ async function loadProject(P) {
     }
   }
   S.osmW = new Map(Array.isArray(P.osmW) ? P.osmW.filter(e => Array.isArray(e) && typeof e[0] === 'string' && +e[1] > 0).map(e => [e[0], +e[1]]) : []);
+  S.osmX = p3CtxFromProject(P.osmX); S.p3 = p3FromProject(P.p3);
   S.links = Array.isArray(P.links) ? P.links.filter(l => l && (l.type === 'unlink' || l.type === 'link') && typeof l.a === 'string' && typeof l.b === 'string').map(l => ({ type: l.type, a: l.a, b: l.b, x: +l.x || 0, y: +l.y || 0 })) : [];
   if (P.axial) {
     const lines = Float64Array.from(P.axial.lines), G = Geo.axialGraph(lines, P.axial.tol || 0, resolveLinks(lines));
@@ -487,8 +490,12 @@ async function loadProject(P) {
     const pt = (p) => Array.isArray(p) && p.length === 2 && p.every(v => isFinite(+v)) ? [+p[0], +p[1]] : null;
     JG.doorW = +P.jgraph.doorW > 0 ? +P.jgraph.doorW : 1.2; setNum('jgDoor', JG.doorW);
     JG.rootPt = pt(P.jgraph.root); JG.merges = Array.isArray(P.jgraph.merges) ? P.jgraph.merges.map(m => Array.isArray(m) ? [pt(m[0]), pt(m[1])] : null).filter(m => m && m[0] && m[1]) : [];
+    JG.splits = Array.isArray(P.jgraph.splits) ? P.jgraph.splits.map(m => Array.isArray(m) ? [pt(m[0]), pt(m[1])] : null).filter(m => m && m[0] && m[1]) : [];
+    JG.names = Array.isArray(P.jgraph.names) ? P.jgraph.names.map(m => Array.isArray(m) && pt(m[0]) && typeof m[1] === 'string' ? [pt(m[0]), m[1].slice(0, 24)] : null).filter(Boolean) : [];
+    JG.V = S.vga;   // koreksi di atas milik grid ini
     const keepAttr = S.disp.vga.attr; jgRun(true); if (keepAttr && S.vga.attrs.has(keepAttr)) S.disp.vga.attr = keepAttr;
   }
+  if (typeof bdLoad === 'function') bdLoad(P.variants);
   if (P.view) S.view = P.view; else zoomFit();
   if (S.vga) setNum('gridSize', S.vga.grid.s);
   });
@@ -529,21 +536,34 @@ function sampleTown() {
   ];
   return { layers: new Map([['AXIAL', { name: 'AXIAL', segs: a.flat() }]]), units: 6 };
 }
+/* denah kantor kecil (18 × 12 m) + 6 garis axial untuk belajar J-graph. A memotong B dan C; B–D, D–E, E–F. */
+function sampleOffice() {
+  const w = [], R = (x1, y1, x2, y2) => w.push(x1, y1, x2, y1, x2, y1, x2, y2, x2, y2, x1, y2, x1, y2, x1, y1);
+  R(0, 0, 18, 12); R(0.3, 0.3, 17.7, 11.7);          // dinding luar
+  R(0.3, 5.2, 4, 5.5); R(5.5, 5.2, 17.7, 5.5);       // dinding tengah dengan bukaan 1,5 m
+  R(12.2, 7.6, 12.5, 11.7);                          // sekat ruang rapat
+  R(5.5, 2.2, 5.8, 5.2); R(11.2, 0.3, 11.5, 3.4);    // sekat ruang kerja bawah
+  const a = [0.8, 11, 17.2, 5.9,   10.4, 11.3, 1, 0.9,   12.7, 5.9, 17.2, 11.2,   0.8, 2.6, 10.8, 0.8,   8, 0.7, 12.6, 5,   10.6, 4.9, 17.2, 0.9];
+  return { layers: new Map([['DINDING', { name: 'DINDING', segs: w, role: 'wall' }], ['AXIAL', { name: 'AXIAL', segs: a, role: 'axial' }]]) };
+}
 async function loadSample(kind) {
   if (S.busy) { toast('Masih ada proses berjalan.', 'warn'); return; }
-  const res = kind === 'gallery' ? sampleGallery() : sampleTown();
+  const res = kind === 'gallery' ? sampleGallery() : kind === 'office' ? sampleOffice() : sampleTown();
   if (S.layers.length) {
     const v = await ask('Buka contoh', 'Denah dan hasil analisis yang sekarang akan diganti dengan contoh. Simpan proyek dulu bila masih diperlukan.', [{ label: 'Batal', value: null }, { label: 'Ganti dengan contoh', value: 'ok', kind: 'primary' }]);
     if (!v) { toast('Contoh tidak dibuka.'); return; }
   }
   resetAll();
-  for (const l of res.layers.values()) addLayer(l.name, l.segs);
-  S.units = 'meter'; S.fileName = kind === 'gallery' ? 'Contoh – denah galeri' : 'Contoh – jaringan jalan';
-  if (kind === 'gallery') { setNum('gridSize', 0.5); gridUserSet = true; }
+  for (const l of res.layers.values()) addLayer(l.name, l.segs, l.role);
+  S.units = 'meter'; S.fileName = kind === 'gallery' ? 'Contoh – denah galeri' : kind === 'office' ? 'Contoh – denah kantor' : 'Contoh – jaringan jalan';
+  if (kind !== 'town') { setNum('gridSize', kind === 'office' ? 0.25 : 0.5); gridUserSet = true; }
   zoomFit(); refreshAll();
   if (kind === 'gallery') {
     openStep('stepVGA');
     toast('Contoh dimuat. Langkah berikut: klik "Isi ruang", klik di dalam bangunan, lalu "Jalankan VGA".', 'ok', 7000);
+  } else if (kind === 'office') {
+    openStep('stepAxial');
+    toast('Contoh dimuat: denah kantor dengan 6 garis axial. Buka menu Analisis → Dari denah ke J-graph.', 'ok', 7000);
   } else {
     openStep('stepAxial'); openStep('stepSeg');
     $('#segRadii').value = 'n,150,300';

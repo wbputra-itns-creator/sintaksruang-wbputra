@@ -835,6 +835,7 @@ function osmExtendApply(res, runInfo) {
     }
     nNew += segs.length / 4;
   }
+  if (res.ctx) S.osmX = Geo.p3MergeCtx(S.osmX, res.ctx);
   S.undo.push({ type: 'osmext', before, added, runs: (S.runs || []).length });
   logRun('osm', Object.assign(runInfo, { mode: 'extend', added: nNew, snapped: nSnap }));
   OVP.cache.clear();

@@ -47,7 +47,8 @@ function asSignature() {
   const m = M => M ? M.attrNames.length + ':' + M.attrNames.join('|').length + ':' + (M.N || M.n || 0) : '-';
   return [S.fileName, S.layers.length, segs, (S.runs || []).length, S.undo ? S.undo.length : 0, S.links.length,
     S.vga ? S.vga.version + ':' + countFilled() + ':' + m(S.vga) : '-', m(S.axial), m(S.seg),
-    S.isoPath ? S.isoPath.pts.length : 0, (S.models || []).length, JSON.stringify(S.disp).length, S.active, S.locManual ? 1 : 0].join('/');
+    S.isoPath ? S.isoPath.pts.length : 0, (S.models || []).length, JSON.stringify(S.disp).length, S.active, S.locManual ? 1 : 0, typeof BD !== 'undefined' ? BD.rev : 0,
+    typeof JG !== 'undefined' && JG ? JSON.stringify([JG.merges, JG.splits, JG.names, JG.rootPt]).length : 0].join('/');
 }
 
 /* ---------- simpan ---------- */
