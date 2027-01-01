@@ -1,5 +1,58 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.29.1 — Desember 2026
+
+<!-- notes-en
+- Phase C validation: metric and angular VGA, multi-storey merges and all-line/fewest-line maps are now identical to depthmapXcli 0.10.0 on the test plans
+- All-line map follows three more depthmapX rules (free-standing walls ignored, seed corner search, line connection tolerance)
+- New column: Metric Mean Penn Distance (as in depthmapX)
+- Help → Validation with depthmapX has three new tests you can re-run in the browser
+- Check & repair network: a "Tick & merge now" button inside the orange suggestion box
+-->
+
+### Baru
+
+- **Validasi Tahap C**: fitur 1.29.0 dibandingkan dengan depthmapXcli 0.10.0 yang dibangun dari kode resmi. VGA metrik, VGA sudut, dan bangunan bertingkat (tangga digabung) identik pada 4 denah (4.778 sel, 33 kolom). All-line map, fewest-line (subsets), dan fewest-line (minimal) identik garis per garis pada 8 denah. Rincian: `docs/VALIDASI_TAHAP_C.md`.
+- Kolom **Metric Mean Penn Distance** pada VGA metrik, seperti depthmapX.
+- *Bantuan → Validasi dengan depthmapX*: tiga uji baru (C1 VGA metrik & sudut, C2 dua lantai dengan tangga digabung, C3 all-line → fewest-line) yang bisa diulang di browser.
+
+### Perbaikan
+
+- All-line map kini mengikuti tiga aturan depthmapX yang ditemukan lewat Tahap C:
+  - dinding lepas yang tidak bersambung dengan dinding lain diabaikan;
+  - sudut awal dicari dari titik benih dengan cara depthmapX;
+  - toleransi hubungan antargaris sama dengan depthmapX.
+  Sebelumnya hasil bisa berbeda pada denah dengan dinding lepas atau kolom, misalnya fewest-line galeri 11 garis, padahal depthmapX 7 garis.
+- Bila fewest-line (minimal) kosong (depthmapX juga memberi 0 garis pada denah itu), aplikasi memberi tahu dan memakai peta subsets untuk analisis axial.
+- Laporan all-line menyebut jumlah dinding lepas yang diabaikan dan garis yang melintasinya.
+- *Periksa & rapikan jaringan*: tombol **✔ Centang & gabungkan sekarang** langsung di kotak saran oranye. Sebelumnya kotak centang "Gabungkan potongan segaris" sering tergulir ke luar layar panel, sehingga Terapkan tidak mengubah apa pun.
+
+## 1.29.0 — Desember 2026
+
+<!-- notes-en
+- New: metric and angular VGA (as in depthmapX), with radius
+- New: multi-storey buildings. Draw floors side by side and link stairs or lifts (depthmapX merge points)
+- New: automatic axial lines. All-line map and fewest-line map (subsets and minimal) from wall corners
+- New: automatic convex map ("fewest and fattest") for the J-graph and comparison sheet
+- New: repeat the agent simulation many times (mean, SD, CV, split-half reliability)
+- Faster VGA on large maps (hidden walls skipped, WebAssembly SIMD); results are exactly the same
+- Every new analysis has its own independent validator in the report
+-->
+
+### Baru
+
+- **VGA metrik dan VGA sudut** seperti depthmapX: jarak jalan terpendek, jarak garis lurus, belokan rata-rata, dan Angular Mean Depth, dengan radius meter atau sudut.
+- **Bangunan bertingkat**: gambar lantai berdampingan, lalu hubungkan sel tangga atau lift dengan alat **⇅ Hubungkan lantai** (sama dengan *merge points* depthmapX).
+- **Garis axial otomatis**: all-line map dari sudut-sudut dinding, lalu fewest-line map (subsets dan minimal), seperti depthmapX.
+- **Convex map otomatis** ("paling sedikit dan paling gemuk") di J-graph dan lembar perbandingan. Ruang L menjadi 2, ruang U menjadi 3.
+- **Uji ulang simulasi agen**: simulasi dijalankan berkali-kali. Hasilnya Gate Counts Mean, SD, CV, dan reliabilitas belah-dua.
+- **VGA lebih cepat** pada peta besar: dinding yang tersembunyi dilewati, dan perhitungan ukuran memakai WebAssembly SIMD. Hasilnya sama persis dengan cara lama.
+- **Validator baru** di laporan: ukuran segmen berbobot, Choice berradius, analisis topologis/metrik, RA [Penn], VGA metrik/sudut, sambungan antarlantai, convex map, all-line map, dan uji ulang agen.
+
+### Tidak berubah
+
+- Rumus dan hasil analisis yang sudah ada. *Metric Shortest-Path Angle* pada step depth kini mengikuti urutan antrean depthmapX (beda di beberapa sel yang jalurnya setara). Penjelasan dan validasi: `docs/VGA_LANJUT_DAN_GARIS_OTOMATIS.md`.
+
 ## 1.28.0 — Desember 2026
 
 <!-- notes-en

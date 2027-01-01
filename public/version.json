@@ -1,20 +1,17 @@
 {
-  "version": "1.28.0",
-  "build": "e982133b7eb6",
+  "version": "1.29.1",
+  "build": "73c22fd7f1e3",
   "date": "Desember 2026",
   "notes": [
-    "Lembar perbandingan denah: beberapa denah dalam satu gambar, yaitu denah dengan nama ruang, convex map, J-graph berwarna RA, dan peta VGA dengan skala dan rentang warna yang sama. Bisa disimpan sebagai PNG, SVG, atau CSV.",
-    "Through Vision di VGA, nilainya sama dengan depthmapX.",
-    "Dari denah ke J-graph: lima langkah dari denah, garis atau ruang, hubungan, simpul, sampai J-graph. Ada contoh denah kantor.",
-    "Ruang bisa diberi nama dan dipisah. Simpul J-graph bisa diwarnai menurut RA atau Integration.",
-    "Varian, nama ruang, dan pemisah ikut tersimpan di file proyek. Proyek lama tetap bisa dibuka.",
-    "CSV J-graph mendapat kolom name di ujung kanan."
+    "Validasi Tahap C: fitur 1.29.0 dibandingkan dengan depthmapXcli 0.10.0 yang dibangun dari kode resmi. VGA metrik, VGA sudut, dan bangunan bertingkat (tangga digabung) identik pada 4 denah (4.778 sel, 33 kolom). All-line map, fewest-line (subsets), dan fewest-line (minimal) identik garis per garis pada 8 denah. Rincian: docs/VALIDASI_TAHAP_C.md.",
+    "Kolom Metric Mean Penn Distance pada VGA metrik, seperti depthmapX.",
+    "Bantuan → Validasi dengan depthmapX: tiga uji baru (C1 VGA metrik & sudut, C2 dua lantai dengan tangga digabung, C3 all-line → fewest-line) yang bisa diulang di browser."
   ],
   "notes_en": [
-    "New: plan comparison sheet. Several plans side by side: plan with room names, convex map, J-graph coloured by RA, and VGA maps on one shared scale; export as PNG, SVG, or CSV",
-    "New: Through Vision in VGA, with the same values as depthmapX",
-    "New: From plan to J-graph, step by step (axial lines or rooms), with an office sample plan",
-    "Rooms can be named and divided; J-graph nodes can be coloured by RA or Integration",
-    "Existing analysis results are unchanged"
+    "Phase C validation: metric and angular VGA, multi-storey merges and all-line/fewest-line maps are now identical to depthmapXcli 0.10.0 on the test plans",
+    "All-line map follows three more depthmapX rules (free-standing walls ignored, seed corner search, line connection tolerance)",
+    "New column: Metric Mean Penn Distance (as in depthmapX)",
+    "Help → Validation with depthmapX has three new tests you can re-run in the browser",
+    "Check & repair network: a \"Tick & merge now\" button inside the orange suggestion box"
   ]
 }
