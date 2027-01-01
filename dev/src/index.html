@@ -78,6 +78,12 @@
           <button class="btn sm accent" data-tool="fill">◉ Isi ruang (klik di denah)</button>
           <button class="btn sm" id="btnClearFill">Hapus isian</button>
         </div>
+        <div class="btnrow vmrow">
+          <button class="btn sm" data-tool="vmerge" id="btnVMerge">⇅ Hubungkan lantai</button>
+          <button class="btn sm" id="btnVMergeClear">Hapus gabungan</button>
+          <button type="button" class="ib" data-info="vgaMerge" aria-label="Penjelasan">i</button>
+          <small id="vmInfo"></small>
+        </div>
         <fieldset>
           <legend>Ukuran yang dihitung</legend>
           <label class="chk"><input type="checkbox" id="vgaGlobal" checked> Global: Visual Integration [HH], Mean Depth, Node Count, Entropy</label>
@@ -85,6 +91,10 @@
           <label class="chk"><input type="checkbox" id="vgaLocal" checked> Lokal: Clustering Coefficient, Control, Controllability</label>
           <label class="chk"><input type="checkbox" id="vgaThru"> Through Vision (sel yang paling sering dilewati garis pandang)</label>
           <label class="chk"><input type="checkbox" id="vgaIso"> Properti isovist (luas, keliling, kekompakan, drift…)</label>
+          <label class="chk"><input type="checkbox" id="vgaMetric"> Metrik: jarak jalan terpendek rata-rata ke semua sel (Metric Mean Shortest-Path Distance…) <button type="button" class="ib" data-info="vgaMetric" aria-label="Penjelasan">i</button></label>
+          <div class="row ind"><label>Radius metrik</label><input type="text" id="vgaMetricR" value="n" style="width:60px"><small>meter; n = tak terbatas</small></div>
+          <label class="chk"><input type="checkbox" id="vgaAngular"> Sudut: jumlah belokan rata-rata ke semua sel (Angular Mean Depth…) <button type="button" class="ib" data-info="vgaAngular" aria-label="Penjelasan">i</button></label>
+          <div class="row ind"><label>Radius sudut</label><input type="text" id="vgaAngularR" value="n" style="width:60px"><small>90° = 1; n = tak terbatas</small></div>
         </fieldset>
         <button class="btn run" id="btnRunVGA">▶ Jalankan VGA</button>
         <div class="sub">Dari sel terpilih <small>(klik sel / <kbd>Shift</kbd>+seret)</small>:</div>
@@ -119,6 +129,7 @@
           <ol class="iasteps">
             <li><div class="row"><label>Lebar pintu maks.</label><input type="text" inputmode="decimal" id="jgDoor" value="1,2" style="width:56px"><span class="unit">m</span><button type="button" class="ib" data-info="jgDoor" aria-label="Penjelasan">i</button><button class="btn sm" id="jgDetect" type="button">🔎 Kenali ruang</button></div>
               <small>Bukaan yang lebih sempit dianggap pintu (batas ruang); yang lebih lebar dianggap bagian ruang yang sama.</small>
+              <label class="chk"><input type="checkbox" id="jgConvex"> ◇ Ruang konveks (convex map otomatis) <button type="button" class="ib" data-info="jgConvex" aria-label="Penjelasan">i</button></label>
               <div class="btnrow"><button class="btn sm" id="jgMerge" type="button">🔗 Gabungkan dua ruang</button><button class="btn sm" id="jgUnmerge" type="button">↺ Batalkan gabungan</button></div>
               <div class="btnrow"><button class="btn sm" id="jgSplit" type="button">✂ Pisahkan ruang</button><button class="btn sm" id="jgUnsplit" type="button">↺ Hapus garis pemisah</button></div>
               <details id="jgNamesBox" hidden><summary>Nama ruang</summary><div id="jgNames"></div></details></li>
@@ -149,6 +160,8 @@
         <label class="chk"><input type="checkbox" id="axLocal" checked> Ukuran lokal (Control, Controllability)</label>
         <label class="chk"><input type="checkbox" id="axFull"> RA, RRA, Total Depth, RA [Penn]</label>
         <label class="chk" title="depthmapX 0.8.0 (rilis Windows) mengisi Integration [P-value] dengan nilai [HH] dan memakai kedalaman maksimum lain untuk RA [Penn]. Centang bila ingin angkanya persis sama dengan program desktop 0.8.0."><input type="checkbox" id="axCompat"> Samakan dengan depthmapX 0.8.0 (P-value, RA [Penn])</label>
+        <div class="row"><label>Garis otomatis</label><button class="btn sm" id="btnAllLine" data-tool="allline">✦ All-line map (klik titik benih)</button><button type="button" class="ib" data-info="allLine" aria-label="Penjelasan">i</button></div>
+        <div class="row ind"><label>Analisis peta</label><select id="alUse" aria-label="Peta yang dianalisis"><option value="">— pilih —</option><option value="minimal">Fewest-line (minimal)</option><option value="subsets">Fewest-line (subsets)</option><option value="all">All-line map</option></select><button class="btn sm" id="btnAllLineBack" type="button">↺ Peran lama</button></div>
         <div class="row"><label>Link / Unlink</label><button class="btn sm" id="btnLinkTool" title="Seperti alat Join/Unlink depthmapX">✂ Pilih 2 garis</button><button class="btn sm" id="btnLinkClear">Hapus semua</button></div>
         <p class="tip small" id="linkInfo">Unlink = dua garis yang berpotongan di gambar tetapi tidak tersambung di kenyataan (mis. jalan layang). Link = sambungan tanpa perpotongan (mis. tangga antar lantai). Berlaku juga untuk peta segmen.</p>
         <div class="row"><label>Kesiapan data</label><button class="btn sm" id="btnNetAx" data-tip="Cari celah, garis ganda, jembatan, dan kelompok terpisah sebelum analisis; bisa dirapikan otomatis.">🔍 Periksa jaringan</button><button type="button" class="ib" data-info="netcheck" aria-label="Penjelasan">i</button></div>
@@ -197,6 +210,7 @@
           <label>Kecepatan animasi<select id="agSpeed"><option value="5">pelan</option><option value="25" selected>sedang</option><option value="150">cepat</option><option value="0">tanpa animasi</option></select></label>
         </div>
         <div class="btnrow"><button class="btn run" id="btnAgents">▶ Jalankan agen</button><button class="btn sm" id="btnAgentsStop" disabled>■ Hentikan</button></div>
+        <div class="row"><label>Uji ulang</label><input type="text" inputmode="numeric" id="agReps" value="10" style="width:48px"><span class="unit">×</span><button class="btn sm" id="btnAgentReps" type="button">🎲 Jalankan ulang</button><button type="button" class="ib" data-info="agentReps" aria-label="Penjelasan">i</button></div>
       </div>
     </details>
 

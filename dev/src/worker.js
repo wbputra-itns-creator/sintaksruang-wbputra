@@ -38,6 +38,166 @@ function setRange(arr, base, lo, hi) {
 }
 
 /* =====================================================================
+ * 1a) PENYISIHAN DINDING TERSEMBUNYI untuk graf visibilitas (sejak 1.29.0)
+ *   Tanpa penyisihan, setiap sel sumber menggambar bayangan SEMUA dinding.
+ *   Di kawasan kota sebagian besar dinding tertutup fasad yang lebih dekat,
+ *   jadi bayangannya sudah termuat di bayangan fasad itu.
+ *   Dari sumber S:
+ *   - sudut di sekeliling S dibagi B bin. D[b] = jarak terjauh dinding
+ *     "penutup" yang menutup SELURUH bin b (dengan margin sudut), sehingga
+ *     setiap sinar di bin b pasti mengenai dinding pada jarak ≤ D[b];
+ *   - sel grid dinding dikunjungi BFS dari sel S; sel grid yang seluruh
+ *     titiknya lebih jauh dari D[b] + δ di semua bin rentangnya dilewati;
+ *   - sebuah dinding disisihkan hanya bila di semua bin rentangnya
+ *     (± margin) jaraknya > D[b] + δ. Dinding segaris dengan S, hampir
+ *     menyinggung (sudut < 0,57°), atau sangat dekat S tidak pernah disisihkan.
+ *   Margin: μ = 4·EPS/r + 1e-9 rad, δ = 200·EPS (EPS = 1e-7·ukuran sel,
+ *   toleransi yang sama dengan gambar bayangan). Dengan margin ini setiap titik
+ *   di bayangan dinding yang disisihkan (termasuk pita EPS-nya) terbukti
+ *   ada di bayangan dinding lain yang tetap dipakai, sehingga matriks bit
+ *   identik dengan cara lama. Diuji bit demi bit: dev/test/algo.test.js
+ *   (Uji 1b) dan 104 peta uji (acak, ortogonal segaris, diagonal 45°, kota).
+ * ===================================================================== */
+const VIS_CULL_MIN = 48, VIS_CULL_B = 2048, TWO_PI = 2 * Math.PI;
+function visSegRect(ax, ay, bx, by, x0, y0, x1, y1) { // ruas memotong persegi tertutup? (Liang–Barsky)
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const P = [-dx, dx, -dy, dy], Q = [ax - x0, x1 - ax, ay - y0, y1 - ay];
+  for (let i = 0; i < 4; i++) {
+    if (P[i] === 0) { if (Q[i] < 0) return false; continue; }
+    const r = Q[i] / P[i];
+    if (P[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+function visCullInit(c) {
+  const { segs, m, s, bw, bh } = c;
+  // kotak pusat sel (lokal) + margin s: dinding di luarnya tidak bisa membayangi sel mana pun
+  const mx0 = -s, my0 = -s, mx1 = bw * s, my1 = bh * s;
+  const keep = [];
+  for (let k = 0; k < m; k++) if (visSegRect(segs[4 * k], segs[4 * k + 1], segs[4 * k + 2], segs[4 * k + 3], mx0, my0, mx1, my1)) keep.push(k);
+  const mm = keep.length;
+  const gs = Math.max(2 * s, Math.sqrt((mx1 - mx0) * (my1 - my0) / Math.max(16, mm)));
+  const gw = Math.max(1, Math.ceil((mx1 - mx0) / gs)), gh = Math.max(1, Math.ceil((my1 - my0) / gs));
+  const C = { gs, gw, gh, gx0: mx0, gy0: my0, B: VIS_CULL_B, dB: TWO_PI / VIS_CULL_B };
+  const cnt = new Int32Array(gw * gh + 1), tmp = [], em = 1e-9 * gs;
+  for (let q = 0; q < mm; q++) {
+    const k = keep[q], ax = segs[4 * k], ay = segs[4 * k + 1], bx = segs[4 * k + 2], by = segs[4 * k + 3];
+    let i0 = Math.floor((Math.min(ax, bx) - mx0 - em) / gs), i1 = Math.floor((Math.max(ax, bx) - mx0 + em) / gs);
+    let j0 = Math.floor((Math.min(ay, by) - my0 - em) / gs), j1 = Math.floor((Math.max(ay, by) - my0 + em) / gs);
+    if (i0 < 0) i0 = 0; if (j0 < 0) j0 = 0; if (i1 > gw - 1) i1 = gw - 1; if (j1 > gh - 1) j1 = gh - 1;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x0 = mx0 + i * gs - em, y0 = my0 + j * gs - em;
+      if (visSegRect(ax, ay, bx, by, x0, y0, x0 + gs + 2 * em, y0 + gs + 2 * em)) { tmp.push(j * gw + i, k); cnt[j * gw + i + 1]++; }
+    }
+  }
+  for (let i = 0; i < gw * gh; i++) cnt[i + 1] += cnt[i];
+  const items = new Int32Array(tmp.length >> 1), pos = cnt.slice(0, gw * gh);
+  for (let t = 0; t < tmp.length; t += 2) items[pos[tmp[t]]++] = tmp[t + 1];
+  C.start = cnt; C.items = items; C.nIn = mm;
+  C.D = new Float64Array(C.B); C.seen = new Int32Array(m); C.vis = new Int32Array(gw * gh); C.stamp = 0;
+  C.queue = new Int32Array(gw * gh); C.out = new Int32Array(m);
+  C.A = new Float64Array(6); // start, len, p, phi, rmin, ok
+  return C;
+}
+/* Sudut dinding dari S → C.A = [awal, panjang (0,π), jarak tegak lurus p, sudut kaki tegak lurus (relatif), rmin, ok].
+   ok = 0: jangan disisihkan dan bukan penutup (segaris, terlalu dekat, panjang 0). */
+function visWallAng(C, ax, ay, bx, by, Sx, Sy, EPS) {
+  const A = C.A;
+  const dax = ax - Sx, day = ay - Sy, dbx = bx - Sx, dby = by - Sy;
+  const la = Math.hypot(dax, day), lb = Math.hypot(dbx, dby);
+  const cr = dax * dby - day * dbx, dot = dax * dbx + day * dby;
+  const ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
+  if (la < 1e3 * EPS || lb < 1e3 * EPS || L2 === 0 || Math.abs(cr) <= 1e-9 * la * lb) { A[5] = 0; return A; }
+  const len = Math.atan2(Math.abs(cr), dot);
+  let st = cr > 0 ? Math.atan2(day, dax) : Math.atan2(dby, dbx);
+  if (st < 0) st += TWO_PI;
+  const t = -(dax * ex + day * ey) / L2, fx = dax + t * ex, fy = day + t * ey;
+  let phi = Math.atan2(fy, fx) - st;
+  while (phi > Math.PI) phi -= TWO_PI; while (phi <= -Math.PI) phi += TWO_PI;
+  A[0] = st; A[1] = len; A[2] = Math.abs(cr) / Math.sqrt(L2); A[3] = phi;
+  A[4] = t <= 0 ? la : t >= 1 ? lb : A[2]; A[5] = 1;
+  return A;
+}
+function visCullCellHidden(C, i, j, Sx, Sy, EPS, DEL) {
+  const { gs, gx0, gy0, D, B, dB } = C;
+  const x0 = gx0 + i * gs, y0 = gy0 + j * gs, x1 = x0 + gs, y1 = y0 + gs;
+  const dx = Sx < x0 ? x0 - Sx : Sx > x1 ? Sx - x1 : 0, dy = Sy < y0 ? y0 - Sy : Sy > y1 ? Sy - y1 : 0;
+  const rmin = Math.hypot(dx, dy);
+  if (rmin < 1e3 * EPS) return false;
+  const th0 = Math.atan2((y0 + y1) / 2 - Sy, (x0 + x1) / 2 - Sx);
+  let lo = 0, hi = 0;
+  for (let q = 0; q < 4; q++) {
+    let a = Math.atan2((q < 2 ? y0 : y1) - Sy, (q === 1 || q === 2 ? x1 : x0) - Sx) - th0;
+    while (a > Math.PI) a -= TWO_PI; while (a <= -Math.PI) a += TWO_PI;
+    if (a < lo) lo = a; if (a > hi) hi = a;
+  }
+  const mu = 4 * EPS / rmin + 1e-9, lim = rmin - DEL;
+  const k0 = Math.floor((th0 + lo - mu) / dB), k1 = Math.floor((th0 + hi + mu) / dB);
+  for (let kk = k0; kk <= k1; kk++) if (!(D[((kk % B) + B) % B] < lim)) return false;
+  return true;
+}
+function visCullWallHidden(C, A, EPS, DEL) {
+  const { D, B, dB } = C, LIM = Math.PI / 2 - 0.01;
+  const st = A[0], len = A[1], p = A[2], phi = A[3], mu = 4 * EPS / A[4] + 1e-9;
+  const uLo = -mu, uHi = len + mu;
+  const k0 = Math.floor((st + uLo) / dB), k1 = Math.floor((st + uHi) / dB);
+  for (let kk = k0; kk <= k1; kk++) {
+    const b = ((kk % B) + B) % B;
+    if (D[b] === Infinity) return false;
+    let u0 = kk * dB - st, u1 = u0 + dB;
+    if (u0 < uLo) u0 = uLo; if (u1 > uHi) u1 = uHi;
+    if (Math.abs(u0 - phi) >= LIM || Math.abs(u1 - phi) >= LIM) return false;
+    const us = phi < u0 ? u0 : phi > u1 ? u1 : phi;
+    if (!(p / Math.cos(us - phi) - 100 * EPS > D[b] + DEL)) return false;
+  }
+  return true;
+}
+function visCullAddOcc(C, A, EPS) {
+  const { D, B, dB } = C;
+  const st = A[0], len = A[1], p = A[2], phi = A[3], mu = 4 * EPS / A[4] + 1e-9;
+  if (len - mu <= mu) return;
+  const k0 = Math.ceil((st + mu) / dB), k1 = Math.floor((st + len - mu) / dB) - 1;
+  for (let kk = k0; kk <= k1; kk++) {
+    const b = ((kk % B) + B) % B, u0 = kk * dB - st;
+    // jarak ke garis = p / cos(u − phi), cembung → maksimum di salah satu tepi bin
+    const r = Math.max(p / Math.cos(u0 - phi), p / Math.cos(u0 + dB - phi));
+    if (r < D[b]) D[b] = r;
+  }
+}
+/* Daftar dinding yang mungkin terlihat dari S → C.out[0..nk). */
+function visCullList(c, C, Sx, Sy, EPS) {
+  const { segs } = c, { gs, gw, gh, gx0, gy0, start, items, D, seen, vis, queue, out } = C;
+  const DEL = 200 * EPS, st = ++C.stamp;
+  D.fill(Infinity);
+  let nk = 0, qh = 0, qt = 0;
+  const si = Math.min(gw - 1, Math.max(0, Math.floor((Sx - gx0) / gs))), sj = Math.min(gh - 1, Math.max(0, Math.floor((Sy - gy0) / gs)));
+  queue[qt++] = sj * gw + si; vis[sj * gw + si] = st;
+  while (qh < qt) {
+    const cell = queue[qh++], ci0 = cell % gw, cj0 = (cell / gw) | 0;
+    if (Math.max(Math.abs(ci0 - si), Math.abs(cj0 - sj)) >= 2 && visCullCellHidden(C, ci0, cj0, Sx, Sy, EPS, DEL)) continue;
+    for (let t = start[cell], te = start[cell + 1]; t < te; t++) {
+      const k = items[t];
+      if (seen[k] === st) continue;
+      seen[k] = st;
+      const A = visWallAng(C, segs[4 * k], segs[4 * k + 1], segs[4 * k + 2], segs[4 * k + 3], Sx, Sy, EPS);
+      if (!A[5] || !visCullWallHidden(C, A, EPS, DEL)) out[nk++] = k;
+      if (A[5]) visCullAddOcc(C, A, EPS);
+    }
+    for (let dj = -1; dj <= 1; dj++) {
+      const j = cj0 + dj; if (j < 0 || j >= gh) continue;
+      for (let di = -1; di <= 1; di++) {
+        const i = ci0 + di; if (i < 0 || i >= gw) continue;
+        const q = j * gw + i; if (vis[q] === st) continue;
+        vis[q] = st; queue[qt++] = q;
+      }
+    }
+  }
+  return nk;
+}
+
+/* =====================================================================
  * 1) GRAF VISIBILITAS (VGA)
  *    Untuk tiap sel sumber S dan tiap dinding AB dihitung "bayangan"
  *    (himpunan titik P sehingga ruas SP memotong AB, batas inklusif)
@@ -70,6 +230,9 @@ const VisTask = {
       c.segs[4 * k] = segs[4 * k] - c.X0; c.segs[4 * k + 1] = segs[4 * k + 1] - c.Y0;
       c.segs[4 * k + 2] = segs[4 * k + 2] - c.X0; c.segs[4 * k + 3] = segs[4 * k + 3] - c.Y0;
     }
+    c.all = new Int32Array(m); for (let k = 0; k < m; k++) c.all[k] = k;
+    // 1.29: penyisihan dinding tersembunyi (lihat visCull*). d.noCull = matikan (untuk uji banding).
+    if (!d.noCull && m >= VIS_CULL_MIN) c.cull = visCullInit(c);
     return c;
   },
   run(c, from, to, progress) {
@@ -81,7 +244,11 @@ const VisTask = {
     for (let f = from; f < to; f++) {
       mask.fill(0);
       const Sx = ci[f] * s, Sy = cj[f] * s;
-      for (let k = 0; k < m; k++) {
+      // dinding yang dipakai: semua, atau hanya yang mungkin terlihat dari S (hasil identik, lihat visCullList)
+      let list = c.all, nList = m;
+      if (c.cull) { nList = visCullList(c, c.cull, Sx, Sy, EPS); list = c.cull.out; }
+      for (let kk = 0; kk < nList; kk++) {
+        const k = list[kk];
         const ax = segs[4 * k], ay = segs[4 * k + 1], bx = segs[4 * k + 2], by = segs[4 * k + 3];
         const dax = ax - Sx, day = ay - Sy, dbx = bx - Sx, dby = by - Sy;
         const cr = dax * dby - day * dbx;
@@ -149,7 +316,7 @@ const VisTask = {
       }
       if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(f - from + 1); }
     }
-    return { rows: out, _transfer: [out.buffer] };
+    return { rows: out, cull: c.cull ? 1 : 0, _transfer: [out.buffer] };
   }
 };
 
@@ -233,7 +400,50 @@ const VgaTask = {
     c.vis = new Uint32Array(W); c.fa = new Uint32Array(W); c.fb = new Uint32Array(W); c.U = new Uint32Array(W);
     c.hist = new Float64Array(4096);
     c.lastMask = (n & 31) ? ((1 << (n & 31)) - 1) : -1;
+    // 1.29: gabung titik antarlantai (merge). Hanya ukuran global yang terpengaruh (seperti depthmapX).
+    if (d.merge) { c.merge = d.merge; c.mergeList = []; for (let u = 0; u < n; u++) if (d.merge[u] >= 0) c.mergeList.push(u); if (!c.mergeList.length) c.merge = null; }
+    if (d.wasm !== false && (c.local || c.global) && !c.merge) vkAttach(c, d);   // 1.29: kernel WebAssembly SIMD (hasil identik)
     return c;
+  },
+  /* BFS dengan pasangan gabung — aturan VGAVisualGlobal depthmapX:
+     sel yang diproses pada langkah L ikut "memancarkan" dari pasangannya; pasangan itu ditandai selesai
+     tanpa dihitung. Bila kedua anggota pasangan ada pada langkah yang sama, hanya satu yang dihitung.
+     Pada langkah = radius sel dihitung tetapi tidak memancarkan dan tidak menyerap pasangannya. hist[d] = jumlah sel terhitung pada langkah d. */
+  bfsMerge(c, s, maxDepth) {
+    const { n, W, M, lo, hi, hist, merge, mergeList } = c;
+    const F = c.fa, N = c.fb, vis = c.vis, P = c.mP || (c.mP = new Uint32Array(W)), A = c.mA || (c.mA = new Uint32Array(W)), Cn = c.mC || (c.mC = new Uint32Array(W));
+    const has = (B, u) => (B[u >>> 5] >>> (u & 31)) & 1, put = (B, u) => { B[u >>> 5] |= 1 << (u & 31); }, del = (B, u) => { B[u >>> 5] &= ~(1 << (u & 31)); };
+    vis.fill(0); F.fill(0); P.fill(0);
+    put(vis, s); put(F, s);
+    let depth = 0, maxD = 0;
+    for (;;) {
+      // C = F tanpa salah satu anggota pasangan yang keduanya di F (yang bernomor lebih besar)
+      // (pada langkah = radius sel hanya dihitung: tidak memancarkan dan tidak menyerap pasangannya)
+      Cn.set(F); A.fill(0);
+      if (depth < maxDepth) {
+        for (const u of mergeList) { const p = merge[u]; if (p > u && has(F, u) && has(F, p)) del(Cn, p); }
+        // A = pasangan sel terhitung yang belum diproses
+        for (const u of mergeList) { const p = merge[u]; if (has(Cn, u) && !has(P, p) && !has(Cn, p)) put(A, p); }
+      }
+      let cnt = 0; for (let w = 0; w < W; w++) if (Cn[w]) cnt += popcnt(Cn[w]);
+      if (depth > 0) { if (depth < hist.length) hist[depth] = cnt; if (cnt > 0) maxD = depth; }
+      for (let w = 0; w < W; w++) P[w] |= F[w] | A[w];
+      if (depth >= maxDepth) break;
+      N.fill(0);
+      for (let w = 0; w < W; w++) {
+        let b = Cn[w] | A[w];
+        while (b) {
+          const t = b & -b; const u = (w << 5) + 31 - Math.clz32(t); b ^= t;
+          const base = u * W, l = lo[u], h = hi[u];
+          for (let x = l; x <= h; x++) N[x] |= M[base + x];
+        }
+      }
+      let any = 0;
+      for (let w = 0; w < W; w++) { const nb = N[w] & ~vis[w] & ~A[w]; F[w] = nb; vis[w] |= nb | A[w]; any |= nb; }
+      depth++;
+      if (!any) { if (depth < hist.length) hist[depth] = 0; break; }
+    }
+    return maxD;
   },
   bfs(c, s, maxDepth) {
     const { n, W, M, lo, hi, vis, hist, lastMask } = c;
@@ -278,6 +488,7 @@ const VgaTask = {
     return fCount > 0 ? depth : depth - 1;
   },
   run(c, from, to, progress) {
+    if (c.vk) return vkRun(c, from, to, progress);
     const len = to - from, { n, W, M, conn, lo, hi, hist, px, py, U } = c;
     const keys = ['conn', 'fm', 'sm', 'nc', 'md', 'integ', 'integP', 'integT', 'ent', 'rent', 'control', 'ctrlab', 'clust'];
     const R = {}; keys.forEach(k => R[k] = new Float64Array(len).fill(NaN));
@@ -315,7 +526,7 @@ const VgaTask = {
         R.clust[i] = clus / (k * (k - 1)); R.control[i] = ctl; R.ctrlab[i] = tot > 0 ? k / tot : NaN;
       }
       if (c.global) {
-        const maxD = this.bfs(c, s, radius);
+        const maxD = c.merge ? this.bfsMerge(c, s, radius) : this.bfs(c, s, radius);
         let td = 0, nc = 1;
         const lim = Math.min(maxD, radius, hist.length - 1);
         for (let d = 1; d <= lim; d++) { td += d * hist[d]; nc += hist[d]; }
@@ -342,6 +553,329 @@ const VgaTask = {
           R.ent[i] = ent; R.rent[i] = rent;
         }
         for (let d = 0; d <= Math.min(maxD + 1, hist.length - 1); d++) hist[d] = 0;
+      }
+      if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(i + 1); }
+    }
+    R._transfer = keys.map(k => R[k].buffer);
+    return R;
+  }
+};
+
+/* =====================================================================
+ * 2a) KERNEL WEBASSEMBLY SIMD untuk ukuran VGA (sejak 1.29.0)
+ *   Sumber C: dev/wasm/vgakernel.c (kompilasi ulang: sh dev/wasm/build.sh).
+ *   Kernel hanya menghitung bilangan bulat: histogram kedalaman BFS dan
+ *   jumlah hubungan antar-tetangga / sel dalam ≤ 2 langkah. 16 sel berurutan
+ *   (bertetangga di peta) diproses bersama sehingga setiap baris matriks dibaca
+ *   sekali untuk 16 sel. Semua rumus (MD, RA, Integration, Entropy, Clustering,
+ *   Control, Controllability, momen titik) tetap dihitung di JavaScript dengan
+ *   urutan yang sama, jadi nilainya identik dengan jalur JavaScript murni
+ *   (diuji di dev/test/algo.test.js, Uji 1c). Bila browser tidak mendukung
+ *   WebAssembly SIMD, jalur JavaScript dipakai.
+ *   Memori: bila SharedArrayBuffer tersedia, matriks dibuat langsung di memori
+ *   WebAssembly bersama (app3_analysis.js, vkSharedMatrix) sehingga tidak disalin;
+ *   setiap worker mengambil satu "slot" ruang kerja lewat Atomics.
+ * ===================================================================== */
+const VK_B64 = '@@VK_WASM@@', VK_B64_SHARED = '@@VK_WASM_SHARED@@';
+const VK = { K: 16, BASE: 131072, HL: 4096, PRIV_MAX: 6e8 };
+function vkBytes(shared) {
+  const b64 = shared ? VK_B64_SHARED : VK_B64;
+  try {
+    if (b64.charAt(0) !== '@') {
+      const bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    }
+    if (typeof require === 'function') return require('fs').readFileSync(require('path').join(__dirname, '..', 'wasm', shared ? 'vgakernel_shared.wasm' : 'vgakernel.wasm'));
+  } catch (e) { /* tidak tersedia → jalur JavaScript */ }
+  return null;
+}
+function vkModule(shared) {
+  const key = shared ? 'modS' : 'modP';
+  if (VK[key] !== undefined) return VK[key];
+  VK[key] = null;
+  try {
+    if (typeof WebAssembly === 'undefined') return null;
+    const b = vkBytes(shared);
+    if (b && WebAssembly.validate(b)) VK[key] = new WebAssembly.Module(b);   // gagal di utas utama Chrome (> 4 KB) → JavaScript
+  } catch (e) { VK[key] = null; }
+  return VK[key];
+}
+/* ukuran ruang kerja satu worker (byte, kelipatan 64) dan posisi tiap larik di dalamnya */
+function vkSlotLayout(n, W) {
+  const K = VK.K, o = {}; let p = 0;
+  const al = (name, b) => { o[name] = p; p = (p + b + 63) & ~63; };
+  al('lo', n * 4); al('hi', n * 4); al('VIS', K * W * 4); al('F', K * W * 4); al('N', K * W * 4); al('U', K * W * 4);
+  al('uLo', K * 4); al('uHi', K * 4); al('st', 8 * K * 4); al('maxD', K * 4); al('hist', K * VK.HL * 8); al('out', 2 * K * 8);
+  o.bytes = p;
+  return o;
+}
+function vkAttach(c, d) {
+  const n = c.n, W = c.W;
+  try {
+    let mem, base, mOff;
+    if (d.wmem && typeof Atomics !== 'undefined') {           // memori bersama dari utas utama
+      const mod = vkModule(true); if (!mod) return;
+      const i32 = new Int32Array(d.wmem.buffer);
+      const slot = Atomics.add(i32, VK.BASE >> 2, 1);
+      if (slot >= d.slots) return;
+      mem = d.wmem; mOff = d.mOff; base = d.slotBase + slot * d.slotBytes;
+      c.vkX = new WebAssembly.Instance(mod, { env: { memory: mem } }).exports;
+    } else {                                                   // memori sendiri: salin matriks sekali
+      if (n * W * 4 > VK.PRIV_MAX) return;
+      const mod = vkModule(false); if (!mod) return;
+      const L = vkSlotLayout(n, W);
+      mOff = VK.BASE; base = (mOff + n * W * 4 + 63) & ~63;
+      const pages = Math.ceil((base + L.bytes) / 65536);
+      mem = new WebAssembly.Memory({ initial: pages, maximum: pages });
+      c.vkX = new WebAssembly.Instance(mod, { env: { memory: mem } }).exports;
+      new Uint32Array(mem.buffer, mOff, n * W).set(c.M);
+      c.M = new Uint32Array(mem.buffer, mOff, n * W);
+      d.matrix = null;                                         // salinan kiriman boleh dibuang
+    }
+    const L = vkSlotLayout(n, W), o = {};
+    for (const k in L) o[k] = base + L[k];
+    new Int32Array(mem.buffer, o.lo, n).set(c.lo); new Int32Array(mem.buffer, o.hi, n).set(c.hi);
+    new Float64Array(mem.buffer, o.hist, VK.K * VK.HL).fill(0);   // slot mungkin bekas pekerjaan yang dibatalkan
+    c.vkO = o; c.vkMem = mem; c.vkM = mOff;
+    c.vkF64 = new Float64Array(mem.buffer); c.vkI32 = new Int32Array(mem.buffer);
+    c.vk = true;
+  } catch (e) { c.vk = false; c.vkX = null; }
+}
+/* Utas utama: matriks n × W kata langsung di memori WebAssembly bersama (+ slot ruang kerja untuk `slots` worker).
+   null bila tidak didukung → app memakai SharedArrayBuffer biasa (jalur lama). */
+function vkSharedMatrix(n, W, slots) {
+  try {
+    if (typeof WebAssembly === 'undefined' || typeof SharedArrayBuffer === 'undefined') return null;
+    const b = vkBytes(true);
+    if (!b || !WebAssembly.validate(b)) return null;
+    const L = vkSlotLayout(n, W), mOff = VK.BASE + 64, slotBase = (mOff + n * W * 4 + 63) & ~63;
+    const pages = Math.ceil((slotBase + slots * L.bytes) / 65536);
+    if (pages > 65536) return null;
+    const mem = new WebAssembly.Memory({ initial: pages, maximum: pages, shared: true });
+    return { mem, M: new Uint32Array(mem.buffer, mOff, n * W), mOff, slotBase, slotBytes: L.bytes, slots };
+  } catch (e) { return null; }
+}
+function vkRun(c, from, to, progress) {
+  const len = to - from, { n, W, M, conn, px, py } = c, X = c.vkX, o = c.vkO, F64 = c.vkF64, I32 = c.vkI32, K = VK.K, HL = VK.HL;
+  const keys = ['conn', 'fm', 'sm', 'nc', 'md', 'integ', 'integP', 'integT', 'ent', 'rent', 'control', 'ctrlab', 'clust'];
+  const R = {}; keys.forEach(k => R[k] = new Float64Array(len).fill(NaN));
+  const radius = c.radius, maxDepth = radius === Infinity ? 0x7fffffff : radius;
+  const lastMask = c.lastMask >>> 0;
+  let lastP = Date.now();
+  for (let s0 = from; s0 < to; s0 += K) {
+    const kN = Math.min(K, to - s0);
+    // momen titik dan Visual Control: urutan penjumlahan sama dengan VgaTask.run
+    for (let q = 0; q < kN; q++) {
+      const s = s0 + q, i = s - from;
+      R.conn[i] = conn[s];
+      if (!px && !c.local) continue;
+      const base = s * W, l0 = c.lo[s], h0 = c.hi[s];
+      let fm = 0, sm = 0, ctl = 0;
+      for (let w = l0; w <= h0; w++) {
+        let b = M[base + w];
+        while (b) {
+          const t = b & -b; const v = (w << 5) + 31 - Math.clz32(t); b ^= t;
+          if (px) { const dd = Math.hypot(px[v] - px[s], py[v] - py[s]); fm += dd; sm += dd * dd; }
+          if (c.local) ctl += 1 / conn[v];
+        }
+      }
+      if (px) { R.fm[i] = fm; R.sm[i] = sm; }
+      if (c.local) R.control[i] = ctl;
+    }
+    if (c.local) {
+      X.vk_local_batch(c.vkM, W, o.lo, o.hi, s0, kN, o.U, o.uLo, o.uHi, o.out);
+      for (let q = 0; q < kN; q++) {
+        const s = s0 + q, i = s - from, k = conn[s];
+        if (k > 1) {
+          const clus = F64[(o.out >> 3) + 2 * q], tot = F64[(o.out >> 3) + 2 * q + 1];
+          R.clust[i] = clus / (k * (k - 1)); R.ctrlab[i] = tot > 0 ? k / tot : NaN;
+        } else R.control[i] = NaN;
+      }
+    }
+    if (c.global) {
+      X.vk_bfs_batch(c.vkM, n, W, o.lo, o.hi, s0, kN, o.VIS, o.F, o.N, o.hist, HL, maxDepth, c.avgSpan, lastMask, o.st, o.maxD);
+      for (let q = 0; q < kN; q++) {
+        const s = s0 + q, i = s - from, hb = (o.hist >> 3) + q * HL, maxD = I32[(o.maxD >> 2) + q];
+        let td = 0, nc = 1;
+        const lim = Math.min(maxD, radius, HL - 1);
+        for (let d = 1; d <= lim; d++) { td += d * F64[hb + d]; nc += F64[hb + d]; }
+        R.nc[i] = nc;
+        if (nc > 1) {
+          const md = td / (nc - 1);
+          R.md[i] = md;
+          if (nc > 2 && md > 1) {
+            const ra = 2 * (md - 1) / (nc - 2);
+            R.integ[i] = 1 / (ra / dValue(nc));
+            R.integP[i] = 1 / (ra / pValue(nc));
+            if (td - nc + 1 > 1) R.integT[i] = teklInteg(nc, td);
+          }
+          let ent = 0, rent = 0, fact = 1;
+          for (let d = 1; d <= lim; d++) {
+            const h = F64[hb + d];
+            if (h > 0) {
+              const p = h / (nc - 1);
+              ent -= p * Math.log2(p);
+              fact *= (d + 1);
+              const qq = (Math.pow(md, d) / fact) * Math.exp(-md);
+              rent += p * Math.log2(p / qq);
+            }
+          }
+          R.ent[i] = ent; R.rent[i] = rent;
+        }
+        for (let d = 0; d <= Math.min(maxD + 1, HL - 1); d++) F64[hb + d] = 0;
+      }
+    }
+    if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(Math.min(to, s0 + kN) - from); }
+  }
+  R._transfer = keys.map(k => R[k].buffer);
+  R.vk = 1;   // penanda: kernel WebAssembly dipakai (dicatat di log & laporan)
+  return R;
+}
+
+/* =====================================================================
+ * 2c) VGA METRIK & SUDUT, dan GABUNG TITIK ANTARLANTAI (sejak 1.29.0)
+ *   Port VGAMetric, VGAAngular, VGAMetricDepth, VGAAngularDepth dan
+ *   Node/Bin::extractMetric/extractAngular depthmapX (salalib/vgamodules,
+ *   salalib/ngraph.cpp; GPL-3.0, © UCL, A. Turner; T. Varoudis; P. Koutsolampros).
+ *   - Penelusuran Dijkstra pada graf visibilitas. Sebuah sel hanya
+ *     "memancarkan" ke sel yang dilihatnya bila ia titik asal (jarak/sudut 0)
+ *     atau berada di/di sebelah sel terhalang (aturan depthmapX: jalur
+ *     terpendek hanya berbelok di dekat dinding).
+ *   - Metrik: kunci = jarak (satuan sel, float 32-bit seperti depthmapX).
+ *     Sudut belok 90° = 1. Kolom: Metric Mean Shortest-Path Angle/Distance,
+ *     Metric Mean Straight-Line Distance, Metric Node Count. Radius dalam meter.
+ *   - Sudut: kunci = jumlah sudut belok. Kolom: Angular Mean Depth, Angular
+ *     Total Depth, Angular Node Count. Radius dalam satuan sudut (90° = 1).
+ *   - Nilai seri dipecah menurut urutan piksel depthmapX (kolom, lalu baris).
+ *   - Gabung titik (merge, untuk tangga/lift antarlantai yang digambar
+ *     berdampingan): bila sel u diproses, pasangannya ikut memancarkan dengan
+ *     jarak/sudut u, lalu ditandai selesai tanpa dihitung (perilaku depthmapX).
+ * ===================================================================== */
+const VP_HALF_PI = Math.PI * 0.5;
+function vpCtx(d) {
+  const n = d.n, w = d.w, gi = new Int32Array(n), gj = new Int32Array(n);
+  for (let f = 0; f < n; f++) { gi[f] = d.cellGrid[f] % w; gj[f] = (d.cellGrid[f] / w) | 0; }
+  const c = { n, W: d.W, M: d.matrix, gi, gj, corner: d.corner, merge: d.merge || null, s: d.s, kind: d.kind, radius: d.radius > 0 ? d.radius : -1 };
+  c.dist = new Float32Array(n); c.cum = new Float32Array(n); c.done = new Uint8Array(n); c.pk = new Float32Array(n);
+  c.hk = new Float32Array(1024); c.hp = new Int32Array(1024); c.hu = new Int32Array(1024); c.hl = new Int32Array(1024); c.hn = 0;
+  return c;
+}
+/* antrean prioritas (kunci float, lalu urutan piksel x·65536 + y) */
+function vpLess(c, a, b) { return c.hk[a] < c.hk[b] || (c.hk[a] === c.hk[b] && c.hp[a] < c.hp[b]); }
+function vpPush(c, key, u, last) {
+  if (c.hn === c.hk.length) { const g = (A, T) => { const B = new T(A.length * 2); B.set(A); return B; }; c.hk = g(c.hk, Float32Array); c.hp = g(c.hp, Int32Array); c.hu = g(c.hu, Int32Array); c.hl = g(c.hl, Int32Array); }
+  let i = c.hn++;
+  c.hk[i] = key; c.hp[i] = c.gi[u] * 65536 + c.gj[u]; c.hu[i] = u; c.hl[i] = last;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (!vpLess(c, i, p)) break;
+    vpSwap(c, i, p); i = p;
+  }
+}
+function vpSwap(c, a, b) {
+  let t = c.hk[a]; c.hk[a] = c.hk[b]; c.hk[b] = t;
+  t = c.hp[a]; c.hp[a] = c.hp[b]; c.hp[b] = t;
+  t = c.hu[a]; c.hu[a] = c.hu[b]; c.hu[b] = t;
+  t = c.hl[a]; c.hl[a] = c.hl[b]; c.hl[b] = t;
+}
+function vpPop(c) {   // elemen terkecil dipindah ke indeks c.hn (di luar heap) lalu dibaca pemanggil
+  const last = --c.hn;
+  vpSwap(c, 0, last);
+  let i = 0;
+  for (;;) {
+    const l = 2 * i + 1, r = l + 1;
+    let m = i;
+    if (l < last && vpLess(c, l, m)) m = l;
+    if (r < last && vpLess(c, r, m)) m = r;
+    if (m === i) break;
+    vpSwap(c, i, m); i = m;
+  }
+  return last;
+}
+/* sudut belok a–b–c (depthmapX pixelref.h angle()), dalam satuan 90° = 1, float */
+function vpTurn(c, a, b, l) {
+  if (l < 0) return 0;
+  const ax = c.gi[a] - c.gi[b], ay = c.gj[a] - c.gj[b], bx = c.gi[b] - c.gi[l], by = c.gj[b] - c.gj[l];
+  return Math.fround(Math.acos((ax * bx + ay * by) / (Math.sqrt(ax * ax + ay * ay) * Math.sqrt(bx * bx + by * by) + 1e-12)) / VP_HALF_PI);
+}
+/* pancarkan dari u (kunci here) ke sel yang dilihatnya — Node::extractMetric/extractAngular */
+function vpExtract(c, u, here, last) {
+  if (!(here === 0 || c.corner[u])) return;
+  const { W, M, done, dist, cum, gi, gj } = c, base = u * W, metric = c.kind === 'metric';
+  for (let w = 0; w < W; w++) {
+    let bits = M[base + w];
+    while (bits) {
+      const t = bits & -bits; const v = (w << 5) + 31 - Math.clz32(t); bits ^= t;
+      if (done[v]) continue;
+      if (metric) {
+        const dx = gi[v] - gi[u], dy = gj[v] - gj[u], dd = Math.sqrt(dx * dx + dy * dy);
+        if (dist[v] === -1 || here + dd < dist[v]) {
+          dist[v] = Math.fround(here + Math.fround(dd));
+          cum[v] = Math.fround(cum[u] + vpTurn(c, v, u, last));
+          // std::set depthmapX menolak (jarak, piksel) yang sudah ada: entri lama (dengan piksel sebelumnya) tetap dipakai
+          if (c.pk[v] !== dist[v]) { vpPush(c, dist[v], v, u); c.pk[v] = dist[v]; }
+        }
+      } else {
+        const ang = vpTurn(c, v, u, last);
+        if (cum[v] === -1 || Math.fround(here + ang) < cum[v]) {
+          cum[v] = Math.fround(cum[u] + ang);
+          if (c.pk[v] !== cum[v]) { vpPush(c, cum[v], v, u); c.pk[v] = cum[v]; }
+        }
+      }
+    }
+  }
+}
+/* penelusuran dari roots. visit(u, key, viaMerge) dipanggil untuk setiap sel yang diproses (viaMerge: pasangan gabung). */
+function vpSearch(c, roots, visit) {
+  const { n, dist, cum, done, merge } = c, metric = c.kind === 'metric', R = c.radius;
+  done.fill(0); c.hn = 0; c.pk.fill(NaN);
+  if (metric) { dist.fill(-1); cum.fill(0); } else { dist.fill(0); cum.fill(-1); }
+  for (const r of roots) { if (!metric) cum[r] = 0; if (c.pk[r] !== 0) { vpPush(c, 0, r, -1); c.pk[r] = 0; } }
+  while (c.hn > 0) {
+    const i = vpPop(c), here = c.hk[i], u = c.hu[i], last = c.hl[i];
+    if (R !== -1 && (metric ? here * c.s > R : here > R)) break;
+    if (done[u]) continue;
+    vpExtract(c, u, here, last);
+    done[u] = 1;
+    visit(u, here, false);
+    const p2 = merge ? merge[u] : -1;
+    if (p2 >= 0 && !done[p2]) {
+      cum[p2] = cum[u];
+      visit(p2, here, true);
+      vpExtract(c, p2, here, -1);
+      done[p2] = 1;
+    }
+  }
+}
+const VgaPathTask = {
+  init(d) { return vpCtx(d); },
+  run(c, from, to, progress) {
+    const len = to - from, metric = c.kind === 'metric', s = c.s, { gi, gj, cum } = c;
+    const keys = metric ? ['mspa', 'mspl', 'msld', 'mnc', 'mpd'] : ['amd', 'atd', 'anc'];
+    const R = {}; keys.forEach(k => R[k] = new Float64Array(len).fill(NaN));
+    let lastP = Date.now();
+    for (let f = from; f < to; f++) {
+      let td = 0, ta = 0, eu = 0, nodes = 0;
+      const ri = gi[f], rj = gj[f];
+      vpSearch(c, [f], (u, here, viaMerge) => {
+        if (viaMerge) return;   // pasangan gabung tidak dihitung (depthmapX)
+        if (metric) {
+          td = Math.fround(td + Math.fround(here * s));
+          ta = Math.fround(ta + cum[u]);
+          const dx = gi[u] - ri, dy = gj[u] - rj;
+          eu = Math.fround(eu + Math.fround(s * Math.sqrt(dx * dx + dy * dy)));
+        } else ta = Math.fround(ta + cum[u]);
+        nodes++;
+      });
+      const i = f - from;
+      if (metric) {
+        R.mspa[i] = Math.fround(ta / nodes); R.mspl[i] = Math.fround(td / nodes); R.msld[i] = Math.fround(eu / nodes); R.mnc[i] = nodes;
+        // Metric Mean Penn Distance (depthmapX vgametric.cpp): max(0, Σjarak jalan − Σjarak lurus) ÷ jumlah sel
+        R.mpd[i] = Math.fround(Math.max(0, Math.fround(td - eu)) / nodes);
+      } else {
+        if (nodes > 0) R.amd[i] = Math.fround(ta / nodes);
+        R.atd[i] = ta; R.anc[i] = nodes;
       }
       if (progress && Date.now() - lastP > 250) { lastP = Date.now(); progress(i + 1); }
     }
@@ -1415,7 +1949,7 @@ function segStepDepthOfficial(d, sel, kind) {
   return out;
 }
 
-const Tasks = { vis: VisTask, vga: VgaTask, thru: ThruTask, iso: IsoTask, axial: AxialTask, seg: SegTask };
+const Tasks = { vis: VisTask, vga: VgaTask, vpath: VgaPathTask, thru: ThruTask, iso: IsoTask, axial: AxialTask, seg: SegTask };
 
 /* ---------- protokol pesan ---------- */
 if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && self instanceof WorkerGlobalScope) {
@@ -1443,4 +1977,4 @@ if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && s
     }
   };
 }
-if (typeof module !== 'undefined') module.exports = { segStepDepthOfficial, Tasks, integrationHH, dValue, pValue, teklInteg, palmtree, PafRand, popcnt, buildSegGrid, castRay, raySeg, isoRectSpan, isoPoly, isoMeasures, isoPolyMeasures, isoSplitWalls, isoPrep, isoFast, isoFastMeasures, isoAutoMeasures, isoRefMeasures };
+if (typeof module !== 'undefined') module.exports = { segStepDepthOfficial, vpCtx, vpSearch, Tasks, integrationHH, dValue, pValue, teklInteg, palmtree, PafRand, popcnt, buildSegGrid, castRay, raySeg, isoRectSpan, isoPoly, isoMeasures, isoPolyMeasures, isoSplitWalls, isoPrep, isoFast, isoFastMeasures, isoAutoMeasures, isoRefMeasures };

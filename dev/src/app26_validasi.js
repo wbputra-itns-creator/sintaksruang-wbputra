@@ -129,10 +129,12 @@ ${card('iso', 'Isovist', VL('Area & Max Radial sama pada 99,5–100 % sel; di se
 </div>
 <p class="muted small">${VL('Angka kartu dihitung dari tabel per kolom di bawah (status "versi sekarang"). VGA dan isovist diuji pada 1.16.0; kodenya tidak berubah sesudahnya. Axial dan segmen diuji ulang pada 1.17.0, sesudah perbaikan urutan segmen.', 'Card figures are computed from the per-column table below ("current version"). VGA and isovist were tested on 1.16.0; that code has not changed since. Axial and segment were re-tested on 1.17.0, after the segment order fix.')}</p>
 
+<p>${VL('<b>Tahap C (1.29.1)</b> — fitur baru 1.29.0 dibandingkan dengan depthmapXcli 0.10.0 yang dibangun dari kode resmi: VGA metrik dan sudut (termasuk Metric Mean Penn Distance) dan bangunan bertingkat dengan tangga digabung identik pada 4 denah (4.778 sel, 33 kolom, 157.674 nilai); all-line map, fewest-line (subsets), dan fewest-line (minimal) identik garis per garis pada 8 denah (1.123, 334, dan 53 garis). Uji C1–C3 di bawah mengulang sebagian dari pengujian itu. Rincian: <code>docs/VALIDASI_TAHAP_C.md</code>.', '<b>Phase C (1.29.1)</b> — the new 1.29.0 features compared with depthmapXcli 0.10.0 built from the official source: metric and angular VGA (including Metric Mean Penn Distance) and multi-storey buildings with merged stairs are identical on 4 plans (4,778 cells, 33 columns, 157,674 values); the all-line, fewest-line (subsets) and fewest-line (minimal) maps are identical line by line on 8 plans (1,123, 334 and 53 lines). Tests C1–C3 below repeat part of that test. Details: <code>docs/VALIDASI_TAHAP_C.md</code>.')}</p>
+
 <h3 id="vbLive">2. ${VL('Uji ulang sekarang di browser ini', 'Re-run the test now in this browser')}</h3>
 <p>${VL('Tombol di bawah memuat denah uji yang sama dengan Tahap B, menjalankan analisis dengan pengaturan yang sama, lalu membandingkan <b>setiap elemen</b> dengan file ekspor asli depthmapXcli. Hasilnya membuktikan versi yang sedang Anda buka, bukan hanya versi saat diuji dulu.', 'The buttons below load the same test plan as in Phase B, run the analysis with the same settings and compare <b>every element</b> with the original depthmapXcli export file. The result proves the version you have open now, not only the version tested back then.')}</p>
 <div class="vb-tests">${this.TESTS.map(t => `<div class="vb-test"><b>${VL(t.title[0], t.title[1])}</b><br><span class="muted small">${VL(t.par[0], t.par[1])} · depthmapXcli ${t.dmx} · <a href="${this.DIR + t.ref}" download>${VL('CSV depthmapX', 'depthmapX CSV')}</a> · <a href="${this.DIR + t.file}" download>DXF</a></span><br><button class="btn sm" data-vbrun="${t.id}">${VL('Jalankan uji ini', 'Run this test')}</button></div>`).join('')}</div>
-<p><button class="btn primary" data-vbrun="all">${VL('Jalankan keempat uji', 'Run all four tests')}</button> <span class="muted small">${VL('Hanya beberapa detik. Denah yang sedang terbuka akan diganti (simpan proyek dulu bila perlu).', 'Takes a few seconds. The plan that is open now will be replaced (save your project first if needed).')}</span></p>
+<p><button class="btn primary" data-vbrun="all">${VL('Jalankan semua uji', 'Run all tests')}</button> <span class="muted small">${VL('Hanya beberapa detik. Denah yang sedang terbuka akan diganti (simpan proyek dulu bila perlu).', 'Takes a few seconds. The plan that is open now will be replaced (save your project first if needed).')}</span></p>
 <div id="vbLiveOut">${live}</div>
 
 <h3 id="vbUser">3. ${VL('Bandingkan dengan CSV depthmapX Anda (denah sendiri)', 'Compare with your own depthmapX CSV (your own plan)')}</h3>
@@ -367,9 +369,35 @@ ${card('iso', 'Isovist', VL('Area & Max Radial sama pada 99,5–100 % sel; di se
     { id: 'vga', title: ['V1 · VGA — denah galeri, sel 1 m (876 sel)', 'V1 · VGA — gallery plan, 1 m cells (876 cells)'],
       par: ['global + lokal + isovist, radius n, titik isi (20; 12)', 'global + local + isovist, radius n, fill point (20; 12)'],
       file: 'galeri_dinding.dxf', role: 'wall', ref: 'dmx080_galeri_vga_sel1m.csv', dmx: '0.8.0', kind: 'vga', model: 'vga',
-      setup() { changeGrid(1); fillAt(20, 12, true); $('#vgaGlobal').checked = true; $('#vgaLocal').checked = true; $('#vgaIso').checked = true; $('#vgaRadius').value = 'n'; },
-      run: () => runVGA() }
+      setup() { changeGrid(1); fillAt(20, 12, true); $('#vgaGlobal').checked = true; $('#vgaLocal').checked = true; $('#vgaIso').checked = true; $('#vgaRadius').value = 'n'; VB.vgaPlus(false, false); },
+      run: () => runVGA() },
+    // ---- Tahap C (1.29.1): fitur 1.29.0 vs depthmapXcli 0.10.0 ----
+    { id: 'vmet', title: ['C1 · VGA metrik & sudut — denah galeri, sel 1 m (876 sel)', 'C1 · Metric & angular VGA — gallery plan, 1 m cells (876 cells)'],
+      par: ['VGA metrik radius n + VGA sudut, titik isi (20; 12)', 'metric VGA radius n + angular VGA, fill point (20; 12)'],
+      file: 'galeri_dinding.dxf', role: 'wall', ref: 'dmx010_galeri_vga_metrik_sudut_sel1m.csv', dmx: '0.10.0', kind: 'vga', model: 'vga',
+      setup() { changeGrid(1); fillAt(20, 12, true); $('#vgaGlobal').checked = false; $('#vgaLocal').checked = false; $('#vgaIso').checked = false; VB.vgaPlus(true, true); },
+      run: () => runVGA() },
+    { id: 'vlantai', title: ['C2 · Bangunan dua lantai, tangga digabung — sel 0,8 m (532 sel)', 'C2 · Two-storey building, stairs merged — 0.8 m cells (532 cells)'],
+      par: ['2 pasangan gabung; global + lokal radius n, metrik n, sudut', '2 merge pairs; global + local radius n, metric n, angular'],
+      file: 'dua_lantai_dinding.dxf', role: 'wall', ref: 'dmx010_dua_lantai_vga_gabung_sel08.csv', dmx: '0.10.0', kind: 'vga', model: 'vga',
+      setup() {
+        changeGrid(0.8); fillAt(1.5, 1.5, true); fillAt(21.5, 1.5, true);
+        setTool('vmerge'); vmClick(1.5, 1.5); vmClick(21.5, 1.5); vmClick(14.5, 10.5); vmClick(34.5, 10.5); setTool('select');
+        $('#vgaGlobal').checked = true; $('#vgaLocal').checked = true; $('#vgaIso').checked = false; $('#vgaRadius').value = 'n'; VB.vgaPlus(true, true);
+      },
+      run: () => runVGA() },
+    { id: 'allline', title: ['C3 · All-line → fewest-line (minimal) — kawasan 20 blok (11 garis)', 'C3 · All-line → fewest-line (minimal) — 20-block district (11 lines)'],
+      par: ['titik benih (2; 2); hasil dianalisis axial', 'seed point (2; 2); the result is analysed as an axial map'],
+      file: 'kawasan_blok_dinding.dxf', role: 'wall', ref: 'dmx010_kawasan_fewest_minimal.csv', dmx: '0.10.0', kind: 'line', model: 'axial',
+      setup() { $('#axRadii').value = 'n'; $('#axChoice').checked = false; $('#axLocal').checked = false; $('#axTol').value = '0'; },
+      run: async () => { await alRun([2, 2]); await runAxial(); } }
   ],
+  vgaPlus(m, a) {   // centang VGA metrik/sudut (radius n) dan matikan Through Vision
+    const set = (id, v) => { const e = $(id); if (e) e.checked = v; };
+    set('#vgaMetric', m); set('#vgaAngular', a); set('#vgaThru', false);
+    const r = $('#vgaMetricR'); if (r) r.value = 'n';
+    const q = $('#vgaAngularR'); if (q) q.value = 'n';
+  },
   async fetchText(f) {
     const r = await fetch(this.DIR + f, { cache: 'no-cache' });
     if (!r.ok) throw new Error(VL(`File ${f} tidak bisa diambil (HTTP ${r.status}).`, `Could not fetch ${f} (HTTP ${r.status}).`));
@@ -385,6 +413,7 @@ ${card('iso', 'Isovist', VL('Area & Max Radial sama pada 99,5–100 % sel; di se
   },
   refRows(t) {   // baris Tahap B untuk uji ini (versi sekarang), per kolom
     const m = new Map();
+    if (!this.REFCASE[t.id]) return m;   // uji Tahap C tidak punya baris Tahap B
     VB_CASES.forEach((c, i) => { if (c[0] && c[5] === this.REFCASE[t.id]) for (const r of VB_ROWS) if (r[0] === i) m.set(r[1], r); });
     return m;
   },
@@ -433,7 +462,7 @@ ${card('iso', 'Isovist', VL('Area & Max Radial sama pada 99,5–100 % sel; di se
       const head = `<b>${VL(t.title[0], t.title[1])}</b> <span class="muted small">${VL(t.par[0], t.par[1])} · vs depthmapXcli ${t.dmx} · ${this.nf(r.ms / 1000, 1)} ${VL('detik', 's')}</span>`;
       if (r.err) { h += `<p class="vb-lt">${head}</p><p class="vb-bad">✘ ${escapeHtml(r.err)}</p>`; continue; }
       const ref = this.refRows(t);
-      const allOk = r.res.cols.every(c => c.same === c.n), sameB = r.res.cols.every(c => { const b = ref.get(c.col); return !b || (b[3] === c.same && b[2] === c.n); });
+      const allOk = r.res.cols.every(c => c.same === c.n), sameB = ref.size > 0 && r.res.cols.every(c => { const b = ref.get(c.col); return !b || (b[3] === c.same && b[2] === c.n); });
       h += `<details class="vb-lt"${allOk ? '' : ' open'}><summary>${head}<br><span class="${allOk ? 'vb-ok' : sameB ? 'vb-mid' : 'vb-bad'}">${allOk ? VL('✔ Semua kolom identik dengan depthmapX.', '✔ All columns identical to depthmapX.') : sameB ? VL('≈ Selisih yang tersisa sama persis dengan hasil Tahap B dan sudah dijelaskan (lihat kolom Keterangan).', '≈ The remaining differences are exactly those of Phase B and are explained (see the Note column).') : VL('✘ Hasil berbeda dari Tahap B. Mohon laporkan ke pengembang beserta file CSV hasil ini.', '✘ The result differs from Phase B. Please report it to the developers with this CSV result.')}</span> <span class="muted small">(${VL('klik untuk tabel per kolom', 'click for the per-column table')})</span></summary>`;
       h += this.resTable(r.res, ref) + '</details>';
     }

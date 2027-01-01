@@ -2704,3 +2704,100 @@ u7ic001vhhaw6	▦ Open comparison sheet
 myx4v81tmf5ub	Node colours
 nc6sya1ea6s5p	RA (red = integrated)
 1i03npp1fgafkd	Room 1 at the bottom (thick green circle); each row up = one step deeper. Lines = doors/openings. Small letters = room type (a, b, c, d). Colours follow the choice above; the depth colours match the "J-graph Depth" map.
+zuzlmx58fzd1	No walls.
+1njv79tzd2v4h	No wall corner is visible from the seed point.
+1edo525c60oou	The wall corner nearest the seed point cannot be used. Click another seed point.
+1lpo08i170ukot	Too many vertices.
+ygsxjw1ddxdg1	Metric VGA (depthmapX VGAMetric): shortest walking distance, straight-line distance and mean turn from every cell.
+15u120x2u1d3	Angular VGA (depthmapX VGAAngular): mean turn (90° = 1) from every cell along the path with the fewest turns.
+1ycluz51y69i3l	depthmapX merge points: link stair/lift cells between floors drawn side by side.
+103gdrs174z4j3	How far you walk (metres) from here to every other place.
+120erli1k797id	Example: a kiosk near the entrance has a small mean distance.
+msglhdrhwjwx	How many turns you need to reach every other place.
+u41gfk10ljtmy	Few turns = easy for first-time visitors to understand.
+1qv3a7618zoh27	Links the floors of a building through stairs or lifts.
+1mo7xht11ov0tu	Draw the floors side by side, fill each floor, then click the stair on floor 1 and on floor 2.
+urysh319pisdi	Removes all links between floors.
+1auykjk8rhzxw	The analysis again treats every floor separately.
+ifjvp09l2qni	Runs the agent simulation many times to see whether the result is stable.
+14pvi8uit65eb	Result: Gate Counts Mean, SD, CV and reliability in the report.
+y2mb4zuf22aw	Creates axial lines automatically from the wall corners.
+1ycz44n9wbtj	Click the button, then click one point in open space. Result: an all-line map and a fewest-line map.
+pplcuc11wc9yh	Chooses the line map to analyse.
+19shwyk13iv1mu	Fewest-line (minimal) = fewest lines; all-line map = all lines.
+k99h8e1dqpaar	Restores the axial layers that were switched off.
+124gdht1f11qfi	Use this to go back to hand-drawn axial lines.
+1grqxhm12t5nah	Divides space into convex spaces (convex map).
+168httl1avci4g	An L-shaped space becomes 2, a U-shaped space 3. Cut lines are blue dashed lines.
+4zaba61ab8p09	Re-run agent simulation
+1je24421mdy1dn	<p>Agents move with random numbers, so Gate Counts from a single run can be a coincidence. This button runs the same simulation <b>many times</b> with different random seeds (10× by default), without animation.</p><ul><li><b>Gate Counts Mean</b>: mean of all runs — use this column when comparing with observed data.</li><li><b>Gate Counts SD</b> and <b>CV</b> (= SD ÷ mean): how much the result varies in each cell. Small CV = stable.</li><li><b>Split-half reliability</b>: the mean of odd runs compared with the mean of even runs. A Spearman–Brown value ≥ 0.9 means the pattern is stable; if it is lower, add runs or time steps.</li></ul><p>The app also checks that the standard seed gives <b>exactly the same</b> Gate Counts as a normal run. The result goes into the report.</p>
+1sa667fixi118	<p>Axial lines are usually drawn by hand, so two students can get different results. The <b>all-line map</b> makes them automatically (Turner, Penn &amp; Hillier 2005; the same tool as in depthmapX): from every visible wall corner, a line is drawn to every other visible corner and extended to the walls.</p><p>The app then reduces the lines: <b>Fewest-line (subsets)</b> removes lines whose connections are already covered by a neighbouring line; <b>Fewest-line (minimal)</b> also removes the lines with the fewest connections and the shortest length, as long as no other line gets cut off. The MINIMAL layer is used for axial analysis straight away; change it with <b>Map analysed</b>.</p><p>How to use: make sure the walls form <b>closed</b> spaces, click the button, then click a point in open space. Free-standing walls that are not joined to any other wall are ignored, as in depthmapX. City maps (building blocks as "islands") give the best results. In a single space without islands (e.g. an L- or U-shaped room), the depthmapX algorithm may keep very few lines; check the result and draw extra lines if needed.</p><p>The report re-checks: every line passes through ≥ 2 corners, does not cross a wall, is not a duplicate, the connections between lines, and the connectivity of the reduced maps.</p>
+khb1ghn1zf83	Convex spaces (convex map)
+1uid2wrwvbir4	<p>A <b>convex map</b> (Hillier &amp; Hanson 1984) divides the plan into <b>convex</b> spaces: from any point inside a space, every other point of that space is visible. An L-shaped space is divided into 2, a U shape into 3.</p><p>The rule is "fewest and fattest": the app cuts spaces that are not yet convex from their concave corners and chooses the cut that gives the largest convex space. Cut lines are shown as <b>blue dashed</b> lines. Spaces with convexity ≥ 0.93 count as already convex (small recesses at doors are left alone).</p><p>The result is used by the J-graph, the comparison sheet and the report. This is a heuristic: if it does not match your hand drawing, correct it with <b>Split space</b> or <b>Merge two spaces</b>. The report re-checks the convexity of every space and the links between spaces with a separate validator.</p>
+6og74d99hce3	Link floors (multi-storey building)
+15tgcurjxusc9	<p>For buildings with more than one floor. As in depthmapX, <b>draw all floors side by side</b> in one plan (e.g. floor 2 to the right of floor 1), then fill the spaces on <b>every</b> floor.</p><p>Click <b>⇅ Link floors</b>, click the stair or lift cell on floor 1, then the same stair/lift cell on floor 2. A purple dashed line marks the pair. Click an end of a pair again to remove it.</p><p>Two merged cells count as <b>one place</b>: moving between them = 0 steps, 0 m, 0°. What changes: global measures (Visual Integration, Mean Depth, …), metric/angular VGA and step depth. Local measures, isovist and Through Vision do not change (same as depthmapX).</p><p>Example: a two-storey school — do the classrooms on floor 2 become very "deep" (hard to reach)? Link every stair, run VGA, then compare Visual Mean Depth on both floors.</p>
+sd4qsr51bje6	<p>From every cell, the app finds the <b>shortest walking path (metres)</b> to every other cell and averages them.</p><ul><li><b>Metric Mean Shortest-Path Distance</b>: mean walking distance. Small = close to everywhere.</li><li><b>Metric Mean Straight-Line Distance</b>: mean straight-line distance (ignoring walls).</li><li><b>Metric Mean Shortest-Path Angle</b>: mean amount of turning on the shortest path (90° = 1).</li><li><b>Metric Node Count</b>: number of cells reached within the radius.</li></ul><p>depthmapX rule: paths may only turn near walls. The report compares this with exact shortest paths; the difference is usually &lt; 1 %.</p><p>Radius in metres (e.g. 50 = only cells reachable within ≤ 50 m). This calculation takes much longer than normal VGA; an estimate is shown before it starts.</p>
+10u5sjc1rn56v1	Angular VGA
+txlm31sugwxf	<p>From every cell, the app finds the path with the <b>fewest turns</b> to every other cell. One 90° turn = 1.</p><ul><li><b>Angular Mean Depth</b>: mean turning. Small = reachable without much turning (easy for visitors to understand).</li><li><b>Angular Total Depth</b>: sum of all turning.</li><li><b>Angular Node Count</b>: number of cells reached within the angular radius.</li></ul><p>Radius in angle units (1 = 90°). The turning rule follows depthmapX (see metric VGA).</p>
+1iyhuu21r9zjoz	Mean shortest walking distance (m) from this cell to every reachable cell (depthmapX metric VGA). Small = close to everywhere.
+1ezuzw8u3p41p	Mean turn (90° = 1) on the shortest walking paths from this cell.
+q42ddzb2mkxa	Mean straight-line distance (m) to the reachable cells, ignoring walls.
+hyrevx1udezh4	Number of cells reached within the metric radius (including this cell).
+5tdeht1cee414	Mean turn (90° = 1) to every reachable cell along the path with the fewest turns (depthmapX angular VGA).
+n8t3x01459ijg	Sum of turns to every reachable cell (angular VGA).
+1nc5gwc1kncpib	Number of cells reached within the angular radius (including this cell).
+a5worglyy6pw	Convex map: {0} spaces divided into {1} convex spaces with {2} cut lines (convexity ≥ {3}). Cut lines = blue dashed lines.
+1e00mm1tengzo	Back to spaces bounded by doors: {0} spaces (previously {1}).
+i6o49f1bv6b1e	convex map: {0} convex spaces (from {1} spaces)
+xtt5fp1mt735b	{0} links
+11xbzri4dh96z	VGA validation {0}: {1}/{2} cells
+3vmruvftdpas	Metric VGA validation: exact shortest paths
+kh8hrv24hi6	Segment validation: full tulip tree {0}
+1cjzufmnk03m3	Segment validation: {0} {1}
+19y8xmnedugmi	All-line map: click one point in open space (inside the plan) as the seed. Lines are made through every pair of mutually visible wall corners. Esc = cancel.
+1jkyeh61q89eyp	Link floors: click a stair/lift cell on one floor, then a stair/lift cell on another floor. Click an end of an existing pair to remove it. Esc = cancel.
+1d84sul1snn7dy	Fill the spaces of every floor first ("Fill space" tool), then link the stairs/lifts between floors.
+yv4aya1s9yhsd	Click a filled cell (a stair or lift point on one of the floors).
+lwwjweu7zok3	Merge pair removed.
+1cz4tz08jq1ko	First point selected. Click the stair/lift cell on the other floor.
+ouy57b1evmx3x	Selection cancelled.
+7vfu9e3i97il	This cell is already merged with another cell. A cell may have only one pair (depthmapX rule).
+1vgvk7y1iv6phy	Two cells merged: moving between them counts as 0 steps (like a stair/lift). Run VGA again.
+1xzjiq11fjerwr	No merge pairs yet.
+191lkwl1vxxwwj	All merge pairs removed.
+1sk6i191pg2ffs	The all-line map is made from walls. Change the role of the plan layer to "Wall" in the left panel.
+1plnawk1ks37xj	Making all-line map
+1l1h71moe1k50	Making the all-line map from the wall corners…
+vsycsb1r4jvyx	No lines were formed. Check that the walls form closed spaces and that the seed point is inside them.
+1s2m8p31tbszxx	Reducing {0} lines to a fewest-line map…
+1hrrmeo8m8aa	All-line map: {0} lines from {1} wall corners → fewest-line (subsets) {2} lines → fewest-line (minimal) {3} lines. The MINIMAL layer now has the Axial role; other axial layers are switched off. Run the axial analysis.
+11bavfp13w1t8c	There are no layer roles to restore yet.
+1oau6i61uo6kn2	Previous axial layer roles restored.
+7wkzxz125g7q3	Make an all-line map first.
+omxxvi1jsozra	Layer "{0}" now has the Axial role.
+78b8g2r9bo1s	The agent simulation is running. Stop it first.
+fxfo612b5jfq	Preparing the visibility graph
+egu8o6tuhw7e	Run {0} of {1}
+av12dw1d06huj	Agent re-runs ({0}×): split-half reliability r = {1} (Spearman–Brown {2}); median CV per cell {3}.
+jsmvwf76m51n	The standard seed gives exactly the same Gate Counts.
+1iyu7fev3mzj	The standard seed differs in {0} cells!
+1blcxuiv4es3q	Tick at least one measure group (Global, Local, Through Vision, Isovist, Metric or Angular).
+1auvcrc17y0f3n	⇅ Link floors
+g3tt0b17ya1xf	Remove merges
+15ezvfh1c8paky	Metric: mean shortest walking distance to every cell (Metric Mean Shortest-Path Distance…)
+ll0vw015zde78	metres; n = unlimited
+1imzuqih3pjik	Angular: mean amount of turning to every cell (Angular Mean Depth…)
+1c6si4e1tqfth5	90° = 1; n = unlimited
+125tl2imq0djv	◇ Convex spaces (automatic convex map)
+1fikgtl16bjbmb	Automatic lines
+1ysly761ajxold	✦ All-line map (click a seed point)
+w6qa4x1i2xl3l	Map analysed
+1qp87y2iw6fn	↺ Previous roles
+wh8lte18l1ema	Re-runs
+1v3j2rofu09vs	🎲 Run again
+15chtbb1u8ah0p	Map being analysed
+1eddk231kwrvd1	<p>From every cell, the app finds the <b>shortest walking path (metres)</b> to every other cell and averages them.</p><ul><li><b>Metric Mean Shortest-Path Distance</b>: mean walking distance. Small = close to everywhere.</li><li><b>Metric Mean Straight-Line Distance</b>: mean straight-line distance (ignoring walls).</li><li><b>Metric Mean Shortest-Path Angle</b>: mean amount of turning on the shortest path (90° = 1).</li><li><b>Metric Node Count</b>: number of cells reached within the radius.</li><li><b>Metric Mean Penn Distance</b>: mean "detour" = (sum of walking distances − sum of straight-line distances) ÷ number of cells. Large = walls force long detours.</li></ul><p>depthmapX rule: paths may only turn near walls. The report compares this with exact shortest paths; the difference is usually &lt; 1 %.</p><p>Radius in metres (e.g. 50 = only cells reachable within ≤ 50 m). This calculation takes much longer than normal VGA; an estimate is shown before it starts.</p>
+1jdn5w91ieggmh	Mean detour (m): (sum of walking distances − sum of straight-line distances) ÷ number of cells. Large = walls force long detours (depthmapX).
+1vj2xib1gon5t3	All-line map: {0} lines from {1} wall corners → fewest-line (subsets) {2} lines → fewest-line (minimal) 0 lines (depthmapX gives the same result on this plan). The SUBSETS layer is used for axial analysis. If there are too few lines, draw axial lines by hand.
+14b1gymmfoxi5	<p>Axial lines are usually drawn by hand, so two students can get different results. The <b>all-line map</b> makes them automatically (Turner, Penn &amp; Hillier 2005; the same tool as in depthmapX): from every visible wall corner, a line is drawn to every other visible corner and extended to the walls.</p><p>The app then reduces the lines: <b>Fewest-line (subsets)</b> removes lines whose connections are already covered by a neighbouring line; <b>Fewest-line (minimal)</b> also removes the lines with the fewest connections and the shortest length, as long as no other line gets cut off. The MINIMAL layer is used for axial analysis straight away; change it with <b>Map analysed</b>.</p><p>How to use: make sure the walls form <b>closed</b> spaces, click the button, then click a point in open space. Free-standing walls that are not joined to any other wall are ignored, as in depthmapX. City maps (building blocks as "islands") give the best results. In a single space without islands (e.g. an L- or U-shaped room), the depthmapX algorithm may keep very few lines; check the result and draw extra lines if needed.</p><p>The report re-checks: every line passes through ≥ 2 corners, does not cross a wall, is not a duplicate, the connections between lines, and the connectivity of the reduced maps.</p>
+q97kyb12lgk03	Tick & merge now

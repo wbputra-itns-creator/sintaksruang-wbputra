@@ -3,7 +3,7 @@
  * ===================================================================== */
 'use strict';
 const APP_NAME = 'SintaksRuang';
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.29.1';
 const APP_BUILD = '@@BUILD@@';   // diisi dev/build.js (sidik isi aplikasi)
 const PROJECT_ID = 'SintaksRuang'; // penanda file proyek — jangan diubah agar proyek lama tetap bisa dibuka
 const $ = (s, r = document) => r.querySelector(s);
@@ -20,6 +20,7 @@ const S = {
   isoPath: null,             // jalur animasi isovist { pts: [[x, y], …], speed }
   sel: new Set(),            // indeks elemen terpilih pada peta aktif
   links: [], linkPick: null, osmW: new Map(), // link/unlink garis axial (kunci koordinat)
+  vgaMerges: [],             // gabung titik antarlantai VGA [{x1, y1, x2, y2}] (app35)
   geoRef: null,              // { origin: [lon0, lat0] } bila koordinat = meter lokal dari lintang/bujur
   basemap: { on: false, opacity: 0.6, src: 'osm' },
   models: [],                // model regresi tersimpan (UPM); tetap ada walau denah diganti
@@ -590,7 +591,7 @@ function resetAll() {
   if (typeof jgClear === 'function') jgClear(true);
   if (typeof iaReset === 'function') iaReset();
   S.sel.clear(); S.planSel.clear(); S.undo = []; S.draft = null; stopAgents();
-  S.links = []; S.linkPick = null; S.osmW = new Map(); S.osmX = null; S.p3 = null;
+  S.links = []; S.linkPick = null; S.vgaMerges = []; if (typeof VM !== 'undefined') VM.pick = null; S.osmW = new Map(); S.osmX = null; S.p3 = null;
   S.geoRef = null; S.basemap.on = false; S.compare.on = false; S.runs = []; S.locManual = null;
   BT.srcs = []; BT.srcPart = false;
   if (typeof syncBasemapUI === 'function') syncBasemapUI();

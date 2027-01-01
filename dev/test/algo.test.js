@@ -778,5 +778,72 @@ function setupVGA(walls, s, seedX, seedY) {
   ok(n === 1 && ns[0] === 100 && ns[1] === 50 && ns[2] === 150, 'snapEnds: ujung ditempel ke titik lama, ujung lain tetap');
   console.log('lengkapi peta OSM: potong di luar area lama & tempel ujung OK');
 }
+
+// ---------- Uji 1b/1c (1.29): graf visibilitas dengan penyisihan & kernel WebAssembly = cara lama, bit demi bit ----------
+{
+  const rng = (seed) => { let a = seed; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; };
+  const maps = [];
+  for (let t = 0; t < 6; t++) {   // dinding acak bersilangan
+    const r = rng(100 + t), w = [0, 0, 40, 0, 40, 0, 40, 40, 40, 40, 0, 40, 0, 40, 0, 0];
+    for (let i = 0; i < 70; i++) { const x = r() * 40, y = r() * 40, a = r() * 6.283, l = 1 + r() * 10; w.push(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l); }
+    maps.push({ w, s: 1, name: 'acak' + t });
+  }
+  for (let t = 0; t < 6; t++) {   // dinding ortogonal di kelipatan 0,5 (segaris dengan pusat sel) + kolom
+    const r = rng(500 + t), w = [0, 0, 40, 0, 40, 0, 40, 40, 40, 40, 0, 40, 0, 40, 0, 0];
+    for (let i = 0; i < 90; i++) {
+      const x = Math.round(r() * 80) / 2, y = Math.round(r() * 80) / 2, l = Math.round(1 + r() * 14) / 2;
+      if (r() < 0.5) w.push(x, y, Math.min(40, x + l), y); else w.push(x, y, x, Math.min(40, y + l));
+    }
+    for (let i = 0; i < 6; i++) { const x = Math.round(r() * 76) / 2 + 0.5, y = Math.round(r() * 76) / 2 + 0.5; w.push(x, y, x + 0.5, y, x + 0.5, y, x + 0.5, y + 0.5, x + 0.5, y + 0.5, x, y + 0.5, x, y + 0.5, x, y); }
+    maps.push({ w, s: 1, name: 'ortogonal' + t });
+  }
+  for (let t = 0; t < 3; t++) {   // diagonal 45° tepat melalui pusat sel
+    const r = rng(900 + t), w = [0, 0, 30, 0, 30, 0, 30, 30, 30, 30, 0, 30, 0, 30, 0, 0];
+    for (let i = 0; i < 30; i++) { const x = Math.floor(r() * 28) + 0.5, y = Math.floor(r() * 28) + 0.5, l = 1 + Math.floor(r() * 5), sg = r() < 0.5 ? 1 : -1; w.push(x, y, x + l, y + sg * l); }
+    maps.push({ w, s: 1, name: 'diagonal' + t });
+  }
+  {   // kota kecil: blok bangunan
+    const r = rng(77), w = [0, 0, 160, 0, 160, 0, 160, 160, 160, 160, 0, 160, 0, 160, 0, 0];
+    for (let bx = 8; bx + 30 <= 160; bx += 38) for (let by = 8; by + 30 <= 160; by += 38)
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        if (r() < 0.2) continue;
+        const x0 = bx + i * 10 + 1 + r(), y0 = by + j * 10 + 1 + r(), x1 = bx + (i + 1) * 10 - 1, y1 = by + (j + 1) * 10 - 1;
+        w.push(x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0);
+      }
+    maps.push({ w, s: 2, name: 'kota' });
+  }
+  let nMap = 0, nSrc = 0, badVis = 0, badVga = 0, culled = 0, wasmUsed = 0;
+  for (const mp of maps) {
+    const segs = Geo.mergeCollinear(new Float64Array(mp.w), mp.s * 1e-6);
+    let V = setupVGA(segs, mp.s, 0.6, 0.6);
+    for (let q = 1; V.n < 30 && q < 30; q++) V = setupVGA(segs, mp.s, 40 * ((q * 0.618) % 1), 40 * ((q * 0.382 + 0.1) % 1));
+    if (V.n < 30) continue;
+    const { g, n } = V, Wd = (n + 31) >>> 5;
+    const d = { n, w: g.w, s: g.s, x0: g.x0, y0: g.y0, i0: V.i0, j0: V.j0, i1: V.i1, j1: V.j1, cellGrid: V.cellGrid, segs };
+    const cA = Tasks.vis.init(Object.assign({}, d, { noCull: true })), cB = Tasks.vis.init(d);
+    if (cB.cull) culled++;
+    const A = Tasks.vis.run(cA, 0, n).rows, B = Tasks.vis.run(cB, 0, n).rows;
+    let dv = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) dv++;
+    if (dv) { badVis++; console.log('GAGAL penyisihan', mp.name, dv, 'kata'); }
+    const px = new Float64Array(n), py = new Float64Array(n);
+    for (let f = 0; f < n; f++) { px[f] = g.x0 + ((V.cellGrid[f] % g.w) + 0.5) * g.s; py[f] = g.y0 + (((V.cellGrid[f] / g.w) | 0) + 0.5) * g.s; }
+    for (const radius of [-1, 3]) {
+      const base = { matrix: A, n, W: Wd, radius, local: true, global: true, px, py };
+      const vJ = Tasks.vga.init(Object.assign({}, base, { wasm: false })), vW = Tasks.vga.init(Object.assign({}, base, { matrix: A.slice() }));
+      if (vW.vk) wasmUsed++;
+      // potongan tak sejajar 16 untuk menguji kelompok sisa
+      const RJ = Tasks.vga.run(vJ, 3, n), RW = Tasks.vga.run(vW, 3, n);
+      let dd = 0;
+      for (const k of Object.keys(RJ)) { if (k[0] === '_') continue; for (let i = 0; i < RJ[k].length; i++) { const x = RJ[k][i], y = RW[k][i]; if (!(x === y || (x !== x && y !== y))) dd++; } }
+      if (dd) { badVga++; console.log('GAGAL kernel WASM', mp.name, 'radius', radius, dd, 'nilai'); }
+    }
+    nMap++; nSrc += n;
+  }
+  console.log(`graf visibilitas 1.29: ${nMap} peta, ${nSrc} sel sumber; penyisihan aktif di ${culled} peta, kernel WASM dipakai ${wasmUsed}×`);
+  ok(nMap >= 14, 'peta uji penyisihan terbentuk');
+  ok(badVis === 0, 'penyisihan dinding: matriks identik bit demi bit');
+  ok(badVga === 0, 'kernel WebAssembly: semua ukuran VGA identik dengan jalur JavaScript');
+  ok(wasmUsed > 0 || typeof WebAssembly === 'undefined', 'kernel WebAssembly terpasang di Node');
+}
 console.log(fails ? `\n${fails} UJI GAGAL` : '\nSemua uji lulus');
 process.exit(fails ? 1 : 0);

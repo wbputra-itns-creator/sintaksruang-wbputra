@@ -10,7 +10,7 @@
  * Koreksi pengguna (ruang 1, gabungan) disimpan sebagai titik koordinat, jadi tetap berlaku bila ruang
  * dikenali ulang dan ikut tersimpan di proyek.
  * ===================================================================== */
-var JG = { V: null, key: '', ver: -1, root: -1, doorW: 1.2, R0: null, R: null, G: null, L: null, rootPt: null, merges: [], splits: [], names: [], pick: null, mergeA: null, show: true, colorBy: 'depth' };
+var JG = { convex: false, V: null, key: '', ver: -1, root: -1, doorW: 1.2, R0: null, R: null, G: null, L: null, rootPt: null, merges: [], splits: [], names: [], pick: null, mergeA: null, show: true, colorBy: 'depth' };
 var JG_ATTRS = ['J-graph Room', 'J-graph Depth', 'J-graph Connectivity', 'J-graph Integration [HH]', 'J-graph Control'];
 
 function jgFillKey(V) {
@@ -55,7 +55,7 @@ function jgRun(quiet) {
   if (JG.V && JG.V !== V) { JG.rootPt = null; JG.merges = []; JG.splits = []; JG.names = []; }   // grid baru: koreksi lama tidak berlaku
   JG.doorW = dw; JG.V = V; JG.key = jgFillKey(V); JG.ver = V.version; JG.pick = null; JG.mergeA = null;
   JG.walls = walls;
-  JG.R0 = Geo.detectRooms(V.grid, V.blocked, V.filled, walls, dw, JG.splits);
+  JG.R0 = jgDetect(V, walls, dw);
   jgCompute();
   if (!quiet) {
     S.active = 'vga'; JG.show = true;
@@ -112,6 +112,11 @@ function jgCompute() {
   // nama ruang disimpan sebagai titik + teks, jadi tetap menempel walau ruang dinomori ulang
   for (const [p, nm] of JG.names) { const r = jgRoomAt(p[0], p[1], { label: lab }); if (r >= 0 && !roomsN[r].name) roomsN[r].name = nm; }
   JG.R = { label: lab, rooms: roomsN, edges, k };
+  if (R0.convex) {   // kecembungan ruang akhir (setelah gabungan manual), untuk tabel laporan & validator
+    const per = Array.from({ length: k }, () => []);
+    for (let c = 0; c < lab.length; c++) if (lab[c] >= 0) per[lab[c]].push(c);
+    roomsN.forEach((r, i) => { r.conv = Geo.cellsConvexity(JG.V.grid, per[i]); });
+  }
   JG.root = root >= 0 ? 0 : -1;
   JG.G = Geo.jgraph(k, edges, JG.root >= 0 ? 0 : null);
   JG.L = JG.root >= 0 ? Geo.jgraphLayout(k, edges, JG.G.depth) : null;
@@ -198,7 +203,22 @@ function jgPickAt(wx, wy) {
   refreshAll();
   return true;
 }
-function jgRedetect() { const V = JG.V; JG.R0 = Geo.detectRooms(V.grid, V.blocked, V.filled, JG.walls, JG.doorW, JG.splits); jgCompute(); }
+function jgRedetect() { const V = JG.V; JG.R0 = jgDetect(V, JG.walls, JG.doorW); jgCompute(); }
+/* ruang dibatasi pintu (Geo.detectRooms), lalu bila "Ruang konveks" dicentang: partisi cembung otomatis (Geo.convexPartition) */
+function jgDetect(V, walls, dw) {
+  const R0 = Geo.detectRooms(V.grid, V.blocked, V.filled, walls, dw, JG.splits);
+  if (!JG.convex) return R0;
+  const s = V.grid.s, minCells = Math.max(4, Math.ceil(Math.pow(dw / 2 / s, 2)));
+  return Geo.convexPartition(V.grid, V.blocked, R0, { tau: JG_CONVEX_TAU, minCells });
+}
+var JG_CONVEX_TAU = 0.93;
+function jgSetConvex(on) {
+  JG.convex = !!on; const c = $('#jgConvex'); if (c) c.checked = JG.convex;
+  if (!jgValid()) { jgUI(); return; }
+  const k0 = JG.R.k; jgRedetect(); refreshAll();
+  if (JG.convex) toast(tr(`Convex map: ${JG.R0.rooms0} ruang dibagi menjadi ${JG.R.k} ruang cembung dengan ${JG.R0.cuts.length} garis potong (kecembungan ≥ ${fmt(JG_CONVEX_TAU)}). Garis potong = garis biru putus-putus.`), 'ok', 9000);
+  else toast(tr(`Kembali ke ruang yang dibatasi pintu: ${JG.R.k} ruang (sebelumnya ${k0}).`), 'ok', 6000);
+}
 function jgUnsplit() {
   if (!JG.splits.length) { toast('Belum ada ruang yang dipisah.'); return; }
   JG.splits.pop(); jgRedetect(); refreshAll(); toast('Garis pemisah terakhir dihapus.');
@@ -221,6 +241,7 @@ function jgDraw(g, T, exporting) {
     g.strokeStyle = '#ffffff'; g.lineWidth = 1.6; g.stroke();
   }
   for (const [p, q] of JG.splits) { g.strokeStyle = '#ff7a00'; g.lineWidth = 2; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(T.X(p[0]), T.Y(p[1])); g.lineTo(T.X(q[0]), T.Y(q[1])); g.stroke(); g.setLineDash([]); }
+  if (JG.R0 && JG.R0.cuts) for (const c of JG.R0.cuts) { g.strokeStyle = '#2563eb'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(T.X(c[0]), T.Y(c[1])); g.lineTo(T.X(c[2]), T.Y(c[3])); g.stroke(); g.setLineDash([]); }
   if (JG.pick === 'split2' && JG.mergeA) { g.fillStyle = '#ff7a00'; g.beginPath(); g.arc(T.X(JG.mergeA[0]), T.Y(JG.mergeA[1]), 5, 0, Math.PI * 2); g.fill(); }
   const ff = getComputedStyle(document.body).fontFamily;
   const a2 = JG.pick === 'merge2' && JG.mergeA ? jgRoomAt(JG.mergeA[0], JG.mergeA[1]) : -1;
@@ -414,7 +435,7 @@ function jgUI() {
   let info = '';
   if (!vdone) info = tr('Jalankan VGA dulu. J-graph memakai isian grid VGA.');
   else if (!ok) info = JG.R0 ? tr('Isian grid berubah — klik "Kenali ruang" lagi.') : tr('Belum ada ruang. Klik "Kenali ruang".');
-  else info = tr(`${JG.R.k} ruang · ${JG.R.edges.length} hubungan`) + ' · ' + (JG.root >= 0 ? tr(`kedalaman maks. ${JG.G.maxDepth}`) : tr('ruang 1 belum dipilih')) + (JG.merges.length ? ' · ' + tr(`${JG.merges.length} gabungan`) : '');
+  else info = (JG.R0 && JG.R0.convex ? tr(`convex map: ${JG.R.k} ruang cembung (dari ${JG.R0.rooms0} ruang)`) : tr(`${JG.R.k} ruang`)) + ' · ' + tr(`${JG.R.edges.length} hubungan`) + ' · ' + (JG.root >= 0 ? tr(`kedalaman maks. ${JG.G.maxDepth}`) : tr('ruang 1 belum dipilih')) + (JG.merges.length ? ' · ' + tr(`${JG.merges.length} gabungan`) : '');
   I18N.raw = true; try { $('#jgInfo').textContent = info; } finally { I18N.raw = false; }
 }
 /* daftar nama ruang di panel 2 (maks. 80 ruang) */
@@ -435,6 +456,7 @@ function jgInit() {
   $('#jgUnmerge').onclick = jgUnmerge;
   $('#jgSplit').onclick = () => (JG.pick === 'split' || JG.pick === 'split2') ? jgCancelPick() : jgStartPick('split');
   $('#jgUnsplit').onclick = jgUnsplit;
+  $('#jgConvex').onchange = e => jgSetConvex(e.target.checked);
   $('#jgNames').addEventListener('change', e => { const i = e.target.dataset.room; if (i != null && jgValid()) jgSetName(+i, e.target.value); });
   $('#jgColorBy').onchange = e => { JG.colorBy = e.target.value; jgRender(); };
   $('#jgOpen').onclick = jgOpen;
@@ -499,6 +521,11 @@ async function rpSecJgraph(o) {
     const mg = JG.merges.length;
     h += `<p>${RL(`Ruang dikenali otomatis dari isian grid VGA (ukuran sel ${rpN(S.vga.grid.s, 3)}${u}). Untuk setiap sel dihitung jarak bebas ke dinding terdekat; sel yang jarak bebasnya lebih dari setengah lebar pintu maksimum (w = ${rpN(JG.doorW, 2)}${u}) menjadi sel inti. Kelompok sel inti yang tersambung membentuk inti ruang, sehingga bukaan selebar w atau kurang memisahkan dua ruang, sedangkan bukaan yang lebih lebar menyatukannya. Sel lainnya diberi nomor inti terdekat menurut langkah grid (BFS). Dua ruang berhubungan bila ada sel bertetangga, yang tidak terhalang dinding, dengan nomor berbeda.${mg ? ` Sebanyak ${mg} pasangan ruang digabung secara manual oleh pengguna.` : ''} Ruang nomor 1 dipilih pengguna sebagai awal kedalaman; graf kemudian disusun bertingkat menurut kedalaman (justified graph; Hillier & Hanson, 1984).`,
       `Spaces were identified automatically from the VGA grid fill (cell size ${rpN(S.vga.grid.s, 3)}${u}). For every cell the clearance to the nearest wall was computed; cells whose clearance exceeds half the maximum door width (w = ${rpN(JG.doorW, 2)}${u}) are core cells. Connected groups of core cells form room cores, so an opening of width w or less separates two rooms, while a wider opening joins them. The remaining cells take the number of the nearest core in grid steps (BFS). Two rooms are connected when neighbouring cells that are not blocked by a wall carry different numbers.${mg ? ` ${mg} pairs of rooms were merged manually by the user.` : ''} Room number 1 was chosen by the user as the origin of depth; the graph is then justified by depth (Hillier & Hanson, 1984).`)}</p>`;
+    if (JG.R0 && JG.R0.convex) {
+      const cv = R.rooms.map(r => r.conv).filter(v => isFinite(v));
+      h += `<p>${RL(`<b>Convex map.</b> Ruang di atas dibagi lagi menjadi ruang cembung dengan heuristik "paling sedikit dan paling gemuk" (Hillier & Hanson, 1984, bab 3): ruang dengan kecembungan (luas sel ÷ luas selubung cembung) di bawah ${rpN(JG.R0.tau, 3)} dipotong dari sudut cekungnya; dari semua calon potongan dipilih yang menghasilkan ruang cembung terluas, lalu diulang pada setiap bagian. ${rpInt(JG.R0.rooms0)} ruang menjadi ${rpInt(JG.R0.k)} ruang cembung dengan ${rpInt(JG.R0.cuts.length)} garis potong; kecembungan terkecil ${rpN(Math.min(...cv), 3)}. Mencari convex map yang benar-benar minimal adalah masalah NP-hard, jadi hasil ini dapat berbeda dari gambar tangan; periksa garis potong (biru putus-putus) dan koreksi dengan "Pisahkan ruang" atau "Gabungkan dua ruang" bila perlu.`,
+        `<b>Convex map.</b> The spaces above were further divided into convex spaces with the "fewest and fattest" heuristic (Hillier & Hanson, 1984, ch. 3): spaces whose convexity (cell area ÷ convex hull area) is below ${rpN(JG.R0.tau, 3)} were cut from their concave corners; of all candidate cuts the one giving the largest convex space was chosen, and the step repeated on every part. ${rpInt(JG.R0.rooms0)} spaces became ${rpInt(JG.R0.k)} convex spaces with ${rpInt(JG.R0.cuts.length)} cut lines; minimum convexity ${rpN(Math.min(...cv), 3)}. Finding a truly minimal convex map is NP-hard, so this result may differ from a hand drawing; check the cut lines (dashed blue) and correct them with "Split room" or "Merge two rooms" if needed.`)}</p>`;
+    }
     h += rpEq('MD<sub>i</sub> = Σ<sub>j</sub> d<sub>ij</sub> / (k − 1)', RL('kedalaman rata-rata; d<sub>ij</sub> = jumlah langkah pintu terpendek, k = jumlah ruang', 'mean depth; d<sub>ij</sub> = shortest number of door steps, k = number of rooms'));
     h += rpEq('RA<sub>i</sub> = 2(MD<sub>i</sub> − 1) / (k − 2), &nbsp; RRA<sub>i</sub> = RA<sub>i</sub> / D<sub>k</sub>, &nbsp; Integration [HH] = 1 / RRA<sub>i</sub>', RL('asimetri relatif, asimetri relatif riil, dan integrasi', 'relative asymmetry, real relative asymmetry and integration'));
     h += rpEq('D<sub>k</sub> = 2{k[log<sub>2</sub>((k + 2) / 3) − 1] + 1} / ((k − 1)(k − 2))', RL('nilai intan (diamond value) untuk normalisasi', 'diamond value used for normalisation'));

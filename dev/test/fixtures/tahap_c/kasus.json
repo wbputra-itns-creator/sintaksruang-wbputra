@@ -1,0 +1,53 @@
+{
+ "sumber": "depthmapXcli 0.10.0 (kode resmi SpaceGroupUCL, Release, GCC 13.3); AXIAL -xl <benih> lalu -xf; ekspor shapegraph-map-csv. few_minimal: peta Minimal (lihat docs/VALIDASI_TAHAP_C.md).",
+ "benih": {
+  "blok": [
+   2,
+   2
+  ],
+  "galeri": [
+   20,
+   12
+  ],
+  "rumah": [
+   1.6,
+   1.6
+  ],
+  "kawasan": [
+   2,
+   2
+  ],
+  "ruangL": [
+   2,
+   2
+  ],
+  "kotaacak": [
+   2,
+   2
+  ],
+  "halaman": [
+   2,
+   2
+  ],
+  "kantor": [
+   45,
+   12
+  ]
+ },
+ "gagal_di_depthmapx": {
+  "kantor": [
+   [
+    3,
+    12
+   ],
+   [
+    25.3,
+    11.7
+   ],
+   [
+    12.2,
+    11.1
+   ]
+  ]
+ }
+}

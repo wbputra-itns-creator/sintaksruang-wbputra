@@ -419,8 +419,9 @@ function projectObject() {
     for (let c = 0; c < V.filled.length; c++) if (V.filled[c]) cells.push(c);
     P.vga = { s: V.grid.s, seeds: V.seeds, cells, attrs: V.cellGrid ? packAttrs(V) : null };
     // J-graph disimpan sebagai pengaturan (dihitung ulang saat dibuka): lebar pintu, titik ruang 1, gabungan manual
-    if (typeof jgValid === 'function' && jgValid()) P.jgraph = { doorW: JG.doorW, root: JG.rootPt, merges: JG.merges, splits: JG.splits, names: JG.names };
+    if (typeof jgValid === 'function' && jgValid()) P.jgraph = { doorW: JG.doorW, root: JG.rootPt, merges: JG.merges, splits: JG.splits, names: JG.names, convex: JG.convex || undefined };
   }
+  if (S.vgaMerges && S.vgaMerges.length) P.vgaMerges = S.vgaMerges;   // gabung titik antarlantai (app35)
   if (typeof BD !== 'undefined' && BD.list.length) P.variants = BD.list;   // varian lembar perbandingan (app33)
   if (S.links.length) P.links = S.links;
   if (S.axial) P.axial = { lines: Array.from(S.axial.lines), tol: S.axial.tol, attrs: packAttrs(S.axial), intel: S.axial.intel, sig: S.axial.sig, stale: !!S.axial.stale };
@@ -470,6 +471,7 @@ async function loadProject(P) {
   }
   S.osmW = new Map(Array.isArray(P.osmW) ? P.osmW.filter(e => Array.isArray(e) && typeof e[0] === 'string' && +e[1] > 0).map(e => [e[0], +e[1]]) : []);
   S.osmX = p3CtxFromProject(P.osmX); S.p3 = p3FromProject(P.p3);
+  S.vgaMerges = Array.isArray(P.vgaMerges) ? P.vgaMerges.filter(q => q && [q.x1, q.y1, q.x2, q.y2].every(v => isFinite(+v))).map(q => ({ x1: +q.x1, y1: +q.y1, x2: +q.x2, y2: +q.y2 })) : [];
   S.links = Array.isArray(P.links) ? P.links.filter(l => l && (l.type === 'unlink' || l.type === 'link') && typeof l.a === 'string' && typeof l.b === 'string').map(l => ({ type: l.type, a: l.a, b: l.b, x: +l.x || 0, y: +l.y || 0 })) : [];
   if (P.axial) {
     const lines = Float64Array.from(P.axial.lines), G = Geo.axialGraph(lines, P.axial.tol || 0, resolveLinks(lines));
@@ -492,6 +494,7 @@ async function loadProject(P) {
     JG.rootPt = pt(P.jgraph.root); JG.merges = Array.isArray(P.jgraph.merges) ? P.jgraph.merges.map(m => Array.isArray(m) ? [pt(m[0]), pt(m[1])] : null).filter(m => m && m[0] && m[1]) : [];
     JG.splits = Array.isArray(P.jgraph.splits) ? P.jgraph.splits.map(m => Array.isArray(m) ? [pt(m[0]), pt(m[1])] : null).filter(m => m && m[0] && m[1]) : [];
     JG.names = Array.isArray(P.jgraph.names) ? P.jgraph.names.map(m => Array.isArray(m) && pt(m[0]) && typeof m[1] === 'string' ? [pt(m[0]), m[1].slice(0, 24)] : null).filter(Boolean) : [];
+    JG.convex = !!P.jgraph.convex; if ($('#jgConvex')) $('#jgConvex').checked = JG.convex;
     JG.V = S.vga;   // koreksi di atas milik grid ini
     const keepAttr = S.disp.vga.attr; jgRun(true); if (keepAttr && S.vga.attrs.has(keepAttr)) S.disp.vga.attr = keepAttr;
   }

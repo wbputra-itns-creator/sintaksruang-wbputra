@@ -82,10 +82,12 @@ async function valVGA(K) {
     res.unavailable = RL('Graf visibilitas tidak tersimpan dan peta terlalu besar untuk dibangun ulang di sini. Jalankan VGA lagi, lalu perbarui laporan.', 'The visibility graph is not stored and the map is too large to rebuild here. Run VGA again, then refresh the report.');
     return res;
   }
-  // ukuran dari graf (BFS sederhana)
+  // ukuran dari graf (BFS sederhana); gabung lantai ikut bila dipakai saat VGA dijalankan (1.29)
+  const mergeV = run.mergeUsed ? vgaMergeArray(V) : null;
+  if (mergeV) res.notes.push(RL(`Gabung lantai: ${rpInt(run.mergeUsed)} pasangan sel dipakai. Validator menjalankan port langsung VGAVisualGlobal depthmapX (daftar per langkah, diproses dari belakang), bukan BFS bitset aplikasi.`, `Floor merge: ${rpInt(run.mergeUsed)} cell pairs used. The validator runs a direct port of depthmapX VGAVisualGlobal (per-level lists, processed from the back) rather than the app's bitset BFS.`));
   const local = has('Visual Clustering Coefficient'), VM = [];
   for (let a = 0; a < ids.length; a += 3) {
-    VM.push(...Val.vgaMeasures({ n, nb, row, W: V.W, px: V.px, py: V.py, radius: rad, local }, ids.slice(a, a + 3)));
+    VM.push(...Val.vgaMeasures({ n, nb, row: mergeV ? null : row, W: V.W, px: V.px, py: V.py, radius: rad, local, merge: mergeV }, ids.slice(a, a + 3)));
     await valYield(tr(`Validasi VGA: ukuran ${fmtInt(Math.min(a + 3, ids.length))}/${fmtInt(ids.length)} sel`));
   }
   res.vm = VM; res.tMeas = performance.now() - t0;
@@ -126,6 +128,33 @@ async function valVGA(K) {
       res.comps.push(valCmp('Isovist Drift Angle', ids.map((f, i) => ok[i] ? V.attrs.get('Isovist Drift Angle')[f] : NaN), IV.map((o, i) => ok[i] ? o.driftAngle : NaN), ids, { tol: 1e-8 }));
     }
   }
+  // VGA metrik & sudut (1.29): validator pencarian linear (Val.vgaPath) + jalur metrik eksak
+  for (const kind of ['metric', 'angular']) {
+    const head = kind === 'metric' ? 'Metric Mean Shortest-Path Distance' : 'Angular Mean Depth';
+    const nm = V.attrNames.find(k => k === head || k.startsWith(head + ' R')); if (!nm) continue;
+    const rt = nm.slice(head.length), radius = kind === 'metric' ? (run.radM > 0 ? run.radM : -1) : (run.radA > 0 ? run.radA : -1);
+    const kp = Math.max(3, Math.min(ids.length, Math.floor(3e8 / (n * n))));
+    const sub = kp >= ids.length ? ids : ids.filter((_, i) => i % Math.ceil(ids.length / kp) === 0);
+    const w = V.grid.w, cg = V.cellGrid, gi = Int32Array.from(cg, c => c % w), gj = Int32Array.from(cg, c => (c / w) | 0);
+    const corner = vgaCorner(V), mg = run.mergeUsed ? vgaMergeArray(V) : null, RV = [];
+    for (let a = 0; a < sub.length; a++) {
+      RV.push(...Val.vgaPath({ n, nb, gi, gj, corner, merge: mg, s }, [sub[a]], kind, radius));
+      await valYield(tr(`Validasi VGA ${kind === 'metric' ? 'metrik' : 'sudut'}: ${fmtInt(a + 1)}/${fmtInt(sub.length)} sel`));
+    }
+    const cmp = (col, key) => { if (has(col)) res.comps.push(valCmp(col, sub.map(f => V.attrs.get(col)[f]), RV.map(o => o[key]), sub)); };
+    if (kind === 'metric') {
+      cmp('Metric Mean Shortest-Path Angle' + rt, 'mspa'); cmp('Metric Mean Shortest-Path Distance' + rt, 'mspl');
+      cmp('Metric Mean Straight-Line Distance' + rt, 'msld'); cmp('Metric Node Count' + rt, 'mnc'); cmp('Metric Mean Penn Distance' + rt, 'mpd');
+      if (mg) res.notes.push(RL('Pembanding jalur metrik eksak dilewati karena ada gabung lantai (dua sel gabungan tidak punya jarak geometris).', 'The exact metric path reference is skipped because floor merges are present (two merged cells have no geometric distance).'));
+      else if (n > 6000) res.notes.push(RL('Pembanding jalur metrik eksak dilewati karena lebih dari 6.000 sel.', 'The exact metric path reference is skipped because there are more than 6,000 cells.'));
+      if (!mg && n <= 6000) {
+        await valYield(tr('Validasi VGA metrik: jalur terpendek eksak'));
+        const EX = Val.vgaMetricExact({ n, nb, gi, gj, s }, sub, radius);
+        res.comps.push(valCmp(nm, sub.map(f => V.attrs.get(nm)[f]), EX.map(e => e.mspl), sub, { group: 'exact', note: RL('depthmapX hanya membolehkan jalur berbelok di titik asal atau di sel di/dekat dinding; pembanding = jalur terpendek eksak yang boleh berbelok di sel mana pun. Selisih kecil wajar.', 'depthmapX lets a path turn only at the origin or at cells on/next to a wall; reference = the exact shortest path that may turn at any cell. Small differences are expected.') }));
+      }
+    } else { cmp('Angular Mean Depth' + rt, 'amd'); cmp('Angular Total Depth' + rt, 'atd'); cmp('Angular Node Count' + rt, 'anc'); }
+    if (sub.length < ids.length) res.notes.push(RL(`${kind === 'metric' ? 'VGA metrik' : 'VGA sudut'}: ${rpInt(sub.length)} dari ${rpInt(ids.length)} sel sampel dihitung ulang (validator memakai pencarian linear, waktu ∝ n² per sel).`, `${kind === 'metric' ? 'Metric VGA' : 'Angular VGA'}: ${rpInt(sub.length)} of ${rpInt(ids.length)} sample cells recomputed (the validator uses linear search, time ∝ n² per cell).`));
+  }
   res.ms = performance.now() - t0;
   return res;
 }
@@ -156,6 +185,7 @@ async function valAxial(K) {
   res.vm = VM;
   const add = (col, get, opt) => { if (has(col)) res.comps.push(valCmp(col, ids.map(i => M.attrs.get(col)[i]), VM.map(get), ids, opt)); };
   add('Connectivity', o => o.conn); add('Control', o => o.control); add('Controllability', o => o.ctrlab);
+  const r0OfQ = (q) => radii[q];
   radii.forEach((r, q) => {
     const sf = sufOf(r);
     add('Node Count' + sf, o => o.byR[q].nc); add('Mean Depth' + sf, o => o.byR[q].md); add('Total Depth' + sf, o => o.byR[q].td);
@@ -163,6 +193,15 @@ async function valAxial(K) {
     add('Integration [P-value]' + sf, o => isFinite(o.byR[q].ra) ? (run.compat ? Val.D(o.byR[q].nc) : Val.P(o.byR[q].nc)) / o.byR[q].ra : NaN);
     add('Integration [Tekl]' + sf, o => o.byR[q].integT); add('Entropy' + sf, o => o.byR[q].ent); add('Relativised Entropy' + sf, o => o.byR[q].rent);
     add('Harmonic Mean Depth' + sf, o => o.byR[q].harm); add('Intensity' + sf, o => o.byR[q].intens);
+    // RA [Penn] (1.29): (dmax − TD) / (dmax − dmin); dmin = k − 1 (bintang), dmax = TD "pohon palem" = Σ_{d=1}^{r'} (k − d)
+    // dengan r' = min(kedalaman terdalam yang tercapai, k − 1) — 0.8.0: radius, atau terdalam + 1 bila radius n
+    add('RA [Penn]' + sf, o => {
+      const z = o.byR[q]; if (!isFinite(z.ra)) return NaN;
+      const r = r0OfQ(q), lim = r > 0 ? r : Infinity; let deep = 0; for (let k = 1; k < o.hist.length && k <= lim; k++) if (o.hist[k]) deep = k;
+      const cap = run.compat ? (r > 0 ? r : deep + 1) : deep, rad = Math.min(cap, z.nc - 1);
+      let dmax = 0; for (let d = 1; d <= rad; d++) dmax += z.nc - d;
+      const dmin = z.nc - 1; return dmax !== dmin ? (dmax - z.td) / (dmax - dmin) : NaN;
+    });
   });
   if (run.compat) res.notes.push(RL('Mode kompatibel depthmapX 0.8.0: kolom Integration [P-value] berisi nilai [HH] (bug versi itu), dan validator mengikuti aturan yang sama.', 'depthmapX 0.8.0 compatibility mode: the Integration [P-value] column holds the [HH] value (a bug of that version); the validator follows the same rule.'));
   // choice
@@ -227,7 +266,25 @@ async function valSeg(K) {
         res.comps.push(Object.assign(valCmp(ccol, all.map(i => M.attrs.get(ccol)[i]), Array.from(ex), all, { group: 'exact', note: RL('choice tulip depthmapX menghitung satu pohon jalur terpendek per akar (seri dipecah menurut bin lalu panjang); pembanding = choice eksak dengan pembagian semua jalur terpendek. Selisih wajar.', 'depthmapX tulip choice counts one shortest-path tree per root (ties broken by bin then length); reference = exact choice splitting all shortest routes. Differences are expected.') }), { allIds: true }));
       } else res.notes.push(RL('Choice segmen eksak dihitung hanya untuk peta ≤ 800 segmen (butuh semua pasangan asal–tujuan).', 'Exact segment choice is computed only for maps ≤ 800 segments (it needs all origin–destination pairs).'));
     }
-    if (run.weighted) res.notes.push(RL('Ukuran berbobot (… Wgt) belum memiliki validator independen pada versi ini.', 'Weighted measures (… Wgt) do not have an independent validator in this version.'));
+    // 1.29: pohon tulip depthmapX lengkap — choice setiap radius dan ukuran berbobot (semua akar, Val.segTulipOfficial)
+    if ((run.mode || 'official') === 'official' && (run.choice || run.weighted)) {
+      if (N <= 1500) {
+        const all = Array.from({ length: N }, (_, i) => i), Wt = run.weighted && run.wName ? M.attrs.get(run.wName) : null;
+        for (const r of radii) {
+          const VO = Val.segTulipOfficial(M, all, r, rtype, bins, Wt), sf = sfx(r), wn = run.wName;
+          await valYield(tr(`Validasi segmen: pohon tulip lengkap ${sf || 'Rn'}`));
+          const cmpAll = (col, vals, opt) => { if (has(col)) res.comps.push(Object.assign(valCmp(col, all.map(i => M.attrs.get(col)[i]), vals, all, Object.assign({ tol: 1e-9 }, opt || {})), { allIds: true })); };
+          if (run.choice) cmpAll(T + ' Choice' + sf, Array.from(VO.ch));
+          if (Wt) {
+            if (run.choice) cmpAll(`${T} Choice [${wn} Wgt]${sf}`, Array.from(VO.chw));
+            cmpAll(`${T} Total ${wn}${sf}`, VO.per.map(o => (o.nc > 1 ? o.tw : NaN)));
+            cmpAll(`${T} Total Depth [${wn} Wgt]${sf}`, VO.per.map(o => (o.nc > 1 ? o.twd : NaN)));
+            cmpAll(`${T} Integration [${wn} Wgt]${sf}`, VO.per.map(o => (o.td > 1e-9 ? o.tw * o.tw / o.twd : NaN)));
+          }
+        }
+        res.notes.push(RL('Choice tulip (setiap radius) dan ukuran berbobot dihitung ulang untuk SEMUA segmen dengan pohon satu-jalur depthmapX yang ditulis ulang: antrean dipindai linear, dan choice dihitung dari ukuran subpohon (aplikasi: penelusuran dari daun).', 'Tulip choice (every radius) and weighted measures were recomputed for ALL segments with a rewritten depthmapX single-route tree: the queue is scanned linearly and choice is computed from subtree sizes (application: tracing from leaves).'));
+      } else res.notes.push(RL('Choice tulip berradius dan ukuran berbobot dihitung ulang hanya untuk peta ≤ 1.500 segmen (butuh semua akar).', 'Radius tulip choice and weighted measures are recomputed only for maps ≤ 1,500 segments (all roots are needed).'));
+    }
   } else if (at === 'angular') {
     const order = radii.filter(r => r > 0).sort((a, b) => a - b); if (radii.some(r => !(r > 0))) order.push(-1);
     for (const r of order) {
@@ -246,7 +303,19 @@ async function valSeg(K) {
     const VX = Val.segExact(M, ids, at); res.vm = VX;
     addArr(P + 'Total Nodes', VX.map(o => o.nc));
     addArr(P + 'Mean Depth', VX.map(o => o.md), at === 'topological' ? {} : { group: 'exact', note: RL('depthmapX (segmmetric) mengurutkan jarak dengan 512 bin panjang; pembanding = Dijkstra metrik eksak titik tengah ke titik tengah. Selisih wajar dan sangat kecil.', 'depthmapX (segmmetric) orders distances with 512 length bins; reference = exact metric Dijkstra midpoint to midpoint. Differences are expected and very small.') });
-    res.notes.push(RL('Choice topologis/metrik dan ukuran berradius pada analisis ini belum memiliki validator independen.', 'Topological/metric choice and radius-limited measures of this analysis do not have an independent validator yet.'));
+    // 1.29: analisis topologis/metrik depthmapX ditulis ulang (Val.segTopoMet): semua radius, choice, [SLW]
+    if (N <= 2000) {
+      const all = Array.from({ length: N }, (_, i) => i);
+      for (const r of radii) {
+        const VO = Val.segTopoMet(M, all, r, at === 'metric'), sf = r > 0 ? ' R' + r.toFixed(0) + ' metric' : '';
+        await valYield(tr(`Validasi segmen: ${at === 'metric' ? 'metrik' : 'topologis'} ${sf || 'Rn'}`));
+        const cmpAll = (col, vals) => { if (has(col)) res.comps.push(Object.assign(valCmp(col, all.map(i => M.attrs.get(col)[i]), vals, all, { tol: 1e-9 }), { allIds: true })); };
+        cmpAll(P + 'Choice' + sf, Array.from(VO.ch)); cmpAll(P + 'Choice [SLW]' + sf, Array.from(VO.chw));
+        cmpAll(P + 'Mean Depth' + sf, VO.per.map(o => o.md)); cmpAll(P + 'Mean Depth [SLW]' + sf, VO.per.map(o => o.wmd));
+        cmpAll(P + 'Total Depth' + sf, VO.per.map(o => o.td)); cmpAll(P + 'Total Nodes' + sf, VO.per.map(o => o.total)); cmpAll(P + 'Total Length' + sf, VO.per.map(o => o.wtotal));
+      }
+      res.notes.push(RL('Semua ukuran topologis/metrik (setiap radius, termasuk Choice dan [SLW]) dihitung ulang untuk SEMUA segmen dengan algoritma depthmapX yang ditulis ulang terpisah.', 'All topological/metric measures (every radius, including Choice and [SLW]) were recomputed for ALL segments with a separately rewritten depthmapX algorithm.'));
+    } else res.notes.push(RL('Choice dan ukuran berradius topologis/metrik dihitung ulang hanya untuk peta ≤ 2.000 segmen.', 'Topological/metric choice and radius measures are recomputed only for maps ≤ 2,000 segments.'));
   }
   res.ms = performance.now() - t0;
   return res;
@@ -303,6 +372,18 @@ async function valJgraph() {
   add('Connectivity', G.conn, 'conn'); add('Total Depth', G.td, 'td'); add('Node Count', G.nc, 'nc'); add('Mean Depth', G.md, 'md');
   add('RA', G.ra, 'ra'); add('RRA', G.rra, 'rra'); add('Integration [HH]', G.integ, 'integ'); add('Control', G.ctrl, 'control');
   if (G.depth && V.depth) res.comps.push(valCmp(RL('Kedalaman dari ruang 1', 'Depth from room 1'), Array.from(G.depth, d => d < 0 ? NaN : d), Array.from(V.depth, d => d < 0 ? NaN : d), ids));
+  // convex map (1.29): partisi, kecembungan, keutuhan ruang, hubungan antarruang
+  if (JG.R0 && JG.R0.convex && S.vga) {
+    const Vg = S.vga, G0 = Vg.grid, C = Val.convexCheck({ w: G0.w, h: G0.h, s: G0.s, x0: G0.x0, y0: G0.y0, filled: Vg.filled, label: R.label, k, walls: segsByRole('wall'), edges: R.edges });
+    const tau = JG.R0.tau, below = C.conv.filter(v => !(v >= tau - 1e-12)).length, minC = Math.min(...C.conv.filter(v => isFinite(v)));
+    res.convex = C;
+    res.checks.push({ title: RL('Convex map: setiap sel masuk tepat satu ruang', 'Convex map: every cell in exactly one space'), text: RL('label sel dihitung ulang dari peta label', 'cell labels recounted from the label map'), ok: C.unlabeled === 0, value: RL(`${rpInt(C.unlabeled)} sel tanpa ruang`, `${rpInt(C.unlabeled)} cells without a space`) });
+    res.checks.push({ title: RL('Convex map: kecembungan setiap ruang', 'Convex map: convexity of every space'), text: RL(`luas sel ÷ luas selubung cembung (gift wrapping, ditulis terpisah); batas ${rpN(tau, 3)}`, `cell area ÷ convex hull area (gift wrapping, written separately); threshold ${rpN(tau, 3)}`), ok: below === 0, value: RL(`terkecil ${rpN(minC, 4)}; ${rpInt(below)} ruang di bawah batas`, `minimum ${rpN(minC, 4)}; ${rpInt(below)} spaces below threshold`) });
+    res.checks.push({ title: RL('Convex map: setiap ruang utuh', 'Convex map: every space is one piece'), text: RL('BFS 8 arah; langkah diuji dengan garis pandang langsung terhadap dinding', '8-way BFS; steps tested by direct line of sight against walls'), ok: C.split === 0, value: RL(`${rpInt(C.split)} ruang terpecah`, `${rpInt(C.split)} split spaces`) });
+    res.checks.push({ title: RL('Convex map: hubungan antarruang dihitung ulang', 'Convex map: links between spaces recomputed'), text: RL('pasangan sel bertetangga di dua ruang yang ruas pusat–pusatnya tidak memotong dinding', 'neighbouring cell pairs in two spaces whose centre–centre segment crosses no wall'), ok: !C.onlyApp.length && !C.onlyVal.length,
+      value: RL(`aplikasi ${rpInt(C.edgesApp)}, validator ${rpInt(C.edgesVal)}; hanya di aplikasi ${C.onlyApp.length}, hanya di validator ${C.onlyVal.length}`, `app ${rpInt(C.edgesApp)}, validator ${rpInt(C.edgesVal)}; app only ${C.onlyApp.length}, validator only ${C.onlyVal.length}`) });
+    res.comps.push(valCmp(RL('Kecembungan ruang', 'Space convexity'), R.rooms.map(r => r.conv), C.conv, ids, { tol: 1e-9 }));
+  }
   res.checks.push({ title: RL('Jumlah cincin', 'Number of rings'), text: RL('cincin = sisi − ruang + komponen (union-find sendiri)', 'rings = edges − rooms + components (own union-find)'), ok: G.rings === V.rings && G.comps === V.comps, value: `${G.rings} / ${V.rings}` });
   return res;
 }
@@ -337,6 +418,8 @@ async function valRunAll(K) {
   await job('isoPoint', null, valIsoPoint);
   await job('isoPath', null, () => valIsoPath(K));
   await job('jg', null, valJgraph);
+  if (typeof valAllLine === 'function') await job('allline', null, valAllLine);
+  if (typeof valAgents === 'function') await job('agents', null, valAgents);
   await job('model', null, valModel);
   for (const k of Object.keys(out)) if (!out[k]) delete out[k];
   out.ms = performance.now() - t0; out.K = K;
@@ -347,7 +430,7 @@ async function valRunAll(K) {
 /* =====================================================================
  * LAPORAN
  * ===================================================================== */
-const VAL_TITLES = () => ({ vga: 'VGA', axial: RL('Axial', 'Axial'), seg: RL('Segmen', 'Segment'), isoPoint: RL('Isovist titik', 'Point isovist'), isoPath: RL('Jalur isovist', 'Isovist path'), jg: 'J-graph', model: RL('Model regresi', 'Regression model') });
+const VAL_TITLES = () => ({ vga: 'VGA', axial: RL('Axial', 'Axial'), seg: RL('Segmen', 'Segment'), isoPoint: RL('Isovist titik', 'Point isovist'), isoPath: RL('Jalur isovist', 'Isovist path'), jg: 'J-graph', allline: RL('All-line & fewest-line map', 'All-line & fewest-line map'), agents: RL('Agen (uji ulang stokastik)', 'Agents (stochastic re-runs)'), model: RL('Model regresi', 'Regression model') });
 function valVerdict(c) {
   if (c.allIdent) return `<span class="vok">${RL('identik', 'identical')}</span>`;
   if (c.allWithin) return `<span class="vok">${RL('sesuai (≤ 0,01 %)', 'agrees (≤ 0.01 %)')}</span>`;
@@ -364,7 +447,7 @@ const VAL_HEAD = () => [RL('Ukuran', 'Measure'), 'n', RL('Identik', 'Identical')
 /* bagian di dalam bab analisis */
 function rpValSection(key, o) {
   const R = RP.val && RP.val[key]; if (!o.recheck || !R) return '';
-  let h = rpH2(RL('Verifikasi ulang perhitungan (validasi independen)', 'Independent re-computation (verification)'));
+  let h = rpH2(key === 'agents' ? RL('Uji ulang stokastik simulasi agen', 'Stochastic re-runs of the agent simulation') : key === 'allline' ? RL('Verifikasi ulang all-line & fewest-line map', 'Re-check of the all-line & fewest-line maps') : RL('Verifikasi ulang perhitungan (validasi independen)', 'Independent re-computation (verification)'));
   if (R.unavailable) return h + `<p class="vbad">${rpE(R.unavailable)}</p>`;
   h += `<p>${valMethodText(key, R)}</p>`;
   for (const n of R.notes || []) h += `<p class="small">${n}</p>`;
@@ -402,6 +485,8 @@ function valMethodText(key, R) {
       `Segment validator: (1) the turning angle of every connection recomputed from coordinates; (2) ${R.at === 'tulip' ? 'plain Dijkstra (binary heap) on segment states with tulip bin weights (app: bucket/Dial queue like depthmapX)' : R.at === 'angular' ? 'per-segment Dijkstra with the depthmapX definition (each segment visited once), rewritten' : 'exact Dijkstra'}; TD, NC, integration, NAIN recomputed. Sample: ${samp(R.n, R.main)}.`);
     case 'isoPoint': case 'isoPath': return RL(`Poligon isovist dibangun ulang dengan sinar <i>brute force</i> ke setiap ujung dinding dan titik silang dinding (a − ε, a, a + ε; ε = 10⁻⁶ rad) terhadap semua dinding tanpa grid; ukuran dihitung ulang dengan rumus shoelace dan oklusivitas = panjang tepi yang tidak terletak pada dinding mana pun. ${key === 'isoPath' ? `Bingkai: ${R.ids.length <= K ? 'semua' : rpInt(R.ids.length) + ' bingkai tersebar merata'}.` : ''}`,
       `The isovist polygon is rebuilt with brute-force rays to every wall end and wall crossing (a − ε, a, a + ε; ε = 10⁻⁶ rad) against all walls without a grid; measures recomputed with the shoelace formula and occlusivity = length of edges not lying on any wall. ${key === 'isoPath' ? `Frames: ${R.ids.length <= K ? 'all' : rpInt(R.ids.length) + ' evenly spread frames'}.` : ''}`);
+    case 'agents': return RL('Simulasi agen memakai bilangan acak, jadi tidak ada "nilai benar" untuk satu sel. Yang diuji: (1) apakah pola Gate Counts stabil bila simulasi diulang dengan benih berbeda — korelasi rata-rata ulangan ganjil dan genap di semua sel, dikoreksi Spearman–Brown; (2) apakah benih yang sama memberi hasil yang sama persis (reprodusibilitas).', 'Agent simulation uses random numbers, so there is no single "true value" for a cell. What is tested: (1) whether the Gate Counts pattern is stable when the simulation is repeated with different seeds — correlation of the odd- and even-run means across all cells, Spearman–Brown corrected; (2) whether the same seed gives exactly the same result (reproducibility).');
+    case 'allline': return RL('Validator all-line map (<code>Val.allLineCheck</code>): jarak setiap sudut dinding ke setiap garis, perpotongan sejati setiap garis dengan setiap ruas dinding, perbandingan semua pasangan garis (kembar dan hubungan, dengan jarak terdekat dua ruas), dan jumlah kelompok terhubung dengan union-find sendiri. Semua garis diperiksa.', 'All-line map validator (<code>Val.allLineCheck</code>): distance of every wall corner to every line, proper crossing of every line with every wall segment, comparison of all line pairs (duplicates and connections, using the shortest distance between two segments), and the number of connected groups with its own union-find. All lines are checked.');
     case 'jg': return RL('Validator J-graph: BFS sederhana antarruang, rumus kedalaman/RA/RRA/integrasi/control ditulis ulang, jumlah komponen dengan union-find sendiri. Semua ruang diperiksa.', 'J-graph validator: plain BFS between rooms, rewritten depth/RA/RRA/integration/control formulas, components counted with an own union-find. All rooms are checked.');
     case 'model': return RL('Validator regresi: koefisien dihitung ulang dengan persamaan normal β = (XᵀX)⁻¹Xᵀy dan eliminasi Gauss–Jordan berpivot (aplikasi: dekomposisi QR Householder — metode numerik berbeda). Galat baku, t, R², RMSE, prediksi, dan residual dibandingkan.', 'Regression validator: coefficients recomputed with the normal equations β = (XᵀX)⁻¹Xᵀy and pivoted Gauss–Jordan elimination (app: Householder QR decomposition — a different numerical method). Standard errors, t, R², RMSE, fitted values and residuals are compared.');
   }

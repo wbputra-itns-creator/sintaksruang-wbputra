@@ -107,7 +107,7 @@ function changeGrid(s) {
 const VGA_K = { vis: 5e-9, glob: 4.2e-12, loc: 6e-12, iso: 1.2e-4 };
 function workersEff() { return Pool.inline ? 1 : Pool.size > 1 ? Pool.size * 0.85 : 1; }
 function maxCells() { return CAN_SHARE ? 70000 : 50000; }
-function vgaOpts() { return { global: $('#vgaGlobal').checked, local: $('#vgaLocal').checked, iso: $('#vgaIso').checked, thru: $('#vgaThru').checked }; }
+function vgaOpts() { const c = id => !!($(id) && $(id).checked); return { global: c('#vgaGlobal'), local: c('#vgaLocal'), iso: c('#vgaIso'), thru: c('#vgaThru'), metric: c('#vgaMetric'), angular: c('#vgaAngular') }; }
 /* biaya properti isovist per sel DIUKUR, bukan ditebak: banyaknya dinding sangat menentukan (peta OSM
    bisa ribuan kali lebih berat daripada denah bangunan). Sampel ≤ 24 sel terisi (tersebar merata)
    dihitung dengan metode cepat di utas utama; hasilnya disimpan sampai dinding/isian berubah. */
@@ -179,15 +179,26 @@ function visShare() {
   if (!c || !V.cellGrid || V.n < 2) return 0.4;
   let s = 0; for (let i = 0; i < c.length; i++) s += c[i]; return s / c.length / V.n;
 }
+/* apakah kernel WebAssembly SIMD kemungkinan dipakai worker (untuk perkiraan waktu) */
+var VK_VALID = null;
+function vkLikely(n) {
+  if (fastOff()) return false;
+  if (VK_VALID === null) { try { const b = vkBytes(true) || vkBytes(false); VK_VALID = !!(b && WebAssembly.validate(b)); } catch (e) { VK_VALID = false; } }
+  return VK_VALID && (CAN_SHARE || n * Math.ceil(n / 32) * 4 <= VK.PRIV_MAX);
+}
 function estimateVGA(n, opt) {
   const tVis = visSeconds(n) / workersEff();
   let t = 0;
-  if (opt.global) t += VGA_K.glob * n * n * n;
-  if (opt.local) t += VGA_K.loc * n * n * n;
+  // kernel WebAssembly: BFS ± 4,7×, ukuran lokal ± 6× lebih cepat (diukur 1.29.0, kota 39.559 sel); dipakai faktor hati-hati
+  const fg = vkLikely(n) ? 0.3 : 1, fl = vkLikely(n) ? 0.25 : 1;
+  if (opt.global) t += fg * VGA_K.glob * n * n * n;
+  if (opt.local) t += fl * VGA_K.loc * n * n * n;
   t = t / workersEff() + tVis;
   const tIso = opt.iso ? isoSeconds(n) : 0;
   t += tIso;
   if (opt.thru) t += thruSeconds(n) / workersEff();
+  if (opt.metric) t += vpSeconds(n, 'metric');
+  if (opt.angular) t += vpSeconds(n, 'angular');
   const mat = n * Math.ceil(n / 32) * 4;
   const copies = CAN_SHARE ? 1 : 1 + Math.min(Pool.size, mat > 400e6 ? 1 : mat > 150e6 ? 2 : mat > 50e6 ? 3 : 99);
   return { t, tIso, tVis, mat, mem: mat * copies };
@@ -256,7 +267,7 @@ async function checkVgaBudget(opt, what, retry) {
 }
 function vgaResetResults() {
   const V = S.vga; if (!V) return;
-  V.version++; V.cellGrid = null; V.cellIdx = null; V.matrix = null; V.n = 0; V.isoCheck = null;
+  V.version++; V.cellGrid = null; V.cellIdx = null; V.matrix = null; V.wmem = null; V.n = 0; V.isoCheck = null;
   V.attrs = new Map(); V.attrNames = []; V.statCache = null; V.orderCache = null; V.imgKey = null;
   S.disp.vga.attr = null;
   if (S.active === 'vga') S.sel.clear();
@@ -316,15 +327,29 @@ async function ensureMatrix(label) {
   if (n < 2) throw new Error('Isi ruang terlebih dahulu (minimal 2 sel).');
   if (bytes > 1.6e9) throw new Error(`Terlalu banyak sel (${fmtInt(n)}). Perbesar ukuran sel grid.`);
   let M;
-  try { M = CAN_SHARE ? new Uint32Array(new SharedArrayBuffer(bytes)) : new Uint32Array(n * W); }
+  // 1.29: bila bisa, matriks dibuat di memori WebAssembly bersama agar kernel SIMD worker membacanya tanpa salinan
+  V.wmem = CAN_SHARE && !fastOff() ? vkSharedMatrix(n, W, Pool.size + 1) : null;
+  if (V.wmem) M = V.wmem.M;
+  else try { M = CAN_SHARE ? new Uint32Array(new SharedArrayBuffer(bytes)) : new Uint32Array(n * W); }
   catch (e) { throw new Error(`Memori tidak cukup untuk graf ${fmtInt(n)} sel (± ${fmtBytes(bytes)}). Perbesar ukuran sel grid.`); }
   const walls = Geo.mergeCollinear(segsByRole('wall'), G.s * 1e-6);
-  const data = { n, w: G.w, s: G.s, x0: G.x0, y0: G.y0, i0: V.bb.i0, j0: V.bb.j0, i1: V.bb.i1, j1: V.bb.j1, cellGrid: V.cellGrid, segs: walls };
+  const data = { n, w: G.w, s: G.s, x0: G.x0, y0: G.y0, i0: V.bb.i0, j0: V.bb.j0, i1: V.bb.i1, j1: V.bb.j1, cellGrid: V.cellGrid, segs: walls, noCull: fastOff() };
   setProgress(0, label);
-  await Pool.run('vis', data, n, { onResult: (a, b, res) => M.set(res.rows, a * W), onProgress: p => setProgress(p, label) });
-  V.matrix = M; V.W = W; V.matrixVersion = V.version;
+  let cull = false;
+  await Pool.run('vis', data, n, { onResult: (a, b, res) => { M.set(res.rows, a * W); if (res.cull) cull = true; }, onProgress: p => setProgress(p, label) });
+  V.matrix = M; V.W = W; V.matrixVersion = V.version; V.fastCull = cull;
+}
+/* data tambahan untuk kernel WebAssembly bila matriks ada di memori bersama; penghitung slot direset per pekerjaan */
+function fastOff() { try { return localStorage.getItem('sr_fast') === 'off'; } catch (e) { return false; } }   // uji banding: cara lama
+function vkTaskData(V) {
+  if (fastOff()) return { wasm: false };
+  const w = V.wmem;
+  if (!w || w.M !== V.matrix) return {};
+  Atomics.store(new Int32Array(w.mem.buffer), VK.BASE >> 2, 0);
+  return { wmem: w.mem, mOff: w.mOff, slotBase: w.slotBase, slotBytes: w.slotBytes, slots: w.slots };
 }
 function matrixWorkers(V) {
+  if (V.wmem && V.wmem.M === V.matrix) return 99;
   if (CAN_SHARE) return 99;
   const b = V.n * V.W * 4;
   return b > 400e6 ? 1 : b > 150e6 ? 2 : b > 50e6 ? 3 : 99;
@@ -337,13 +362,14 @@ async function runVGA() {
   const V = S.vga;
   let opt = vgaOpts();
   const rad = parseRadii($('#vgaRadius').value, false)[0];
-  if (!opt.global && !opt.local && !opt.iso && !opt.thru) { toast('Centang minimal satu kelompok ukuran (Global, Lokal, Through Vision, atau Isovist).', 'warn'); return; }
+  if (!opt.global && !opt.local && !opt.iso && !opt.thru && !opt.metric && !opt.angular) { toast('Centang minimal satu kelompok ukuran (Global, Lokal, Through Vision, Isovist, Metrik, atau Sudut).', 'warn'); return; }
   if (!BT.bench && !(await checkVgaBudget(opt, 'VGA', runVGA))) return;
   opt = vgaOpts();   // pengguna bisa memilih "tanpa properti isovist" di dialog
   const n = countFilled();
   const estAll = BT.bench ? { t: 0, tIso: 0, tVis: 0 } : estimateVGA(n, opt), TK = BT.start(), tStart = performance.now();
   let tIsoReal = 0, tVisReal = 0, isoCheck = null;
-  const phases = 2 + (opt.iso ? 1 : 0) + (opt.thru ? 1 : 0);
+  const phases = 2 + (opt.iso ? 1 : 0) + (opt.thru ? 1 : 0) + (opt.metric ? 1 : 0) + (opt.angular ? 1 : 0);
+  const radM = vpRadius('#vgaMetricR'), radA = vpRadius('#vgaAngularR');
   let ph = 0;
   const lab = (t) => `Tahap ${++ph}/${phases}: ${t}`;
   const done = await withBusy('Menjalankan VGA', async () => {
@@ -356,10 +382,10 @@ async function runVGA() {
       const keys = ['conn', 'fm', 'sm', 'nc', 'md', 'integ', 'integP', 'integT', 'ent', 'rent', 'control', 'ctrlab', 'clust'];
       const R = {}; keys.forEach(k => R[k] = new Float64Array(N));
       const L = (opt.global || opt.local) ? lab('menghitung ' + [opt.global && 'integrasi', opt.local && 'ukuran lokal'].filter(Boolean).join(' & ')) : lab('connectivity & momen titik');
-      setProgress(0, L);
-      await Pool.run('vga', { matrix: V.matrix, n: N, W, radius: rad, local: opt.local, global: opt.global, px: V.px, py: V.py }, N, {
+      setProgress(0, L); V.fastVk = false;
+      await Pool.run('vga', Object.assign({ matrix: V.matrix, n: N, W, radius: rad, local: opt.local, global: opt.global, px: V.px, py: V.py, merge: opt.global ? vgaMergeArray(V) : null }, vkTaskData(V)), N, {
         maxWorkers: matrixWorkers(V),
-        onResult: (a, b, res) => keys.forEach(k => R[k].set(res[k], a)),
+        onResult: (a, b, res) => { keys.forEach(k => R[k].set(res[k], a)); if (res.vk) V.fastVk = true; },
         onProgress: p => setProgress(p, L)
       });
       setAttr(V, 'Connectivity', R.conn);
@@ -416,6 +442,10 @@ async function runVGA() {
       setAttr(V, 'Isovist Occlusivity', R.occ); setAttr(V, 'Isovist Perimeter', R.perim);
       if (!opt.global && !opt.local && !opt.thru) S.disp.vga.attr = 'Isovist Area';
     }
+    // 1.29: VGA metrik dan sudut (depthmapX VGAMetric / VGAAngular), app35_vgaplus.js
+    if (opt.metric) { const col = await runVgaPath(V, 'metric', radM, lab('VGA metrik')); if (!opt.global && !opt.local && !opt.thru && !opt.iso) S.disp.vga.attr = col; }
+    if (opt.angular) { const col = await runVgaPath(V, 'angular', radA, lab('VGA sudut')); if (!opt.global && !opt.local && !opt.thru && !opt.iso && !opt.metric) S.disp.vga.attr = col; }
+    V.mergeStale = false;
     TK.phase('tampil');
     S.active = 'vga';
     setScatterDefaults('vga');
@@ -424,7 +454,9 @@ async function runVGA() {
     const tReal = (performance.now() - tStart) / 1000;
     V.isoCheck = isoCheck;
     logRun('vga', { cells: n, grid: V.grid.s, gw: V.grid.w, gh: V.grid.h, units: S.units || '', radius: rad, global: !!opt.global, local: !!opt.local, iso: !!opt.iso, thru: !!opt.thru,
-      secs: +tReal.toFixed(2), estSecs: +estAll.t.toFixed(2), graphSecs: +tVisReal.toFixed(2), graphEstSecs: +estAll.tVis.toFixed(2), isoSecs: opt.iso ? +tIsoReal.toFixed(2) : null, isoEstSecs: opt.iso ? +estAll.tIso.toFixed(2) : null, isoCheck });
+      secs: +tReal.toFixed(2), estSecs: +estAll.t.toFixed(2), graphSecs: +tVisReal.toFixed(2), graphEstSecs: +estAll.tVis.toFixed(2), isoSecs: opt.iso ? +tIsoReal.toFixed(2) : null, isoEstSecs: opt.iso ? +estAll.tIso.toFixed(2) : null, isoCheck,
+      fast: { cull: !!V.fastCull, wasm: !!V.fastVk }, metric: !!opt.metric, angular: !!opt.angular, radM: opt.metric ? radM : undefined, radA: opt.angular ? radA : undefined,
+      merges: (S.vgaMerges || []).length || undefined, mergeUsed: V.mergeInfo ? V.mergeInfo.used : undefined });
     const took = await BT.done(TK);
     if (typeof jgAfterVGA === 'function') jgAfterVGA();
     toast(tr(`VGA selesai: ${fmtInt(n)} sel (perkiraan ± ${fmtDur(estAll.t)}).`) + ' ' + took + ' ' + tr('Pilih atribut lain di panel kanan "Tampilan". Saran berikutnya ada di panel 2: isovist titik, animasi isovist, dan J-graph.'), 'ok', 9000);
@@ -478,82 +510,23 @@ async function vgaStepDepth(kind) {
     await nextPaint();
     const n = V.n, W = V.W, M = V.matrix, G = V.grid;
     if (kind === 'visual') {
-      const dep = new Float64Array(n).fill(NaN);
-      let fr = selectionList(); fr.forEach(f => dep[f] = 0);
-      let d = 0;
-      while (fr.length) {
-        d++; const nx = [];
-        for (const u of fr) {
-          const b = u * W;
-          for (let w = 0; w < W; w++) {
-            let bits = M[b + w];
-            while (bits) { const t = bits & -bits; const v = (w << 5) + 31 - Math.clz32(t); bits ^= t; if (isNaN(dep[v])) { dep[v] = d; nx.push(v); } }
-          }
-        }
-        fr = nx;
-      }
+      // BFS langkah visual; pasangan gabung antarlantai mendapat langkah yang sama (VGAVisualGlobalDepth depthmapX, app35)
+      const dep = vpVisualStep(V, selectionList());
       setAttr(V, 'Visual Step Depth', dep); TK.phase('tampil'); S.disp.vga.attr = 'Visual Step Depth';
       logRun('vgaStep', { kind, origins: nSel, col: 'Visual Step Depth' });
       return;
     }
-    // metric / angular: Dijkstra pada graf visibilitas seperti depthmapX — perluasan hanya dari titik asal
-    // dan dari sel di/dekat dinding (sel "blocked" atau bertetangga dengannya)
-    const corner = new Uint8Array(n);
-    for (let f = 0; f < n; f++) {
-      const c = V.cellGrid[f], i = c % G.w, j = (c / G.w) | 0;
-      let b = V.blocked[c];
-      for (let dj = -1; dj <= 1 && !b; dj++) for (let di = -1; di <= 1 && !b; di++) {
-        const ni = i + di, nj = j + dj; if (ni >= 0 && nj >= 0 && ni < G.w && nj < G.h && V.blocked[nj * G.w + ni]) b = 1;
-      }
-      corner[f] = b;
-    }
-    const px = V.px, py = V.py;
-    const turn = (v, u, last) => {
-      if (last < 0) return 0;
-      const ax = px[v] - px[u], ay = py[v] - py[u], bx = px[u] - px[last], by = py[u] - py[last];
-      const cs = (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) + 1e-300);
-      return Math.acos(Math.max(-1, Math.min(1, cs))) / (Math.PI / 2);
-    };
-    const dist = new Float64Array(n).fill(-1), cum = new Float64Array(n), done = new Uint8Array(n);
-    const outLen = new Float64Array(n).fill(NaN), outAng = new Float64Array(n).fill(NaN);
-    const H = new MinHeap();
-    const roots = selectionList();
-    for (const f of roots) { H.push(0, [f, -1, 0]); if (kind === 'angular') cum[f] = 0; }
-    while (H.size) {
-      const [u, last, du] = H.pop(), key = H.lastKey;
-      if (done[u]) continue;
-      if (key === 0 || corner[u]) {
-        const b = u * W;
-        for (let w = 0; w < W; w++) {
-          let bits = M[b + w];
-          while (bits) {
-            const t = bits & -bits; const v = (w << 5) + 31 - Math.clz32(t); bits ^= t;
-            if (done[v]) continue;
-            if (kind === 'metric') {
-              const nd = du + Math.hypot(px[v] - px[u], py[v] - py[u]);
-              if (dist[v] < 0 || nd < dist[v]) { dist[v] = nd; cum[v] = cum[u] + turn(v, u, last); H.push(nd, [v, u, nd]); }
-            } else {
-              const na = cum[u] + turn(v, u, last);
-              if (dist[v] < 0 || na < cum[v]) { dist[v] = 0; cum[v] = na; H.push(na, [v, u, 0]); }
-            }
-          }
-        }
-      }
-      done[u] = 1;
-      outLen[u] = kind === 'metric' ? du : NaN; outAng[u] = cum[u];
-    }
+    // metric / angular: Dijkstra pada graf visibilitas seperti depthmapX (VGAMetricDepth / VGAAngularDepth):
+    // perluasan hanya dari titik asal dan dari sel di/dekat dinding; mesin vpSearch (worker.js), app35_vgaplus.js
+    const roots = selectionList(), R = vpStepDepth(V, kind, roots);
     TK.phase('tampil');
     if (kind === 'metric') {
-      setAttr(V, 'Metric Step Shortest-Path Angle', outAng);
-      setAttr(V, 'Metric Step Shortest-Path Length', outLen);
-      if (roots.length === 1) {
-        const r0 = roots[0], sl = new Float64Array(n);
-        for (let f = 0; f < n; f++) sl[f] = Math.hypot(px[f] - px[r0], py[f] - py[r0]);
-        setAttr(V, 'Metric Straight-Line Distance', sl);
-      }
+      setAttr(V, 'Metric Step Shortest-Path Angle', R.ang);
+      setAttr(V, 'Metric Step Shortest-Path Length', R.len);
+      if (R.sl) setAttr(V, 'Metric Straight-Line Distance', R.sl);
       S.disp.vga.attr = 'Metric Step Shortest-Path Length';
     } else {
-      setAttr(V, 'Angular Step Depth', outAng); S.disp.vga.attr = 'Angular Step Depth';
+      setAttr(V, 'Angular Step Depth', R.ang); S.disp.vga.attr = 'Angular Step Depth';
     }
   });
   if (ok && !BT.bench) { if (kind !== 'visual') logRun('vgaStep', { kind, origins: nSel, col: kind === 'metric' ? 'Metric Step Shortest-Path Length' : 'Angular Step Depth' }); const took = await BT.done(TK); toast(tr(`${name} dihitung dari ${fmtInt(nSel)} sel terpilih.`) + ' ' + took, 'ok'); }

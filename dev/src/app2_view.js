@@ -151,6 +151,7 @@ function renderPane(g, W, H, view, exporting) {
   if (typeof netDraw === 'function') netDraw(g, T, exporting);
   if (typeof scDraw === 'function') scDraw(g, T, exporting);
   if (typeof exDraw === 'function') exDraw(g, T);   // cincin kedalaman "Jelaskan nilai ini" (app24)
+  if (typeof vmDraw === 'function') vmDraw(g, T, exporting);   // pasangan gabung antarlantai (app35)
   drawSelection(g, T);
   if (S.agents && A === 'vga') drawAgents(g, T);
   if (!exporting) { drawDraft(g, T); drawRubber(g); }
@@ -358,6 +359,8 @@ const HINTS = {
   drawAxial: 'Klik titik awal lalu titik akhir garis axial · Shift = kunci 45° · garis harus saling bersentuhan/berpotongan',
   drawPath: 'Garis sirkulasi: klik titik demi titik mengikuti jalan/gang · ● = menempel di ujung jalan, ◆ = menempel di badan jalan · klik ganda/Enter = selesai · Backspace = hapus titik · Esc = batal',
   gate: 'Pasang gate: klik segmen jalan tempat pengamatan (titik hitung). Nomor G1, G2, … diberikan otomatis. Klik gate yang ada untuk menghapusnya.',
+  allline: 'All-line map: klik satu titik di ruang terbuka (di dalam denah) sebagai benih. Garis dibuat melalui semua pasangan sudut dinding yang saling terlihat. Esc = batal.',
+  vmerge: 'Hubungkan lantai: klik sel tangga/lift di satu lantai, lalu sel tangga/lift di lantai lain. Klik ujung pasangan yang ada untuk menghapusnya. Esc = batal.',
   link: 'Link/Unlink: klik garis axial pertama, lalu garis kedua. Berpotongan → unlink (lingkaran merah); tidak berpotongan → link (garis hijau). Ulangi pada pasangan yang sama untuk membatalkan. Esc = batal.'
 };
 function setTool(t) {
@@ -374,6 +377,8 @@ function setTool(t) {
   if (t !== 'drawPath' && prevTool === 'drawPath') mouse.snap = null;
   if (t === 'link' && prevTool !== 'link') { S.linkPick = null; if (S.active === 'vga') setActive(S.axial ? 'axial' : 'plan'); openStep('stepAxial'); }
   if (t !== 'link') S.linkPick = null;
+  if (t === 'vmerge' && prevTool !== 'vmerge') { if (!S.vga || countFilled() < 2) { toast('Isi ruang setiap lantai dulu (alat "Isi ruang"), lalu hubungkan tangga/lift antarlantai.', 'warn', 7000); S.tool = 'select'; } else { VM.pick = null; if (S.active !== 'vga') setActive('vga'); openStep('stepVGA'); } }
+  if (t !== 'vmerge' && typeof VM !== 'undefined') VM.pick = null;
   if (t === 'gate' && prevTool !== 'gate') { if (!S.seg) { toast('Gate dipasang pada peta Segmen. Buat peta segmen dulu (tahap 1 UPM).', 'warn', 7000); S.tool = 'select'; } else if (S.active !== 'seg' && S.active !== 'axial') setActive('seg'); }
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool));
   $('#hint').textContent = HINTS[S.tool] || '';
@@ -604,6 +609,8 @@ cv.addEventListener('pointerup', (e) => {
     case 'drawWall': case 'drawAxial': draftClick(); break;
     case 'drawPath': pathClick(); break;
     case 'link': linkClick(wx, wy); break;
+    case 'vmerge': vmClick(wx, wy); break;
+    case 'allline': alClick(wx, wy); break;
     case 'gate': gateClick(wx, wy); break;
   }
 });

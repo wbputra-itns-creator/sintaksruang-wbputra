@@ -209,7 +209,9 @@ function netMergeHintHTML() {
     ? `<p class="netok">✔ ${tr(`Tidak ada lagi titik semu yang bisa digabung dengan simpangan ini. Sisa ${fmtInt(M.total)} titik semu adalah belokan jalan yang tetap tersambung ujung ke ujung: bukan celah dan tidak perlu diperbaiki.`)}</p>` : '';
   const legend = `<p>${tr('Titik oranye = titik semu yang bisa digabung (saran). Belokan nyata tidak ditandai karena garisnya tetap tersambung.')}</p>`
     + `<label class="chk small"><input type="checkbox" id="netShowBends"${netShowBends() ? ' checked' : ''}> ${tr('Tampilkan juga belokan nyata (lingkaran abu-abu kecil)')}</label>`;
-  return `${none}<p>${head}</p>${legend}${body}${bend}`;
+  /* tombol langsung di kotak saran: centang "Gabungkan" sering tergulir ke luar layar panel (1.29.1) */
+  const now = !on && M.n > 0 ? `<p><button type="button" class="btn sm primary" id="netMergeNow">✔ ${tr('Centang & gabungkan sekarang')}</button></p>` : '';
+  return `${none}<p>${head}</p>${now}${legend}${body}${bend}`;
 }
 
 
@@ -730,6 +732,7 @@ function netInit() {
     NET.prev = null; netMergeProbe(); netRender(); requestDraw();
   });
   $('#netMergeHint').onclick = (e) => {
+    if (e.target.closest('#netMergeNow')) { const cb = $('#netFixMerge'); cb.checked = true; cb.onchange && cb.onchange(); netApply(); return; }
     const b = e.target.closest('button[data-eps]'); if (!b) return;
     const el = $('#netMergeEps'); el.value = fmtDec(+b.dataset.eps); el.dataset.user = '1';
     $('#netFixMerge').checked = true; el.disabled = false;

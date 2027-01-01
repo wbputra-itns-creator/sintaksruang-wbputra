@@ -183,10 +183,31 @@ Val.vgaMeasures = function (d, roots, tick) {
   const n = d.n, R = d.radius > 0 ? d.radius : Infinity, out = [];
   const depth = new Int32Array(n), mark = new Uint8Array(n), uni = new Uint8Array(n);
   const Wd = d.row ? d.W : 0, vis = d.row ? new Uint32Array(Wd) : null;
+  const st = d.merge ? new Uint8Array(n) : null;
   for (const s of roots) {
     depth.fill(-1); depth[s] = 0;
-    const q = [s], hist = [1];
-    if (d.row) {
+    let q = [s], hist = [1];
+    if (d.merge) {
+      // gabung titik antarlantai: port langsung VGAVisualGlobal depthmapX — daftar per langkah diproses dari
+      // belakang; 0 = belum, 1 = sudah masuk daftar, 2 = selesai. Pasangan sel yang diproses ikut memancarkan
+      // pada langkah yang sama lalu ditandai selesai tanpa dihitung.
+      st.fill(0); st[s] = 1; hist = [];
+      let lv = [s], L = 0;
+      while (lv.length) {
+        const nx = []; let cnt = 0;
+        for (let i = lv.length - 1; i >= 0; i--) {
+          const u = lv[i]; if (st[u] === 2) continue;
+          cnt++;
+          if (L < R) {
+            for (const v of d.nb(u)) if (st[v] === 0) { st[v] = 1; nx.push(v); }
+            st[u] = 2;
+            const p = d.merge[u];
+            if (p >= 0 && st[p] !== 2) { for (const v of d.nb(p)) if (st[v] === 0) { st[v] = 1; nx.push(v); } st[p] = 2; }
+          } else st[u] = 2;
+        }
+        hist[L] = cnt; lv = nx; L++;
+      }
+    } else if (d.row) {
       // BFS lapis demi lapis langsung pada baris bit graf (tanpa mengurai baris menjadi daftar)
       vis.fill(0); vis[s >>> 5] |= 1 << (s & 31);
       for (let h = 0; h < q.length; h++) {
@@ -244,6 +265,84 @@ Val.vgaMeasures = function (d, roots, tick) {
     }
     out.push(o);
     if (tick) tick();
+  }
+  return out;
+};
+
+/* ---------- VGA metrik & sudut (VGAMetric / VGAAngular depthmapX), ditulis ulang tanpa antrean prioritas:
+   setiap langkah memilih entri terbuka terkecil (kunci float, lalu piksel kolom·65536 + baris) dengan pencarian
+   linear. Aturan: sel memancar hanya bila kuncinya 0 atau sel itu "pojok" (di/dekat sel terhalang); entri
+   (kunci, piksel) yang sama tidak dimasukkan dua kali (std::set). d: { n, nb(u), gi, gj, corner, merge, s }.
+   Hasil per akar: { mspa, mspl, msld, mnc, mpd } (metrik) atau { amd, atd, anc } (sudut). ---------- */
+Val.vgaPath = function (d, roots, kind, radius, tick) {
+  const n = d.n, metric = kind === 'metric', R = radius > 0 ? radius : -1, f32 = Math.fround, out = [];
+  const dist = new Float64Array(n), cum = new Float64Array(n), done = new Uint8Array(n), lastKey = new Float64Array(n);
+  const turn = (a, b, c) => {
+    if (c < 0) return 0;
+    const ax = d.gi[a] - d.gi[b], ay = d.gj[a] - d.gj[b], bx = d.gi[b] - d.gi[c], by = d.gj[b] - d.gj[c];
+    return f32(Math.acos((ax * bx + ay * by) / (Math.sqrt(ax * ax + ay * ay) * Math.sqrt(bx * bx + by * by) + 1e-12)) / (Math.PI / 2));
+  };
+  for (const r of roots) {
+    dist.fill(metric ? -1 : 0); cum.fill(metric ? 0 : -1); done.fill(0); lastKey.fill(NaN);
+    if (!metric) cum[r] = 0;
+    const K = [], P = [], U = [], Ls = [];   // daftar entri terbuka
+    const add = (key, u, last) => { if (lastKey[u] === key) return; lastKey[u] = key; K.push(key); P.push(d.gi[u] * 65536 + d.gj[u]); U.push(u); Ls.push(last); };
+    const emit = (u, here, last) => {
+      if (!(here === 0 || d.corner[u])) return;
+      for (const v of d.nb(u)) {
+        if (done[v]) continue;
+        if (metric) {
+          const dx = d.gi[v] - d.gi[u], dy = d.gj[v] - d.gj[u], dd = Math.sqrt(dx * dx + dy * dy);
+          if (dist[v] === -1 || here + dd < dist[v]) { dist[v] = f32(here + f32(dd)); cum[v] = f32(cum[u] + turn(v, u, last)); add(dist[v], v, u); }
+        } else {
+          const a = turn(v, u, last);
+          if (cum[v] === -1 || f32(here + a) < cum[v]) { cum[v] = f32(cum[u] + a); add(cum[v], v, u); }
+        }
+      }
+    };
+    add(0, r, -1);
+    let td = 0, ta = 0, eu = 0, nodes = 0;
+    while (K.length) {
+      let m = 0;
+      for (let i = 1; i < K.length; i++) if (K[i] < K[m] || (K[i] === K[m] && P[i] < P[m])) m = i;
+      const here = K[m], u = U[m], last = Ls[m];
+      const e = K.length - 1; K[m] = K[e]; P[m] = P[e]; U[m] = U[e]; Ls[m] = Ls[e]; K.pop(); P.pop(); U.pop(); Ls.pop();
+      if (R !== -1 && (metric ? here * d.s > R : here > R)) break;
+      if (done[u]) continue;
+      emit(u, here, last); done[u] = 1;
+      if (metric) {
+        td = f32(td + f32(here * d.s)); ta = f32(ta + cum[u]);
+        const dx = d.gi[u] - d.gi[r], dy = d.gj[u] - d.gj[r]; eu = f32(eu + f32(d.s * Math.sqrt(dx * dx + dy * dy)));
+      } else ta = f32(ta + cum[u]);
+      nodes++;
+      const p = d.merge ? d.merge[u] : -1;
+      if (p >= 0 && !done[p]) { cum[p] = cum[u]; emit(p, here, -1); done[p] = 1; }
+    }
+    out.push(metric ? { id: r, mspa: f32(ta / nodes), mspl: f32(td / nodes), msld: f32(eu / nodes), mnc: nodes, mpd: f32(Math.max(0, f32(td - eu)) / nodes) }
+      : { id: r, amd: nodes > 0 ? f32(ta / nodes) : NaN, atd: ta, anc: nodes });
+    if (tick) tick();
+  }
+  return out;
+};
+/* Jarak jalan terpendek EKSAK pada graf visibilitas (boleh berbelok di sel mana pun), presisi ganda,
+   tanpa pasangan gabung. Untuk mengukur besar pendekatan "belok hanya di dekat dinding" depthmapX. */
+Val.vgaMetricExact = function (d, roots, radius) {
+  const n = d.n, out = [], dist = new Float64Array(n), done = new Uint8Array(n), R = radius > 0 ? radius : Infinity;
+  for (const r of roots) {
+    dist.fill(Infinity); done.fill(0); dist[r] = 0;
+    let td = 0, nodes = 0;
+    for (;;) {
+      let u = -1, best = Infinity;
+      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+      if (u < 0 || best * d.s > R) break;
+      done[u] = 1; td += best * d.s; nodes++;
+      for (const v of d.nb(u)) {
+        if (done[v]) continue;
+        const dx = d.gi[v] - d.gi[u], dy = d.gj[v] - d.gj[u], nd = best + Math.sqrt(dx * dx + dy * dy);
+        if (nd < dist[v]) dist[v] = nd;
+      }
+    }
+    out.push({ id: r, mspl: td / nodes, mnc: nodes });
   }
   return out;
 };
@@ -564,6 +663,127 @@ Val.segAngular = function (M, roots, radius, tick) {
 /* (2) jarak eksak per STATE (tanpa pembulatan/bin, setiap arah dijelajahi): sudut (x), topologis (0 di garis yang
    sama, 1 bila berganti garis) atau metrik (titik tengah ke titik tengah). Untuk membandingkan definisi depthmapX
    (bin, kunjungan sekali per segmen) dengan jarak terpendek matematis. */
+/* ---------- tulip "seperti depthmapX" lengkap (segmtulip.cpp): pohon satu jalur per akar, choice, ukuran berbobot.
+   Ditulis ulang tanpa antrean terurut: setiap langkah memindai keranjang aktif mencari m terkecil (seri: yang terakhir
+   dimasukkan), dan choice dihitung dari UKURAN SUBPOHON (aplikasi: penelusuran dari daun).
+   M: peta segmen aplikasi (outStart/outTo/outX/len), roots: semua akar yang ikut dijumlah ke choice,
+   W: bobot per segmen (Float32) atau null. Hasil: { per: [{id, nc, td, tw, twd}], ch, chw } (td/twd dalam satuan sudut). */
+Val.segTulipOfficial = function (M, roots, radius, rtype, bins, W, tick) {
+  const N = M.N, f32 = Math.fround, TB = Math.floor(bins / 2) + 1, conv = (TB - 1) * 0.5;
+  const len = Float64Array.from(M.len, v => f32(v)), Wf = W ? Float64Array.from(W, v => f32(v)) : null;
+  const S2 = 2 * N, edges = [];   // daftar keluar per state, urut nomor segmen tujuan
+  for (let st = 0; st < S2; st++) {
+    const l = []; for (let e = M.outStart[st]; e < M.outStart[st + 1]; e++) l.push([M.outTo[e], Math.floor(f32(f32(M.outX[e]) * TB) * 0.5)]);
+    l.sort((a, b) => (a[0] >> 1) - (b[0] >> 1)); edges.push(l);
+  }
+  const R = radius > 0 ? radius : Infinity, rB = rtype === 'angular' && isFinite(R) ? Math.floor(R * TB * 0.5) : R;
+  const ch = new Float64Array(N), chw = new Float64Array(N), per = [];
+  const reached = new Uint8Array(S2), dep = new Int32Array(S2), par = new Int32Array(S2), hasChild = new Uint8Array(S2);
+  for (const s of roots) {
+    reached.fill(0); par.fill(-1); hasChild.fill(0); dep.fill(0);
+    const bk = Array.from({ length: TB }, () => []);   // isi: [ref, dir, pref, pdir, sd, m, urutan masuk]
+    let seq = 0, open = 1, cur = 0, level = 0;
+    bk[0].push([s, 0, -1, 0, 0, f32(0.5 * len[s]), seq++]);
+    while (open > 0) {
+      while (!bk[cur].length) { level++; cur = (cur + 1) % TB; }
+      let bi = 0; const B = bk[cur];
+      for (let i = 1; i < B.length; i++) if (B[i][5] < B[bi][5] || (B[i][5] === B[bi][5] && B[i][6] > B[bi][6])) bi = i;
+      const it = B[bi]; B.splice(bi, 1); open--;
+      const [ref, dir, pref, pdir, sd, m] = it, me = 2 * ref + (dir === 1 ? 0 : 1);
+      if (reached[me]) continue;
+      if (pref !== -1) { reached[me] = 1; dep[me] = level; par[me] = 2 * pref + (pdir === 1 ? 0 : 1); hasChild[par[me]] = 1; }
+      else { reached[2 * ref] = 1; reached[2 * ref + 1] = 1; }
+      for (let side = 0; side < 2; side++) {
+        if ((side === 0 && dir === -1) || (side === 1 && dir === 1)) continue;
+        for (const [v, x] of edges[2 * ref + side]) {
+          if (reached[v]) continue;
+          const cref = v >> 1, sl = len[cref];
+          if (isFinite(R)) {
+            if (rtype === 'angular' && level + x > rB) continue;
+            if (rtype === 'metric' && m + sl * 0.5 > R) continue;
+            if (rtype === 'steps' && sd >= R) continue;
+          }
+          bk[(cur + x) % TB].push([cref, (v & 1) === 0 ? 1 : -1, ref, side === 0 ? 1 : -1, sd + 1, f32(m + sl), seq++]);
+          open++;
+        }
+      }
+    }
+    let nc = 0, td = 0, tw = 0, twd = 0;
+    const chosen = new Int32Array(N).fill(-1);
+    for (let j = 0; j < N; j++) {
+      const a = reached[2 * j], b = reached[2 * j + 1]; if (!a && !b) continue;
+      const st = a && b ? (dep[2 * j] < dep[2 * j + 1] ? 2 * j : 2 * j + 1) : (a ? 2 * j : 2 * j + 1);
+      chosen[j] = st; nc++; td += dep[st];
+      if (Wf) { tw += Wf[j]; twd += dep[st] * Wf[j]; }
+    }
+    // choice: T = rantai induk dari setiap state terpilih yang tidak punya anak (selain akar), berhenti sebelum akar
+    const inT = new Uint8Array(S2), Tlist = [];
+    for (let j = 0; j < N; j++) {
+      const st = chosen[j]; if (st < 0 || j === s || hasChild[st]) continue;
+      for (let k = st; k >= 0 && (k >> 1) !== s && !inT[k]; k = par[k]) { inT[k] = 1; Tlist.push(k); }
+    }
+    const below = new Float64Array(S2), wbelow = new Float64Array(S2), rootGets = new Float64Array(S2), ws = Wf ? Wf[s] : 0;
+    for (const k of Tlist) {   // tambahkan k ke setiap leluhurnya di T; leluhur teratas menunjuk state akar
+      let a = par[k];
+      while (a >= 0 && inT[a]) { below[a] += 1; if (Wf) wbelow[a] += Wf[k >> 1] * ws; a = par[a]; }
+      if (Wf && a >= 0) rootGets[a] += Wf[k >> 1] * ws / 2;
+    }
+    for (const k of Tlist) { ch[k >> 1] += below[k]; if (Wf) chw[k >> 1] += wbelow[k] + Wf[k >> 1] * ws / 2; }
+    if (Wf) for (let k = 0; k < S2; k++) if (rootGets[k]) chw[k >> 1] += rootGets[k];
+    per.push({ id: s, nc, td: td / conv, tw, twd: twd / conv });
+    if (tick) tick();
+  }
+  return { per, ch, chw };
+};
+/* ---------- analisis segmen topologis / metrik depthmapX (segmtopological.cpp, segmmetric.cpp), ditulis ulang.
+   Keranjang: 2 (topologis) atau 512 (metrik, berdasar panjang); keranjang diambil dari belakang (LIFO).
+   Choice: saat segmen c pertama kali terlihat dari akar dengan c > akar, setiap segmen di rantai prev dari c
+   mendapat +1 (dan +panjang akar × panjang c untuk [SLW]). Hasil per akar + choice dijumlah atas roots. */
+Val.segTopoMet = function (M, roots, radius, metric, tick) {
+  const N = M.N, f32 = Math.fround, len = Float64Array.from(M.len, v => f32(v)), axr = M.parent;
+  const nbr = [];   // tetangga per segmen: sisi belakang lalu depan, masing-masing urut nomor segmen
+  for (let j = 0; j < N; j++) {
+    const l = [];
+    for (const side of [1, 0]) { const t = []; for (let e = M.outStart[2 * j + side]; e < M.outStart[2 * j + side + 1]; e++) t.push(M.outTo[e] >> 1); t.sort((a, b) => a - b); l.push(...t); }
+    nbr.push(l);
+  }
+  let mx = 0; for (let i = 0; i < N; i++) if (len[i] > mx) mx = len[i];
+  const maxseg = f32(mx), nb = metric ? 512 : 2, R = radius > 0 ? radius : -1, NEVER = 4294967295;
+  const ch = new Float64Array(N), chw = new Float64Array(N), per = [];
+  const prev = new Int32Array(N), dist = new Float64Array(N), done = new Uint8Array(N), seen = new Float64Array(N);
+  for (const s of roots) {
+    seen.fill(NEVER); done.fill(0);
+    const bins = Array.from({ length: nb }, () => []);
+    let bin = 0, depth = 0, open = 1;
+    const rl = len[s];
+    bins[0].push(s); prev[s] = -1; dist[s] = rl * 0.5;
+    let tot = 0, wt = 0, wtd = 0, tsd = 0, tmd = 0;
+    while (open) {
+      while (!bins[bin].length) { bin = (bin + 1) % nb; depth++; }
+      const h = bins[bin].pop(); open--;
+      if (done[h]) continue;
+      done[h] = 1;
+      const L = len[h];
+      tsd += depth; tmd += dist[h] - L * 0.5; wt += L; wtd += metric ? L * (dist[h] - L * 0.5) : L * depth; tot++;
+      for (const c of nbr[h]) {
+        if (!(seen[c] > depth) || c === s) continue;
+        const already = seen[c] !== NEVER, lc = len[c];
+        prev[c] = h; dist[c] = dist[h] + lc; done[c] = 0; seen[c] = depth;
+        if (!(R > 0) || dist[h] + lc < R) {
+          open++;
+          if (metric) bins[(bin + Math.floor(0.5 + f32(f32(511 * lc) / maxseg))) % 512].push(c);
+          else if (axr[h] === axr[c]) bins[bin].push(c);
+          else { bins[(bin + 1) % 2].push(c); seen[c] = depth + 1; }
+        }
+        if (c > s && !already) for (let x = c; x !== -1; x = prev[x]) { ch[x] += 1; chw[x] += rl * lc; }
+      }
+    }
+    per.push({ id: s, md: (metric ? tmd : tsd) / (tot - 1), td: metric ? tmd : tsd, wmd: wtd / (wt - rl), total: tot, wtotal: wt });
+    if (tick) tick();
+  }
+  return { per, ch, chw };
+};
+
 Val.segExact = function (M, roots, kind, tick) {
   const N = M.N, dist = new Float64Array(2 * N), done = new Uint8Array(2 * N), out = [];
   const cost = (e, u, v) => kind === 'angular' ? M.outX[e] : kind === 'topological' ? (M.parent[u >> 1] === M.parent[v >> 1] ? 0 : 1) : 0.5 * (M.len[u >> 1] + M.len[v >> 1]);
@@ -630,6 +850,99 @@ Val.segChoiceExact = function (M, bins, tick) {
 };
 
 /* ---------- J-graph: (1) BFS antarruang + rumus ---------- */
+/* ---------- convex map: d = { w, h, s, x0, y0, filled, label, k, walls, edges } ----------
+   (1) setiap sel terisi tepat satu ruang; (2) kecembungan = jumlah sel ÷ luas selubung (gift wrapping / Jarvis
+   pada titik sudut sel, luas shoelace — algoritma berbeda dari aplikasi); (3) setiap ruang utuh (BFS 8-tetangga);
+   (4) hubungan antarruang dihitung ulang: dua ruang berhubungan bila ada pasangan sel bertetangga (8 arah) di
+   kedua ruang yang ruas pusat–pusatnya tidak memotong dinding (uji garis pandang langsung, Val.losBlocked). */
+Val.convexCheck = function (d) {
+  const { w, h, s, x0, y0, label, k } = d, cells = Array.from({ length: k }, () => []);
+  let unl = 0;
+  for (let c = 0; c < w * h; c++) { if (!d.filled[c]) continue; const l = label[c]; if (!(l >= 0 && l < k)) unl++; else cells[l].push(c); }
+  const conv = cells.map(C => {
+    if (!C.length) return NaN;
+    const key = new Set(), P = [];
+    for (const c of C) { const i = c % w, j = (c / w) | 0; for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) { const q = a + ',' + b; if (!key.has(q)) { key.add(q); P.push([a, b]); } } }
+    let st = 0; for (let i = 1; i < P.length; i++) if (P[i][0] < P[st][0] || (P[i][0] === P[st][0] && P[i][1] < P[st][1])) st = i;
+    const H = []; let p = st;
+    do {
+      H.push(P[p]); let q = (p + 1) % P.length;
+      for (let r = 0; r < P.length; r++) {
+        const cr = (P[q][0] - P[p][0]) * (P[r][1] - P[p][1]) - (P[q][1] - P[p][1]) * (P[r][0] - P[p][0]);
+        const far = (P[r][0] - P[p][0]) ** 2 + (P[r][1] - P[p][1]) ** 2 > (P[q][0] - P[p][0]) ** 2 + (P[q][1] - P[p][1]) ** 2;
+        if (cr < 0 || (cr === 0 && far)) q = r;
+      }
+      p = q;
+    } while (p !== st && H.length <= P.length);
+    let A = 0; for (let i = 0; i < H.length; i++) { const q = H[(i + 1) % H.length]; A += H[i][0] * q[1] - q[0] * H[i][1]; }
+    return C.length / (Math.abs(A) / 2);
+  });
+  const I = Val.wallIndex(d.walls, 1e-7 * s), cx = c => x0 + ((c % w) + 0.5) * s, cy = c => y0 + (((c / w) | 0) + 0.5) * s;
+  const open = (a, b) => !Val.losBlocked(I, cx(a), cy(a), cx(b), cy(b));
+  const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  let split = 0;
+  for (let r = 0; r < k; r++) {
+    const C = cells[r]; if (!C.length) continue;
+    const seen = new Set([C[0]]), q = [C[0]];
+    for (let t = 0; t < q.length; t++) {
+      const c = q[t], i = c % w, j = (c / w) | 0;
+      for (const [di, dj] of N8) { const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue; const nc = nj * w + ni; if (label[nc] === r && !seen.has(nc) && open(c, nc)) { seen.add(nc); q.push(nc); } }
+    }
+    if (seen.size < C.length) split++;
+  }
+  const E = new Set();
+  for (let c = 0; c < w * h; c++) {
+    const a = label[c]; if (!(a >= 0) || !d.filled[c]) continue;
+    const i = c % w, j = (c / w) | 0;
+    for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
+      const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
+      const nc = nj * w + ni, b = label[nc]; if (!(b >= 0) || b === a) continue;
+      if (open(c, nc)) E.add(Math.min(a, b) + '|' + Math.max(a, b));
+    }
+  }
+  const A = new Set(d.edges.map(e => Math.min(e.a, e.b) + '|' + Math.max(e.a, e.b)));
+  const onlyApp = [...A].filter(x => !E.has(x)), onlyVal = [...E].filter(x => !A.has(x));
+  return { conv, unlabeled: unl, split, edgesVal: E.size, edgesApp: A.size, onlyApp, onlyVal };
+};
+
+/* ---------- all-line / fewest-line map (sifat peta, Turner, Penn & Hillier 2005) ----------
+   d = { lines, vertices [[x,y]], walls (ruas), subsets, minimal, conn (hubungan aplikasi) }. */
+Val.allLineCheck = function (d) {
+  const L = d.lines, n = L.length >> 2, g = i => [L[4 * i], L[4 * i + 1], L[4 * i + 2], L[4 * i + 3]];
+  const W = d.walls, nw = W.length >> 2;
+  let fewCorners = 0, crossing = 0, dups = 0, connDiff = 0, notSub = 0;
+  for (let i = 0; i < n; i++) {
+    const [ax, ay, bx, by] = g(i), len = Math.hypot(bx - ax, by - ay), tol = 1e-7 * Math.max(1, len);
+    let c = 0;
+    for (const [x, y] of d.vertices) { const t = ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (len * len); if (t < -1e-9 || t > 1 + 1e-9) continue; if (Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / len <= tol) c++; }
+    if (c < 2) fewCorners++;
+    // perpotongan sejati (kedua ruas saling melintasi di bagian dalam)
+    for (let k = 0; k < nw; k++) {
+      const cx = W[4 * k], cy = W[4 * k + 1], dx = W[4 * k + 2], dy = W[4 * k + 3];
+      const o = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+      const e = 1e-9 * Math.max(1, len) * Math.max(1, Math.hypot(dx - cx, dy - cy));
+      const o1 = o(ax, ay, bx, by, cx, cy), o2 = o(ax, ay, bx, by, dx, dy), o3 = o(cx, cy, dx, dy, ax, ay), o4 = o(cx, cy, dx, dy, bx, by);
+      if (((o1 > e && o2 < -e) || (o1 < -e && o2 > e)) && ((o3 > e && o4 < -e) || (o3 < -e && o4 > e))) { crossing++; break; }
+    }
+  }
+  const key = (a) => { const p = a[0] < a[2] || (a[0] === a[2] && a[1] <= a[3]) ? a : [a[2], a[3], a[0], a[1]]; return p.map(v => v.toFixed(9)).join(','); };
+  const keys = new Map(); for (let i = 0; i < n; i++) { const k = key(g(i)); if (keys.has(k)) dups++; else keys.set(k, i); }
+  // hubungan: jarak terdekat dua ruas ≤ toleransi kecil
+  const close = (a, b) => Val.segDist(a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]) <= 1e-9 * Math.max(1, Math.hypot(a[2] - a[0], a[3] - a[1]), Math.hypot(b[2] - b[0], b[3] - b[1]));
+  for (let i = 0; i < n; i++) {
+    const mine = new Set(d.conn[i]);
+    for (let j = 0; j < n; j++) { if (j === i) continue; if (close(g(i), g(j)) !== mine.has(j)) connDiff++; }
+  }
+  const sub = (F) => { const m = F.length >> 2, ids = []; for (let i = 0; i < m; i++) { const k = key([F[4 * i], F[4 * i + 1], F[4 * i + 2], F[4 * i + 3]]); if (!keys.has(k)) notSub++; else ids.push(keys.get(k)); } return ids; };
+  const comps = (ids) => {
+    const par = new Map(ids.map(i => [i, i])), find = x => { while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+    for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) if (close(g(ids[a]), g(ids[b]))) { const ra = find(ids[a]), rb = find(ids[b]); if (ra !== rb) par.set(ra, rb); }
+    return new Set(ids.map(find)).size;
+  };
+  const idsS = sub(d.subsets), idsM = sub(d.minimal);
+  return { n, fewCorners, crossing, dups, connDiff, notSub, compAll: comps(Array.from({ length: n }, (_, i) => i)), compS: comps(idsS), compM: comps(idsM), nS: idsS.length, nM: idsM.length };
+};
+
 Val.jgraph = function (k, edges, root) {
   const nb = Array.from({ length: k }, () => []);
   for (const e of edges) { nb[e.a].push(e.b); nb[e.b].push(e.a); }

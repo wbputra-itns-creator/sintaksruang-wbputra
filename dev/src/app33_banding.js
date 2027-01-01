@@ -162,7 +162,7 @@ function bdWarnings() {
   if (S1.length > 1) W.push(XL(`Ukuran sel berbeda (${S1.map(s => fmt(s)).join('; ')}). Connectivity, Control, dan Through Vision tidak bisa dibandingkan langsung.`, `Cell sizes differ (${S1.map(s => fmt(s)).join('; ')}). Connectivity, Control and Through Vision are not directly comparable.`));
   if (R1.length > 1) W.push(XL(`Radius VGA berbeda (${R1.join('; ')}).`, `VGA radii differ (${R1.join('; ')}).`));
   if (U.length > 1) W.push(XL('Satuan denah berbeda, jadi skala gambarnya tidak sama.', 'Plan units differ, so the drawing scales are not the same.'));
-  for (const v of L) if (v.jg) { const c = v.jg.rooms.filter((r, i) => bdNum(v.jg.convex[i]) < 0.93).map(r => r.name); if (c.length) W.push(XL(`Denah ${v.name}: ruang ${c.join(', ')} belum cembung. Untuk convex map yang ketat, pisahkan dengan "Pisahkan ruang".`, `Plan ${v.name}: space ${c.join(', ')} is not convex. For a strict convex map, divide it with "Split room".`)); }
+  for (const v of L) if (v.jg) { const c = v.jg.rooms.filter((r, i) => bdNum(v.jg.convex[i]) < 0.93).map(r => r.name); if (c.length) W.push(XL(`Denah ${v.name}: ruang ${c.join(', ')} belum cembung. Untuk convex map yang ketat, centang "Ruang konveks" di panel J-graph atau pisahkan dengan "Pisahkan ruang".`, `Plan ${v.name}: space ${c.join(', ')} is not convex. For a strict convex map, tick "Convex spaces" in the J-graph panel or divide it with "Split room".`)); }
   return W;
 }
 /** Lembar sebagai SVG. { noParams: true } = tanpa baris parameter di bawah. */

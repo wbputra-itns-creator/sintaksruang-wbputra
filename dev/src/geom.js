@@ -370,6 +370,140 @@ Geo.detectRooms = function (g, blocked, filled, walls, doorW, splits) {
   return { label: lab, rooms: out, edges, k, doorW, clear };
 };
 
+/* ---------- CONVEX MAP OTOMATIS (sejak 1.29.0) ----------
+   Hillier & Hanson (1984, The Social Logic of Space, bab 3): convex map = ruang cembung "paling sedikit dan paling
+   gemuk" (fewest and fattest) yang menutup seluruh ruang. Mencari yang benar-benar minimal adalah masalah sulit
+   (NP-hard), jadi aplikasi memakai heuristik yang bisa diperiksa:
+   1. Setiap ruang hasil Geo.detectRooms diuji kecembungannya = luas sel ÷ luas selubung cembung kotak-kotak sel.
+      Ruang dengan kecembungan ≥ tau (bawaan 0,93) diterima apa adanya.
+   2. Bila belum cembung, kandidat potongan = perpanjangan tepi grid dari setiap SUDUT CEKUNG (titik grid yang
+      dikelilingi tepat 3 dari 4 sel ruang itu), ke dua arah menjauhi sel yang hilang, sampai keluar dari ruang.
+   3. Setiap kandidat membagi ruang menjadi bagian-bagian (BFS sel; langkah tidak boleh menembus dinding atau
+      memotong garis potong). Kandidat terbaik = yang menghasilkan bagian CEMBUNG (≥ tau) paling luas ("paling
+      gemuk dulu"); seri → kecembungan bagian terkecil yang lebih tinggi → bagian lebih sedikit. Bagian di bawah
+      minCells sel ditolak (tidak membuat irisan tipis).
+   4. Diulang pada setiap bagian sampai semua cembung atau tidak ada kandidat.
+   Dua sisi garis potong tetap berhubungan (tidak ada dinding di sana), sama seperti "Pisahkan ruang" manual.
+   R0 = hasil Geo.detectRooms. Hasil: objek berbentuk sama + cuts [[x1,y1,x2,y2]], conv (kecembungan per ruang). */
+Geo.cellsConvexity = function (g, cells) {
+  // selubung cembung titik sudut sel (rantai monoton), luas sel ÷ luas selubung
+  const w = g.w, P = [], rows = new Map();
+  for (const c of cells) { const i = c % w, j = (c / w) | 0; const r = rows.get(j); if (!r) rows.set(j, [i, i + 1]); else { if (i < r[0]) r[0] = i; if (i + 1 > r[1]) r[1] = i + 1; } }
+  for (const [j, [l, r]] of rows) P.push([l, j], [l, j + 1], [r, j], [r, j + 1]);
+  if (P.length < 3) return NaN;
+  P.sort((u, v) => u[0] - v[0] || u[1] - v[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = L => { const o = []; for (const q of L) { while (o.length > 1 && cr(o[o.length - 2], o[o.length - 1], q) <= 0) o.pop(); o.push(q); } o.pop(); return o; };
+  const H = half(P).concat(half(P.slice().reverse()));
+  let A = 0; for (let i = 0; i < H.length; i++) { const q = H[(i + 1) % H.length]; A += H[i][0] * q[1] - q[0] * H[i][1]; }
+  return cells.length / (Math.abs(A) / 2);
+};
+Geo.convexPartition = function (g, blocked, R0, opt) {
+  opt = opt || {};
+  const { w, h, x0, y0, s } = g, tau = opt.tau || 0.93, minCells = Math.max(2, opt.minCells || 4), maxCuts = opt.maxCuts || 400;
+  const cut = Geo.linkBlocked(g, blocked), lab0 = R0.label;
+  const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const cuts = [], parts = [];
+  // pisahkan sekumpulan sel dengan garis potong (dan dinding): komponen terhubung
+  const comps = (cells, seg) => {
+    const inP = new Map(); cells.forEach((c, i) => inP.set(c, i));
+    const sp = seg ? Geo.splitCut(g, [seg]) : null, mark = new Int8Array(cells.length).fill(-1), out = [];
+    for (let i = 0; i < cells.length; i++) {
+      if (mark[i] >= 0) continue;
+      const comp = [cells[i]], id = out.length; mark[i] = id;
+      for (let t = 0; t < comp.length; t++) {
+        const c = comp[t], ci = c % w, cj = (c / w) | 0;
+        for (const [di, dj] of N8) {
+          const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
+          const nc = nj * w + ni, k = inP.get(nc); if (k === undefined || mark[k] >= 0) continue;
+          if (cut(c, nc) || (sp && sp(c, nc))) continue;
+          mark[k] = id; comp.push(nc);
+        }
+      }
+      out.push(comp);
+    }
+    return out;
+  };
+  // kandidat potongan dari sudut cekung
+  const candidates = (cells) => {
+    const set = new Set(cells), inn = (i, j) => i >= 0 && j >= 0 && i < w && j < h && set.has(j * w + i), out = [], seen = new Set();
+    for (const c of cells) {
+      const ci = c % w, cj = (c / w) | 0;
+      for (const [vi, vj] of [[ci, cj], [ci + 1, cj], [ci, cj + 1], [ci + 1, cj + 1]]) {
+        const key = vi + ',' + vj; if (seen.has(key)) continue; seen.add(key);
+        const q = [inn(vi - 1, vj - 1), inn(vi, vj - 1), inn(vi - 1, vj), inn(vi, vj)];   // kiri-bawah, kanan-bawah, kiri-atas, kanan-atas
+        if (q.filter(Boolean).length !== 3) continue;
+        const miss = q.indexOf(false), mx = (miss === 1 || miss === 3) ? 1 : -1, my = miss >= 2 ? 1 : -1;
+        // mendatar: menjauhi sisi x sel yang hilang, di sepanjang garis y = vj
+        { let x = vi; const dx = -mx; for (;;) { const cx0 = dx > 0 ? x : x - 1; if (!inn(cx0, vj - 1) || !inn(cx0, vj)) break; x += dx; }
+          if (x !== vi) out.push([vi, vj, x, vj]); }
+        { let y = vj; const dy = -my; for (;;) { const cy0 = dy > 0 ? y : y - 1; if (!inn(vi - 1, cy0) || !inn(vi, cy0)) break; y += dy; }
+          if (y !== vj) out.push([vi, vj, vi, y]); }
+      }
+    }
+    return out;
+  };
+  const toWorld = (a) => { const e = 1e-3 * s, dx = Math.sign(a[2] - a[0]), dy = Math.sign(a[3] - a[1]);
+    return [[x0 + a[0] * s - dx * e, y0 + a[1] * s - dy * e], [x0 + a[2] * s + dx * e, y0 + a[3] * s + dy * e]]; };
+  const k0 = R0.k, byRoom = Array.from({ length: k0 }, () => []);
+  for (let c = 0; c < lab0.length; c++) if (lab0[c] >= 0) byRoom[lab0[c]].push(c);
+  for (let r = 0; r < k0; r++) {
+    const stack = [byRoom[r]];
+    while (stack.length) {
+      const P = stack.pop(), conv = Geo.cellsConvexity(g, P);
+      if (!(conv < tau) || P.length < 2 * minCells || cuts.length >= maxCuts) { parts.push({ cells: P, room: r, conv }); continue; }
+      let best = null;
+      for (const cd of candidates(P)) {
+        const seg = toWorld(cd), sub = comps(P, seg);
+        if (sub.length < 2 || sub.some(q => q.length < minCells)) continue;
+        const cv = sub.map(q => Geo.cellsConvexity(g, q));
+        const fat = Math.max(0, ...sub.map((q, i) => (cv[i] >= tau ? q.length : 0))), mn = Math.min(...cv);
+        const sc = [fat, mn, -sub.length];
+        if (!best || sc[0] > best.sc[0] || (sc[0] === best.sc[0] && (sc[1] > best.sc[1] + 1e-12 || (Math.abs(sc[1] - best.sc[1]) <= 1e-12 && sc[2] > best.sc[2])))) best = { sc, seg, sub, cd };
+      }
+      if (!best) { parts.push({ cells: P, room: r, conv }); continue; }
+      cuts.push([best.seg[0][0], best.seg[0][1], best.seg[1][0], best.seg[1][1]]);
+      for (const q of best.sub) stack.push(q);
+    }
+  }
+  // label baru, ringkasan, hubungan (aturan sama dengan Geo.detectRooms langkah 5)
+  const cx = (c) => x0 + ((c % w) + 0.5) * s, cy = (c) => y0 + (((c / w) | 0) + 0.5) * s;
+  const k = parts.length, lab = new Int32Array(lab0.length).fill(-1), clear = R0.clear;
+  const segAll = cuts.map(c => [[c[0], c[1]], [c[2], c[3]]]);
+  parts.forEach((p, i) => { for (const c of p.cells) lab[c] = i; });
+  const rooms = parts.map((p, i) => {
+    let sx = 0, sy = 0, best = -Infinity, lc = p.cells[0];
+    for (const c of p.cells) {
+      sx += cx(c); sy += cy(c);
+      let cl = clear ? clear[c] : 0;
+      for (const [a, b] of segAll) { const dd = ptSegDist(cx(c), cy(c), a[0], a[1], b[0], b[1])[0]; if (dd < cl) cl = dd; }
+      if (cl > best) { best = cl; lc = c; }
+    }
+    return { cells: p.cells.length, area: p.cells.length * s * s, cx: sx / p.cells.length, cy: sy / p.cells.length, lx: cx(lc), ly: cy(lc), conv: p.conv, room0: p.room };
+  });
+  // penomoran: atas → bawah, kiri → kanan (titik label), sama seperti detectRooms
+  const order = rooms.map((_, i) => i).sort((a, b) => { const ya = rooms[a].ly, yb = rooms[b].ly; if (Math.abs(ya - yb) > s / 2) return yb - ya; return rooms[a].lx - rooms[b].lx; });
+  const remap = new Int32Array(k); order.forEach((old, i) => { remap[old] = i; });
+  for (let c = 0; c < lab.length; c++) if (lab[c] >= 0) lab[c] = remap[lab[c]];
+  const out = order.map((old, i) => Object.assign({ id: i }, rooms[old]));
+  const em = new Map();
+  for (let c = 0; c < lab.length; c++) {
+    const a = lab[c]; if (a < 0) continue;
+    const i = c % w, j = (c / w) | 0;
+    for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
+      const nc = nj * w + ni, b = lab[nc];
+      if (b < 0 || b === a || cut(c, nc)) continue;
+      const key = a < b ? a * k + b : b * k + a;
+      let e = em.get(key); if (!e) em.set(key, e = [Math.min(a, b), Math.max(a, b), 0, 0]);
+      e[2]++; if (!di || !dj) e[3]++;
+    }
+  }
+  const edges = Array.from(em.values()).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(e => ({ a: e[0], b: e[1], links: e[2], width: e[3] * s }));
+  return { label: lab, rooms: out, edges, k, doorW: R0.doorW, clear, cuts, tau, minCells, convex: true, rooms0: k0 };
+};
+
 /* ---------- ukuran J-graph (Hillier & Hanson, 1984; Hillier, 1996) ----------
    k ruang, sisi = hubungan; root = ruang nomor 1 yang dipilih pengguna.
    Per ruang i: Depth dari root (langkah), Connectivity = jumlah tetangga, TD = Σ jarak langkah ke semua
@@ -660,6 +794,8 @@ Geo.buildSegmentMap = function (lines, opt) {
     const len = Math.hypot(bx - ax, by - ay);
     if (len <= jt) continue;
     const tp = params[i].slice().sort((a, b) => a - b);
+    // depthmapX makeSegmentMap: garis tanpa sambungan tidak menghasilkan segmen (dipakai all-line map)
+    if (opt.dropIsolated && !tp.length) continue;
     const ts = [0];
     for (const t of tp) if ((t - ts[ts.length - 1]) * len > jt) ts.push(t);
     if ((1 - ts[ts.length - 1]) * len > jt) ts.push(1); else ts[ts.length - 1] = 1;
