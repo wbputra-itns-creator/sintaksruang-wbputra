@@ -1807,17 +1807,17 @@ async def sc_validasi(b, t):
     t.check(cards[:2] == ['234 / 234', '253 / 253'], f'kartu axial/segmen tidak 100 %: {cards}')
     # uji ulang keempat uji (denah sekarang diganti → dialog konfirmasi)
     await page.click('[data-vbrun=all]'); await ask_ok(page, 300)
-    await page.wait_for_function("VB.live && VB.live.res.length === 4 && !document.querySelector('#helpModal').hidden", timeout=120000)
+    await page.wait_for_function("VB.live && VB.live.res.length === 7 && !document.querySelector('#helpModal').hidden", timeout=240000)
     asks = await page.evaluate("document.querySelector('#askModal').hidden")
     t.check(asks, 'ada dialog tak terduga selama uji ulang')
     r = await page.evaluate("VB.live.res.map(x => [x.id, x.err || '', x.res ? x.res.matched : 0, x.res ? x.res.cols.filter(c => c.same === c.n).length : 0, x.res ? x.res.cols.length : 0, x.res ? x.res.cols.filter(c => c.same !== c.n).map(c => c.col).join('|') : ''])")
-    exp = {'ax': (25, 34, 34), 's1024': (107, 16, 16), 's8': (107, 12, 12), 'vga': (876, 14, 21)}
+    exp = {'ax': (25, 34, 34), 's1024': (107, 16, 16), 's8': (107, 12, 12), 'vga': (876, 14, 21), 'vmet': (876, 8, 8), 'vlantai': (532, 21, 21), 'allline': (11, 2, 2)}
     for id_, err, m, full, n, diff in r:
         t.check(not err, f'uji {id_} galat: {err}')
         t.check((m, full, n) == exp[id_], f'uji {id_}: cocok {m}, kolom identik {full}/{n}, harap {exp[id_]}')
         if id_ == 'vga': t.check(all(c.startswith('Isovist') for c in diff.split('|')), f'VGA: kolom non-isovist berbeda: {diff}')
     verd = await page.evaluate("[...document.querySelectorAll('.vb-live summary .vb-ok, .vb-live summary .vb-mid, .vb-live summary .vb-bad')].map(e => e.className)")
-    t.check(verd == ['vb-ok', 'vb-ok', 'vb-ok', 'vb-mid'], f'putusan uji ulang: {verd}')
+    t.check(verd == ['vb-ok', 'vb-ok', 'vb-ok', 'vb-mid', 'vb-ok', 'vb-ok', 'vb-ok'], f'putusan uji ulang: {verd}')
     t.check(await page.evaluate("netGuard.toString().includes('netAutoOn')"), 'pemeriksa jaringan tidak dikembalikan setelah uji')
     # unduh hasil uji ulang + tabel per kolom
     await page.click('[data-vbcsv=live]'); await page.click('[data-vbcsv=table]')
@@ -2117,6 +2117,14 @@ async def sc_netmerge(b, t):
     await page.click('#netFixMerge'); await page.wait_for_timeout(150)
     r = await page.evaluate("[$('#netFixMerge').checked, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).length, NET.mp && NET.mp.n]")
     t.check(r == [False, 0, 4], f'kembali sesudah batalkan perapian {r}')
+    # 1.29.1: tombol "Centang & gabungkan sekarang" di kotak saran (centang sering tergulir ke luar panel)
+    t.check(await page.is_visible('#netMergeNow'), 'tombol gabungkan sekarang tidak tampil di kotak saran')
+    await page.click('#netMergeNow'); await page.wait_for_timeout(400)
+    r = await page.evaluate("[$('#netFixMerge').checked, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).length, S.undo.length && S.undo[S.undo.length - 1].type, !!document.querySelector('#netMergeNow')]")
+    t.check(r[0] is True and r[1] >= 1 and r[2] == 'netfix' and not r[3], f'tombol gabungkan sekarang tidak menggabung {r}')
+    await page.click('#netUndo'); await page.wait_for_timeout(300)
+    await page.click('#netFixMerge'); await page.wait_for_timeout(150)
+    t.check(await page.evaluate("[$('#netFixMerge').checked, S.layers.filter(l => / \\(rapi\\)$/.test(l.name)).length]") == [False, 0], 'tidak kembali sesudah batalkan perapian (tombol)')
     # ubah simpangan kelas pejalan → 5 m: titik pejalan ikut digabung, disimpan di perangkat
     await page.fill('#netMergeHint input[data-cls="pejalan"]', '5'); await page.press('#netMergeHint input[data-cls="pejalan"]', 'Enter')
     await page.evaluate("$('#netMergeHint input[data-cls=\"pejalan\"]') && $('#netMergeHint input[data-cls=\"pejalan\"]').dispatchEvent(new Event('change', { bubbles: true }))")
@@ -2613,7 +2621,246 @@ async def sc_banding(b, t):
     t.fail += page.errs; await page.close()
 
 
-SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
+
+async def sc_fastvga(b, t):
+    """1.29: graf visibilitas dengan penyisihan dinding + kernel WebAssembly = cara lama (sr_fast=off), semua kolom VGA."""
+    page = await new_page(b)
+    await page.evaluate("""(() => {
+      let a = 11; const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+      const w = [0, 0, 260, 0, 260, 0, 260, 260, 260, 260, 0, 260, 0, 260, 0, 0];
+      for (let bx = 12; bx + 50 <= 260; bx += 62) for (let by = 12; by + 50 <= 260; by += 62)
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+          if (r() < 0.2) continue;
+          const m = 1 + r() * 2, x0 = bx + i * 50 / 3 + m, y0 = by + j * 50 / 3 + m, x1 = bx + (i + 1) * 50 / 3 - m, y1 = by + (j + 1) * 50 / 3 - m;
+          w.push(x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0);
+        }
+      addLayer('KOTA_UJI', new Float64Array(w), 'wall'); refreshAll(); zoomFit && zoomFit();
+    })()""")
+    await page.wait_for_timeout(300)
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '2'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(6, 6)'); await page.wait_for_timeout(600)
+    await page.check('#vgaGlobal'); await page.check('#vgaLocal')
+    if await page.evaluate("!!document.querySelector('#vgaIso')"): await page.uncheck('#vgaIso')
+    async def run(slow):
+        await page.evaluate("localStorage.setItem('sr_fast', '%s'); S.vga.matrix = null; S.vga.wmem = null" % ('off' if slow else 'on'))
+        t0 = await page.evaluate('performance.now()')
+        await page.evaluate('setTimeout(runVGA, 0)'); await page.wait_for_timeout(400)
+        if await page.evaluate("!!document.querySelector('#askModal:not([hidden])')"): await page.click('#askBtns .btn.primary')
+        await idle(page)
+        dt = (await page.evaluate('performance.now()') - t0) / 1000
+        info = await page.evaluate("({ n: S.vga.n, wmem: !!S.vga.wmem, iso: self.crossOriginIsolated === true })")
+        vals = await page.evaluate("""(() => { const o = {}; for (const k of S.vga.attrNames) { const a = S.vga.attrs.get(k); if (a) o[k] = Array.from(a, v => Number.isNaN(v) ? 'NaN' : v); } return o; })()""")
+        return dt, info, vals
+    tf, inf, vf = await run(False)
+    ts, ins, vs = await run(True)
+    await page.evaluate("localStorage.removeItem('sr_fast')")
+    t.check(inf['n'] > 3000, f"sel terlalu sedikit {inf['n']}")
+    t.check(sorted(vf.keys()) == sorted(vs.keys()) and len(vf) >= 12, f'kolom berbeda {sorted(vf)} vs {sorted(vs)}')
+    bad = [k for k in vf if vf[k] != vs.get(k)]
+    t.check(not bad, f'nilai berbeda antara cepat dan cara lama: {bad[:5]}')
+    if inf['iso']: t.check(inf['wmem'], 'memori WebAssembly bersama tidak dipakai padahal crossOriginIsolated')
+    t.note(f"{inf['n']} sel, isolasi={inf['iso']}, memori WASM bersama={inf['wmem']}: cepat {tf:.1f} s, cara lama {ts:.1f} s, {len(vf)} kolom identik")
+    t.fail += page.errs; await page.close()
+
+
+async def sc_vgafloors(b, t):
+    """1.29: bangunan dua lantai (gabung tangga), VGA metrik & sudut, step depth, verifikasi laporan, simpan/buka proyek."""
+    page = await new_page(b)
+    await page.evaluate("""(() => {
+      const mk = ox => [ox,0,ox+16,0, ox+16,0,ox+16,12, ox+16,12,ox,12, ox,12,ox,0, ox+6,0,ox+6,7, ox+10,12,ox+10,5, ox+3,9,ox+5,9];
+      addLayer('DUA_LANTAI', new Float64Array(mk(0).concat(mk(20))), 'wall'); refreshAll();
+    })()""")
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,8'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(1.5, 1.5)'); await page.wait_for_timeout(300); await page.evaluate('fillAt(21.5, 1.5)'); await page.wait_for_timeout(400)
+    # gabung dua tangga lewat alat
+    await page.evaluate("setTool('vmerge'); vmClick(1.5, 1.5); vmClick(21.5, 1.5); vmClick(14.5, 10.5); vmClick(34.5, 10.5); setTool('select')")
+    t.check(await page.evaluate('S.vgaMerges.length') == 2, 'pasangan gabung tidak tersimpan')
+    t.check('2' in await page.evaluate("$('#vmInfo').textContent"), 'info jumlah pasangan tidak tampil')
+    await page.evaluate("$('#vgaGlobal').checked = true; $('#vgaLocal').checked = true; $('#vgaIso').checked = false; $('#vgaThru').checked = false; $('#vgaMetric').checked = true; $('#vgaAngular').checked = true")
+    await page.evaluate('setTimeout(runVGA, 0)'); await page.wait_for_timeout(500)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page)
+    names = await page.evaluate('S.vga.attrNames')
+    for c in ['Metric Mean Shortest-Path Distance', 'Metric Mean Shortest-Path Angle', 'Metric Mean Straight-Line Distance', 'Metric Node Count', 'Angular Mean Depth', 'Angular Total Depth', 'Angular Node Count', 'Visual Integration [HH]']:
+        t.check(c in names, f'kolom {c} tidak ada')
+    # dengan gabungan, semua sel kedua lantai saling terjangkau (Node Count = n − 1 sel pasangan yang terserap tidak dihitung)
+    nc = await page.evaluate("(() => { const a = S.vga.attrs.get('Visual Node Count'); return [Math.min(...a), Math.max(...a), S.vga.n]; })()")
+    t.check(nc[1] >= nc[2] - 2 and nc[0] > nc[2] / 2, f'gabung lantai tidak menyambung kedua lantai: {nc}')
+    run = await page.evaluate("rpLastRun('vga')")
+    t.check(run.get('mergeUsed') == 2 and run.get('metric') and run.get('angular'), f'log VGA tanpa info gabung/metrik: {run}')
+    # step depth visual dari tangga lantai 1: pasangan di lantai 2 = langkah 0
+    sd = await page.evaluate("(() => { S.sel.clear(); S.sel.add(S.vga.cellIdx[cellAt(1.5, 1.5)]); return 1; })()")
+    await page.evaluate("vgaStepDepth('visual')"); await idle(page)
+    dv = await page.evaluate("S.vga.attrs.get('Visual Step Depth')[S.vga.cellIdx[cellAt(21.5, 1.5)]]")
+    t.check(dv == 0, f'pasangan gabung bukan langkah 0 (= {dv})')
+    await page.evaluate("vgaStepDepth('metric')"); await idle(page)
+    dm = await page.evaluate("S.vga.attrs.get('Metric Step Shortest-Path Length')[S.vga.cellIdx[cellAt(21.5, 1.5)]]")
+    t.check(dm == 0, f'jarak metrik ke pasangan gabung bukan 0 (= {dm})')
+    await page.evaluate("vgaStepDepth('angular')"); await idle(page)
+    t.check(await page.evaluate("S.vga.attrs.has('Angular Step Depth')"), 'Angular Step Depth tidak ada')
+    # laporan: verifikasi ulang tanpa merah, ada perbandingan eksak metrik
+    await page.evaluate("RP.html = ''; reportOpen()")
+    for _ in range(600):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    await page.wait_for_timeout(500)
+    rep = await page.evaluate("""(() => { const d = document.querySelector('#rpFrame').contentDocument, tx = d.body.innerText;
+      return { vbad: d.querySelectorAll('.vbad').length, met: /Metric Mean Shortest-Path Distance/.test(tx), ang: /Angular Mean Depth/.test(tx), merge: /pasangan gabung lantai|Gabung lantai/.test(tx),
+        cmp: (VAL.last && VAL.last.vga ? VAL.last.vga.comps : []).filter(c => /Metric|Angular/.test(c.label)).map(c => [c.label, c.group, c.allIdent, c.n]) }; })()""")
+    t.check(rep['vbad'] == 0, f"verifikasi ulang merah: {rep['vbad']}")
+    t.check(rep['met'] and rep['ang'] and rep['merge'], f'laporan tanpa metrik/sudut/gabung: {rep}')
+    impl = [c for c in rep['cmp'] if c[1] == 'impl']
+    t.check(len(impl) >= 7 and all(c[2] for c in impl), f'validator metrik/sudut tidak identik: {impl}')
+    await page.evaluate("reportClose && reportClose()")
+    # tanpa gabungan: pembanding jalur metrik eksak muncul
+    await page.evaluate("vmClear(); $('#vgaAngular').checked = false; setTimeout(runVGA, 0)"); await page.wait_for_timeout(500)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page)
+    await page.evaluate("RP.html = ''; reportOpen()")
+    for _ in range(600):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    ex = await page.evaluate("(VAL.last && VAL.last.vga ? VAL.last.vga.comps : []).filter(c => c.group === 'exact' && /Metric/.test(c.label)).map(c => [c.mape, c.maxPct, c.r2])")
+    t.check(len(ex) == 1 and ex[0][1] < 5, f'pembanding jalur metrik eksak tidak ada/terlalu jauh: {ex}')
+    await page.evaluate("reportClose && reportClose()")
+    await page.evaluate("S.vgaMerges = [{x1: 1.5, y1: 1.5, x2: 21.5, y2: 1.5}, {x1: 14.5, y1: 10.5, x2: 34.5, y2: 10.5}]")
+    # simpan & buka proyek
+    txt = await page.evaluate("JSON.stringify(projectObject())")
+    await page.evaluate("resetAll(); refreshAll()")
+    t.check(await page.evaluate('S.vgaMerges.length') == 0, 'resetAll tidak menghapus gabungan')
+    await page.evaluate("(async t => { await loadProject(JSON.parse(t)); })(%s)" % json.dumps(txt)); await page.wait_for_timeout(800)
+    t.check(await page.evaluate('S.vgaMerges.length') == 2, 'gabungan tidak ikut tersimpan di proyek')
+    t.note(f"{nc[2]} sel dua lantai, Node Count {nc[0]}–{nc[1]}, {len(impl)} ukuran metrik/sudut identik dengan validator")
+    t.fail += page.errs; await page.close()
+
+
+async def sc_convex(b, t):
+    """1.29: convex map otomatis (fewest & fattest) dari ruang VGA, J-graph, verifikasi laporan, simpan/buka proyek."""
+    page = await new_page(b)
+    await page.evaluate("""(() => {   // rumah: ruang L besar + koridor + kamar berpintu 0,9 m
+      const w = [0,0,20,0, 20,0,20,14, 20,14,0,14, 0,14,0,0, 0,8,4.5,8, 5.4,8,12,8, 12,8,12,14, 8,0,8,3.5, 8,4.4,8,8, 14,0,14,5, 14,5.9,14,8, 14,8,20,8];
+      addLayer('RUMAH', new Float64Array(w), 'wall'); refreshAll();
+    })()""")
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '0,5'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    for x, y in [(1, 1), (10, 1), (16, 1), (16, 12), (3, 12), (9, 11)]:
+        await page.evaluate(f'fillAt({x}, {y})'); await page.wait_for_timeout(150)
+    await page.evaluate("$('#vgaGlobal').checked = true; $('#vgaLocal').checked = false; $('#vgaIso').checked = false; $('#vgaMetric').checked = false; $('#vgaAngular').checked = false")
+    await page.evaluate('setTimeout(runVGA, 0)'); await page.wait_for_timeout(500)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page)
+    await page.evaluate("jgRun()"); await page.wait_for_timeout(300)
+    k0 = await page.evaluate('JG.R.k')
+    await page.check('#jgConvex'); await page.wait_for_timeout(400)
+    st = await page.evaluate("({ k: JG.R.k, cuts: JG.R0.cuts.length, conv: JG.R.rooms.map(r => r.conv), info: $('#jgInfo').textContent })")
+    t.check(st['k'] > k0 and st['cuts'] >= 1, f'convex map tidak memotong ruang L: {k0} → {st}')
+    t.check(all(c >= 0.93 for c in st['conv']), f"ada ruang belum cembung: {st['conv']}")
+    t.check('convex' in st['info'], f"info tidak menyebut convex map: {st['info']}")
+    await page.evaluate("JG.rootPt = [1, 1]; jgCompute(); refreshAll()")
+    await page.evaluate("RP.html = ''; reportOpen()")
+    for _ in range(600):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    await page.wait_for_timeout(400)
+    rep = await page.evaluate("""(() => { const d = document.querySelector('#rpFrame').contentDocument, tx = d.body.innerText, jg = VAL.last && VAL.last.jg;
+      return { vbad: d.querySelectorAll('.vbad').length, cm: /Convex map/.test(tx) && /NP-hard/.test(tx), checks: jg ? jg.checks.filter(c => /Convex map/.test(c.title)).map(c => [c.title, c.ok]) : [] }; })()""")
+    t.check(rep['vbad'] == 0, f"verifikasi ulang merah: {rep['vbad']}")
+    t.check(rep['cm'], 'laporan tidak menjelaskan convex map')
+    t.check(len(rep['checks']) == 4 and all(c[1] for c in rep['checks']), f"pemeriksaan convex map gagal: {rep['checks']}")
+    await page.evaluate("reportClose && reportClose()")
+    txt = await page.evaluate("JSON.stringify(projectObject())")
+    t.check('"convex":true' in txt, 'pilihan convex map tidak tersimpan di proyek')
+    await page.uncheck('#jgConvex'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate('JG.R.k') == k0, 'mematikan convex map tidak mengembalikan ruang semula')
+    t.note(f"{k0} ruang → {st['k']} ruang cembung, {st['cuts']} potong, kecembungan min {min(st['conv']):.3f}")
+    t.fail += page.errs; await page.close()
+
+
+async def sc_allline(b, t):
+    """1.29: all-line map + fewest-line map dari dinding (klik benih), analisis axial, verifikasi laporan."""
+    page = await new_page(b)
+    await page.evaluate("""(() => {
+      const box = (x0, y0, x1, y1) => [x0,y0,x1,y0, x1,y0,x1,y1, x1,y1,x0,y1, x0,y1,x0,y0];
+      const w = [].concat(box(0,0,60,60), box(8,8,24,22), box(32,6,52,20), box(10,32,26,52), box(36,30,50,50));
+      addLayer('BLOK', new Float64Array(w), 'wall'); refreshAll();
+    })()""")
+    await page.evaluate("openStep('stepAxial')"); await page.click('#btnAllLine'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("S.tool") == 'allline', 'alat all-line tidak aktif')
+    await page.evaluate("alClick(2, 2)"); await page.wait_for_timeout(300); await idle(page)
+    st = await page.evaluate("({ names: S.layers.map(l => l.name + ':' + l.role), last: AL.last ? [AL.last.nAll, AL.last.nS, AL.last.nM] : null })")
+    t.check(st['last'] and st['last'][0] > st['last'][2] > 0, f'all-line/fewest-line tidak terbentuk: {st}')
+    t.check('FEWEST-LINE (MINIMAL):axial' in st['names'] and 'ALL-LINE MAP:ignore' in st['names'], f"peran layer salah: {st['names']}")
+    await page.evaluate("$('#axChoice').checked = true; $('#axFull').checked = true; setTimeout(runAxial, 0)"); await page.wait_for_timeout(400)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page)
+    t.check(await page.evaluate("!!S.axial && S.axial.N") == st['last'][2], 'analisis axial tidak memakai fewest-line (minimal)')
+    await page.select_option('#alUse', 'subsets'); await page.wait_for_timeout(300)
+    t.check('FEWEST-LINE (SUBSETS):axial' in await page.evaluate("S.layers.map(l => l.name + ':' + l.role)"), 'pilihan peta subsets tidak diterapkan')
+    await page.select_option('#alUse', 'minimal'); await page.wait_for_timeout(200)
+    await page.evaluate("setTimeout(runAxial, 0)"); await page.wait_for_timeout(400)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page)
+    await page.evaluate("RP.html = ''; reportOpen()")
+    for _ in range(600):
+        await page.wait_for_timeout(200)
+        if not await page.evaluate('S.busy') and await page.evaluate('(RP.html || "").length > 0'): break
+    await page.wait_for_timeout(400)
+    rep = await page.evaluate("""(() => { const d = document.querySelector('#rpFrame').contentDocument, tx = d.body.innerText, a = VAL.last && VAL.last.allline;
+      return { vbad: d.querySelectorAll('.vbad').length, m: /Turner, Penn/.test(tx) && /fewest-line/.test(tx), checks: a ? a.checks.map(c => [c.title, c.ok]) : [] }; })()""")
+    t.check(rep['vbad'] == 0, f"verifikasi ulang merah: {rep['vbad']}")
+    t.check(rep['m'], 'laporan tidak menjelaskan all-line map')
+    t.check(len(rep['checks']) == 6 and all(c[1] for c in rep['checks']), f"pemeriksaan all-line gagal: {rep['checks']}")
+    penn = await page.evaluate("(VAL.last.axial ? VAL.last.axial.comps : []).filter(c => /RA \\[Penn\\]/.test(c.label)).map(c => [c.label, c.allIdent, c.n])")
+    t.check(len(penn) >= 1 and all(c[1] for c in penn), f'RA [Penn] tidak identik dengan validator: {penn}')
+    await page.evaluate("reportClose && reportClose()")
+    await page.click('#btnAllLineBack'); await page.wait_for_timeout(200)
+    t.note(f"all-line {st['last'][0]} → subsets {st['last'][1]} → minimal {st['last'][2]} garis")
+    t.fail += page.errs; await page.close()
+
+
+async def sc_valA4(b, t):
+    """1.29 (A4): validator baru — tulip berbobot & choice berradius, segmen topologis/metrik, uji ulang agen."""
+    page = await new_page(b)
+    await page.evaluate("loadSample('town')"); await page.wait_for_timeout(700)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await page.evaluate("openStep('stepSeg')")
+    res = {}
+    for at, extra in [('tulip', "$('#segWeighted').checked = true; $('#segWeighted').onchange && $('#segWeighted').onchange(); $('#segRadii').value = 'n,400'; $('#segChoice').checked = true;"),
+                      ('topological', "$('#segRadii').value = 'n,300';"), ('metric', "$('#segRadii').value = 'n,300';")]:
+        await page.evaluate(f"$('#segType').value = '{at}'; $('#segType').onchange && $('#segType').onchange(); {extra} setTimeout(runSeg, 0)")
+        await page.wait_for_timeout(500)
+        if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+        await idle(page)
+        V = await page.evaluate("(async () => { const r = await valSeg(30); return r ? r.comps.map(c => [c.label, c.group, c.allIdent || c.allWithin, c.n]) : null; })()")
+        res[at] = V
+        t.check(V is not None and len(V) > 0, f'{at}: validator segmen kosong')
+        if V:
+            bad = [c for c in V if c[1] == 'impl' and not c[2]]
+            t.check(not bad, f'{at}: ukuran tidak sesuai validator: {bad[:4]}')
+    names = [c[0] for c in res.get('tulip') or []]
+    t.check(any('Wgt' in n for n in names) and any('Choice R' in n or 'Choice' in n and 'R' in n for n in names), f'tulip: kolom berbobot/choice berradius tidak divalidasi: {names}')
+    t.check(any('Choice [SLW]' in c[0] for c in res.get('topological') or []), 'topologis: Choice [SLW] tidak divalidasi')
+    # agen: uji ulang stokastik
+    await later(page, "loadSample('gallery')"); await ask_ok(page, 600)
+    await page.evaluate("openStep('stepVGA')"); await page.fill('#gridSize', '1'); await page.click('#btnGrid'); await page.wait_for_timeout(300)
+    await page.evaluate('fillAt(20,12)'); await page.wait_for_timeout(300)
+    await page.evaluate("$('#vgaGlobal').checked = true; $('#vgaLocal').checked = false; $('#vgaIso').checked = false; $('#vgaMetric').checked = false; $('#vgaAngular').checked = false; setTimeout(runVGA, 0)"); await page.wait_for_timeout(400)
+    if await page.evaluate("!$('#askModal').hidden"): await page.click('#askBtns .btn.primary')
+    await idle(page)
+    await page.evaluate("openStep('stepAgent')"); await page.fill('#agSteps', '600'); await page.select_option('#agSpeed', '0')
+    await page.click('#btnAgents')
+    for _ in range(200):
+        await page.wait_for_timeout(150)
+        if not await page.evaluate('!!S.agents'): break
+    await page.fill('#agReps', '6'); await page.evaluate("setTimeout(agentReplicate, 0)"); await page.wait_for_timeout(300); await idle(page)
+    ar = await page.evaluate("AR.last ? { N: AR.last.N, r: AR.last.r, rSB: AR.last.rSB, repro: AR.last.repro, cols: ['Gate Counts Mean', 'Gate Counts SD', 'Gate Counts CV'].every(c => S.vga.attrs.has(c)) } : null")
+    t.check(ar and ar['N'] == 6 and ar['cols'], f'uji ulang agen gagal: {ar}')
+    t.check(ar and ar['repro'] and ar['repro']['diff'] == 0, f'benih standar tidak reprodusibel: {ar}')
+    va = await page.evaluate("(async () => { const r = await valAgents(); return r ? r.checks.map(c => [c.title, c.ok]) : null; })()")
+    t.check(va and any('Reprodusibilitas' in c[0] and c[1] for c in va), f'pemeriksaan agen di laporan: {va}')
+    t.note(f"tulip {len(res.get('tulip') or [])}, topologis {len(res.get('topological') or [])}, metrik {len(res.get('metric') or [])} kolom identik; agen 6×: r_SB {ar['rSB']:.3f}" if ar else 'agen gagal')
+    t.fail += page.errs; await page.close()
+
+SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('VGA cepat (penyisihan dinding + WebAssembly) = cara lama', sc_fastvga), ('Bangunan bertingkat: gabung lantai, VGA metrik & sudut', sc_vgafloors), ('Convex map otomatis + J-graph', sc_convex), ('All-line map + fewest-line map', sc_allline), ('Validator baru A4 (berbobot, topologis/metrik, agen)', sc_valA4), ('Tutorial bangunan (VGA, isovist, agen, ekspor)', sc_building),
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
              ('Bahasa ID/EN', sc_lang), ('Laporan A4 (ID & EN)', sc_report), ('Notifikasi pembaruan + Refresh', sc_update),

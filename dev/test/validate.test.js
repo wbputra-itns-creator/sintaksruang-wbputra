@@ -5,6 +5,7 @@ const W = require('../src/worker.js');
 ['buildSegGrid', 'castRay', 'isoPoly', 'isoMeasures', 'dValue', 'isoPolyMeasures', 'isoSplitWalls', 'isoPrep', 'isoFast', 'isoFastMeasures', 'isoAutoMeasures', 'isoRefMeasures', 'raySeg', 'isoRectSpan'].forEach(k => { global[k] = W[k]; });
 const Geo = require('../src/geom.js');
 const Val = require('../src/validate.js');
+require('../src/allline.js');
 const { Tasks } = W;
 let fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log('GAGAL:', msg); } };
@@ -191,6 +192,43 @@ console.log('Segmen');
       }
     }
   }
+  // 1.29 (A4): tulip seperti depthmapX lengkap — choice berradius dan ukuran berbobot; topologis/metrik dengan choice & radius
+  {
+    const Wt = Float64Array.from(M.len, (v, i) => v * (1 + (i % 5) * 0.3));   // bobot: panjang × faktor
+    let bad = 0, tests = 0, maxRel = 0;
+    const rel = (a, b) => (isNaN(a) && isNaN(b)) ? 0 : Math.abs(a - b) / Math.max(1, Math.abs(a), Math.abs(b));
+    for (const [rtype, radii] of [['metric', [-1, 120, 300]], ['angular', [-1, 1, 2.5]], ['steps', [-1, 3]]]) {
+      for (const bins of [1024, 8]) {
+        const R = run({ radii, choice: true, radiusType: rtype, analysis: 'tulip', bins, weights: Wt });
+        for (let q = 0; q < radii.length; q++) {
+          const V = Val.segTulipOfficial(M, all, radii[q], rtype, bins, Wt);
+          for (let i = 0; i < N; i++) {
+            const o = V.per[i]; tests++;
+            const r = Math.max(rel(R.nc[q][i], o.nc), rel(R.td[q][i], o.td), rel(R.tw[q][i], o.tw), rel(R.twd[q][i], o.twd), rel(R.choice[q][i], V.ch[i]), rel(R.choiceW[q][i], V.chw[i]));
+            if (r > maxRel) maxRel = r;
+            if (r > 1e-9) { bad++; if (bad < 4) console.log('  beda tulip', rtype, bins, radii[q], i, [R.choice[q][i], V.ch[i], R.choiceW[q][i], V.chw[i]]); }
+          }
+        }
+      }
+    }
+    console.log(`  tulip lengkap (choice berradius + berbobot): ${tests} nilai-segmen, beda ${bad}, selisih relatif maks ${maxRel.toExponential(1)}`);
+    ok(bad === 0, 'tulip depthmapX lengkap: aplikasi = validator');
+    let badT = 0, testsT = 0;
+    for (const at of ['topological', 'metric']) {
+      const radii = [-1, 150, 400];
+      const R = run({ radii, choice: true, analysis: at });
+      for (let q = 0; q < radii.length; q++) {
+        const V = Val.segTopoMet(M, all, radii[q], at === 'metric');
+        for (let i = 0; i < N; i++) {
+          const o = V.per[i]; testsT++;
+          const r = Math.max(rel(R.md[q][i], o.md), rel(R.td[q][i], o.td), rel(R.wmd[q][i], o.wmd), rel(R.total[q][i], o.total), rel(R.wtotal[q][i], o.wtotal), rel(R.choice[q][i], V.ch[i]), rel(R.choiceW[q][i], V.chw[i]));
+          if (r > 1e-9) { badT++; if (badT < 4) console.log('  beda', at, radii[q], i, [R.md[q][i], o.md, R.choice[q][i], V.ch[i]]); }
+        }
+      }
+    }
+    console.log(`  topologis/metrik (choice, [SLW], radius): ${testsT} nilai-segmen, beda ${badT}`);
+    ok(badT === 0, 'segmen topologis/metrik: aplikasi = validator');
+  }
   // tulip pada salib & rantai lurus (dihitung tangan): choice eksak sama dengan aplikasi
   {
     const ch3 = Geo.segmentGraph(new Float64Array([0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 3, 0]), new Int32Array([0, 1, 2]), 1e-9);
@@ -246,5 +284,147 @@ console.log('OLS');
   ok(c.allIdent && cse.allIdent && near(A.r2, V.r2) && near(A.rmse, V.rmse), `OLS QR vs persamaan normal: β ${c.maxAbs}, SE ${cse.maxAbs}, R² ${A.r2} vs ${V.r2}`);
 }
 
+
+// ---------- 1.29: VGA metrik/sudut + gabung titik antarlantai ----------
+console.log('VGA metrik, sudut, gabung lantai');
+{
+  // dua "lantai" berdampingan dengan dinding dalam; tangga di ujung kiri bawah tiap lantai
+  const mk = (ox) => [ox, 0, ox + 16, 0, ox + 16, 0, ox + 16, 12, ox + 16, 12, ox, 12, ox, 12, ox, 0, ox + 6, 0, ox + 6, 7, ox + 10, 12, ox + 10, 5, ox + 3, 9, ox + 5, 9];
+  let tot = 0, badG = 0, badP = 0, exStats = [];
+  for (const [seed, s, merges] of [[3, 0.6, 2], [5, 0.9, 1], [9, 0.7, 0], [13, 0.8, 3]]) {
+    const rnd = rndGen(seed), walls = mk(0).concat(mk(20));
+    for (let k = 0; k < 4; k++) { const ox = rnd() < 0.5 ? 0 : 20, x = ox + 1 + rnd() * 14, y = 1 + rnd() * 10, a = rnd() * Math.PI, L = 0.5 + rnd() * 2; walls.push(x, y, x + L * Math.cos(a), y + L * Math.sin(a)); }
+    const segs = new Float64Array(walls);
+    // isi kedua lantai: grid sama, dua benih
+    const bb = Geo.bboxOf([segs]), g = Geo.makeGrid(bb, s), blocked = Geo.blockCells(g, segs), filled = new Uint8Array(g.w * g.h);
+    for (const [sx, sy] of [[1.2, 1.2], [21.2, 1.2]]) Geo.floodFill(g, blocked, filled, Math.floor((sx - g.x0) / s), Math.floor((sy - g.y0) / s));
+    const cg = []; for (let k = 0; k < filled.length; k++) if (filled[k]) cg.push(k);
+    const n = cg.length, Wd = (n + 31) >>> 5, cellGrid = Int32Array.from(cg);
+    let i0 = 1e9, j0 = 1e9, i1 = -1, j1 = -1;
+    for (const k of cg) { const i = k % g.w, j = (k / g.w) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+    const M = Tasks.vis.run(Tasks.vis.init({ n, w: g.w, s, x0: g.x0, y0: g.y0, i0, j0, i1, j1, cellGrid, segs: Geo.mergeCollinear(segs, s * 1e-6) }), 0, n).rows;
+    const nbs = Array.from({ length: n }, (_, u) => { const l = []; for (let w = 0; w < Wd; w++) { let b = M[u * Wd + w]; while (b) { const t = b & -b; l.push((w << 5) + 31 - Math.clz32(t)); b ^= t; } } return l; });
+    const corner = new Uint8Array(n);
+    for (let f = 0; f < n; f++) { const c = cg[f], i = c % g.w, j = (c / g.w) | 0; let b = blocked[c]; for (let dj = -1; dj <= 1 && !b; dj++) for (let di = -1; di <= 1 && !b; di++) { const ni = i + di, nj = j + dj; if (ni >= 0 && nj >= 0 && ni < g.w && nj < g.h && blocked[nj * g.w + ni]) b = 1; } corner[f] = b; }
+    // pasangan gabung: sel kiri-bawah lantai 1 ↔ lantai 2 (dan beberapa acak)
+    const merge = new Int32Array(n).fill(-1), idx = new Map(cg.map((c, f) => [c, f]));
+    const cellOf = (x, y) => idx.get(Math.floor((y - g.y0) / s) * g.w + Math.floor((x - g.x0) / s));
+    for (let q = 0; q < merges; q++) {
+      const x = 1.3 + q * 1.1, y = 1.3 + q * 0.7, a = cellOf(x, y), b = cellOf(x + 20, y);
+      if (a !== undefined && b !== undefined && merge[a] < 0 && merge[b] < 0) { merge[a] = b; merge[b] = a; }
+    }
+    const mg = merges ? merge : null;
+    const gi = Int32Array.from(cg, c => c % g.w), gj = Int32Array.from(cg, c => (c / g.w) | 0);
+    const all = Array.from({ length: n }, (_, i) => i);
+    for (const radius of [-1, 3]) {
+      // (a) ukuran global dengan gabungan: VgaTask (bitset) vs port langsung depthmapX
+      const R = Tasks.vga.run(Tasks.vga.init({ matrix: M, n, W: Wd, radius, local: false, global: true, merge: mg }), 0, n);
+      const Vv = Val.vgaMeasures({ n, nb: u => nbs[u], px: Float64Array.from(cg, () => 0), py: Float64Array.from(cg, () => 0), radius, merge: mg }, all);
+      for (let f = 0; f < n; f++) if (R.nc[f] !== Vv[f].nc || !near(R.md[f], Vv[f].md, 1e-12) || !near(R.integ[f], Vv[f].integ, 1e-12)) badG++;
+    }
+    for (const kind of ['metric', 'angular']) for (const radius of [-1, kind === 'metric' ? 4 : 1]) {
+      const c = Tasks.vpath.init({ n, w: g.w, W: Wd, cellGrid, matrix: M, corner, merge: mg, s, kind, radius });
+      const sub = all.filter(i => i % 3 === 0), RA = {};
+      for (const f of sub) { const r1 = Tasks.vpath.run(c, f, f + 1); for (const k in r1) if (k[0] !== '_') (RA[k] = RA[k] || new Float64Array(n).fill(NaN))[f] = r1[k][0]; }
+      const RV = Val.vgaPath({ n, nb: u => nbs[u], gi, gj, corner, merge: mg, s }, sub, kind, radius);
+      const keys = kind === 'metric' ? ['mspa', 'mspl', 'msld', 'mnc'] : ['amd', 'atd', 'anc'];
+      for (let q = 0; q < sub.length; q++) for (const k of keys) { const f = sub[q], a = RA[k][f], v = RV[q][k]; if (!(a === v || (a !== a && v !== v))) { badP++; if (badP < 4) console.log('  beda', kind, radius, f, k, a, v); } }
+      if (kind === 'metric' && radius === -1 && !mg) {
+        const sub2 = all.filter(i => i % 3 === 0), EX = Val.vgaMetricExact({ n, nb: u => nbs[u], gi, gj, s }, sub2);
+        exStats.push(Val.compare('MSPD', sub2.map(f => RA.mspl[f]), EX.map(e => e.mspl), sub2.map((_, i) => i)));
+      }
+    }
+    tot += n;
+  }
+  console.log(`  ${tot} sel: global+gabung beda ${badG}, metrik/sudut beda ${badP}`);
+  ok(badG === 0, 'VGA global dengan gabung lantai = port langsung depthmapX');
+  ok(badP === 0, 'VGA metrik/sudut (antrean prioritas) = validator (pencarian linear), bit demi bit');
+  for (const c of exStats) console.log(`  eksak vs aturan "belok di dekat dinding": MAPE ${c.mape.toFixed(4)} %, maks ${c.maxPct.toFixed(3)} %, R² ${c.r2.toFixed(6)}`);
+  ok(exStats.length > 0 && exStats.every(c => c.maxPct < 5), 'pendekatan metrik depthmapX dekat dengan jalur eksak');
+}
+
+// ---------- 1.29: convex map otomatis ----------
+console.log('Convex map');
+{
+  const plans = {
+    L: [[[0, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10]], [[1, 1]], 2],
+    U: [[[0, 0], [12, 0], [12, 10], [8, 10], [8, 4], [4, 4], [4, 10], [0, 10]], [[1, 1]], 3],
+    plus: [[[4, 0], [8, 0], [8, 4], [12, 4], [12, 8], [8, 8], [8, 12], [4, 12], [4, 8], [0, 8], [0, 4], [4, 4]], [[6, 6]], 3],
+  };
+  // denah rumah: koridor L + kamar dengan pintu 0,9 m
+  const house = [0, 0, 20, 0, 20, 0, 20, 14, 20, 14, 0, 14, 0, 14, 0, 0,
+    0, 8, 4.5, 8, 5.4, 8, 12, 8, 12, 8, 12, 14, 8, 0, 8, 3.5, 8, 4.4, 8, 8, 14, 0, 14, 5, 14, 5.9, 14, 8, 14, 8, 20, 8];
+  const cases = Object.entries(plans).map(([nm, [poly, seeds, expect]]) => { const w = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; w.push(a[0], a[1], b[0], b[1]); } return { nm, w, seeds, expect }; });
+  cases.push({ nm: 'rumah', w: house, seeds: [[1, 1], [10, 1], [16, 1], [16, 12], [3, 12], [9, 11]], expect: null });
+  for (const C of cases) {
+    const segs = new Float64Array(C.w), s = 0.5, bb = Geo.bboxOf([segs]), g = Geo.makeGrid(bb, s), blocked = Geo.blockCells(g, segs), filled = new Uint8Array(g.w * g.h);
+    for (const [x, y] of C.seeds) Geo.floodFill(g, blocked, filled, Math.floor((x - g.x0) / s), Math.floor((y - g.y0) / s));
+    const R0 = Geo.detectRooms(g, blocked, filled, segs, 1.2, []);
+    const R = Geo.convexPartition(g, blocked, R0, { tau: 0.93, minCells: 4 });
+    const V = Val.convexCheck({ w: g.w, h: g.h, s, x0: g.x0, y0: g.y0, filled, label: R.label, k: R.k, walls: segs, edges: R.edges });
+    const below = V.conv.filter(v => !(v >= 0.93)).length;
+    let cdiff = 0; R.rooms.forEach((r, i) => { if (Math.abs(r.conv - V.conv[i]) > 1e-9) cdiff++; });
+    console.log(`  ${C.nm}: ${R0.k} ruang → ${R.k} ruang cembung, ${R.cuts.length} potong; kecembungan min ${Math.min(...V.conv).toFixed(3)}; hubungan aplikasi ${V.edgesApp}, validator ${V.edgesVal}`);
+    ok(V.unlabeled === 0 && V.split === 0, `convex ${C.nm}: sel tanpa ruang ${V.unlabeled}, ruang terpecah ${V.split}`);
+    ok(below === 0, `convex ${C.nm}: ${below} ruang belum cembung`);
+    ok(cdiff === 0, `convex ${C.nm}: kecembungan aplikasi ≠ validator (${cdiff})`);
+    ok(!V.onlyApp.length && !V.onlyVal.length, `convex ${C.nm}: hubungan berbeda ${V.onlyApp} | ${V.onlyVal}`);
+    if (C.expect) ok(R.k === C.expect, `convex ${C.nm}: ${R.k} ruang, seharusnya ${C.expect}`);
+  }
+}
+
+// ---------- 1.29: all-line map + fewest-line map ----------
+console.log('All-line / fewest-line map');
+{
+  const polyW = (poly) => { const w = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; w.push(a[0], a[1], b[0], b[1]); } return w; };
+  const cases = [
+    ['L', polyW([[0, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10]]), [1, 1]],
+    ['plus', polyW([[4, 0], [8, 0], [8, 4], [12, 4], [12, 8], [8, 8], [8, 12], [4, 12], [4, 8], [0, 8], [0, 4], [4, 4]]), [6, 6]],
+    ['kolom', polyW([[0, 0], [20, 0], [20, 14], [0, 14]]).concat(polyW([[6, 5], [8, 5], [8, 7], [6, 7]]), polyW([[12, 8], [14, 8], [14, 10], [12, 10]])), [1, 1]],
+    ['blok kota', polyW([[0, 0], [60, 0], [60, 60], [0, 60]]).concat(polyW([[8, 8], [24, 8], [24, 22], [8, 22]]), polyW([[32, 6], [52, 6], [52, 20], [32, 20]]), polyW([[10, 32], [26, 32], [26, 52], [10, 52]]), polyW([[36, 30], [50, 30], [50, 50], [36, 50]])), [2, 2]],
+  ];
+  for (const [nm, w, seed] of cases) {
+    const A = Geo.allLineMap(new Float64Array(w), seed), F = Geo.fewestLineMaps(A);
+    const C = Val.allLineCheck({ lines: A.lines, vertices: A.vertices, walls: A.wallSegs, subsets: F.subsets, minimal: F.minimal, conn: F.conn });
+    console.log(`  ${nm}: ${A.nVertex} sudut, all-line ${C.n}, subsets ${C.nS}, minimal ${C.nM}; radial ${A.radials.length}; kelompok ${C.compAll}/${C.compS}/${C.compM}`);
+    ok(C.n > 0 && C.fewCorners === 0 && C.crossing === 0 && C.dups === 0, `all-line ${nm}: sudut<2 ${C.fewCorners}, menembus ${C.crossing}, kembar ${C.dups}`);
+    ok(C.connDiff === 0, `all-line ${nm}: hubungan berbeda ${C.connDiff}`);
+    ok(C.notSub === 0 && C.compAll === C.compS && C.compAll === C.compM, `fewest-line ${nm}: bukan bagian ${C.notSub}, kelompok ${C.compAll}/${C.compS}/${C.compM}`);
+    ok(C.nM <= C.nS && C.nS <= C.n, `fewest-line ${nm}: jumlah garis tidak menurun`);
+  }
+}
+// ---------- 1.29.1: Tahap C — all-line / fewest-line identik dengan depthmapXcli 0.10.0 ----------
+console.log('Tahap C: all-line / fewest-line vs depthmapXcli 0.10.0');
+{
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, 'fixtures', 'tahap_c');
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'kasus.json'), 'utf8'));
+  const readCsv = f => { const t = fs.readFileSync(f, 'utf8').trim().split(/\r?\n/), h = t[0].split(','), ix = n => h.indexOf(n);
+    return t.slice(1).map(l => { const v = l.split(',').map(Number); return [v[ix('x1')], v[ix('y1')], v[ix('x2')], v[ix('y2')]]; }); };
+  const toList = F => { const o = []; for (let i = 0; i < F.length; i += 4) o.push([F[i], F[i + 1], F[i + 2], F[i + 3]]); return o; };
+  let tot = [0, 0, 0];
+  for (const [nm, seed] of Object.entries(meta.benih)) {
+    const r = Geo.parseDXF(fs.readFileSync(path.join(dir, nm, 'plan.dxf'), 'utf8')); let segs = [];
+    for (const l of r.layers.values()) segs = segs.concat(Array.from(l.segs));
+    const walls = Geo.mergeCollinear(new Float64Array(segs), 1e-9);
+    const A = Geo.allLineMap(walls, seed), F = Geo.fewestLineMaps(A);
+    const bb = Geo.bboxOf([walls]), tol = 1e-6 * Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0);
+    const same = (app, dmx) => {   // pencocokan satu-satu, ujung tak berurutan
+      if (app.length !== dmx.length) return false;
+      const used = new Array(dmx.length).fill(false);
+      return app.every(p => { const j = dmx.findIndex((q, k) => !used[k] && (Math.max(Math.hypot(p[0] - q[0], p[1] - q[1]), Math.hypot(p[2] - q[2], p[3] - q[3])) <= tol || Math.max(Math.hypot(p[0] - q[2], p[1] - q[3]), Math.hypot(p[2] - q[0], p[3] - q[1])) <= tol)); if (j < 0) return false; used[j] = true; return true; });
+    };
+    const res = [['all', A.lines], ['subsets', F.subsets], ['minimal', F.minimal]].map(([k, L]) => {
+      const dm = readCsv(path.join(dir, nm, k === 'all' ? 'all.csv' : `few_${k}.csv`)); return [toList(L).length, dm.length, same(toList(L), dm)]; });
+    console.log(`  ${nm}: all-line ${res[0][0]}/${res[0][1]}, subsets ${res[1][0]}/${res[1][1]}, minimal ${res[2][0]}/${res[2][1]}`);
+    res.forEach((x, k) => { ok(x[2], `Tahap C ${nm}: ${['all-line', 'subsets', 'minimal'][k]} tidak identik dengan depthmapXcli (${x[0]} vs ${x[1]} garis)`); tot[k] += x[1]; });
+  }
+  ok(tot[0] === 1123 && tot[1] === 334 && tot[2] === 53, `Tahap C: jumlah garis acuan berubah ${tot}`);
+  for (const sd of meta.gagal_di_depthmapx.kantor) {   // titik benih yang juga ditolak depthmapX
+    const r = Geo.parseDXF(fs.readFileSync(path.join(dir, 'kantor', 'plan.dxf'), 'utf8')); let segs = [];
+    for (const l of r.layers.values()) segs = segs.concat(Array.from(l.segs));
+    let thrown = false; try { Geo.allLineMap(Geo.mergeCollinear(new Float64Array(segs), 1e-9), sd); } catch (e) { thrown = true; }
+    ok(thrown, `Tahap C kantor: benih ${sd} ditolak depthmapX tetapi diterima aplikasi`);
+  }
+}
 console.log(fails ? `${fails} uji validator GAGAL` : 'Semua uji validator lulus');
 process.exitCode = fails ? 1 : 0;
