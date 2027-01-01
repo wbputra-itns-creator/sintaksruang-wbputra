@@ -221,10 +221,10 @@ Tanda: ✅ ada dan sudah dicocokkan · 🟡 ada dengan cara berbeda atau sebagia
 | Analisis lokal | ✅ |
 | Properti isovist per sel | ✅ |
 | Step depth visual, metrik, sudut | ✅ |
-| Analisis metrik penuh (Metric Mean Shortest-Path Distance, Angle, Straight-Line) | ❌ |
-| Analisis sudut penuh | ❌ |
+| Analisis metrik penuh (Metric Mean Shortest-Path Distance, Angle, Straight-Line, Penn Distance) | ✅ (sejak 1.29.0, algoritma `VGAMetric`; Penn Distance sejak 1.29.1; identik dengan depthmapXcli 0.10.0, lihat `VALIDASI_TAHAP_C.md`) |
+| Analisis sudut penuh | ✅ (sejak 1.29.0, algoritma `VGAAngular`; identik dengan depthmapXcli 0.10.0) |
 | *Through vision* | ✅ (sejak 1.28.0, lihat `LEMBAR_PERBANDINGAN.md` bagian 4) |
-| Merge titik antar lantai (link VGA) | ❌ |
+| Merge titik antar lantai (link VGA) | ✅ (sejak 1.29.0, alat *⇅ Hubungkan lantai*; identik dengan depthmapXcli 0.10.0) |
 | Lapisan *gates* dan *push values to layer* | ❌ |
 | Boundary graph | ❌ (juga belum selesai di depthmapX) |
 
@@ -236,8 +236,8 @@ Tanda: ✅ ada dan sudah dicocokkan · 🟡 ada dengan cara berbeda atau sebagia
 | Analisis axial berbobot (`-xaw`) | ❌ |
 | Step depth dari garis | ✅ |
 | **Link / Unlink** garis | ✅ — alat *✂ Pilih 2 garis*; unlink ikut ke peta segmen |
-| Generate all-line map | ❌ |
-| Reduce to fewest-line map (subsets/minimal) | ❌ |
+| Generate all-line map | ✅ (sejak 1.29.0; identik garis per garis dengan depthmapXcli 0.10.0 pada 8 denah sejak 1.29.1, lihat `VALIDASI_TAHAP_C.md`) |
+| Reduce to fewest-line map (subsets/minimal) | ✅ (sejak 1.29.0; identik dengan depthmapXcli 0.10.0 sejak 1.29.1) |
 
 ### 3.4 Segmen
 
@@ -269,6 +269,7 @@ Tanda: ✅ ada dan sudah dicocokkan · 🟡 ada dengan cara berbeda atau sebagia
 | Tampilan 3D / agen 3D | ❌ |
 | Agen: aturan standard dan Gate Counts | ✅ |
 | Agen: mode pandang lain, jejak agen, lepas dari titik tertentu | 🟡 lepas dari sel terpilih ada; mode lain dan jejak belum |
+| Agen: ulangan berkali-kali dengan rata-rata dan sebaran | ➕ tambahan SintaksRuang (1.29.0): Gate Counts Mean/SD/CV dan reliabilitas belah-dua |
 | Plug-in, SDK, scripting | ❌ |
 
 ### 3.7 Tambahan di luar depthmapX (untuk pendidikan)
@@ -281,6 +282,8 @@ Tanda: ✅ ada dan sudah dicocokkan · 🟡 ada dengan cara berbeda atau sebagia
 | Tabel data | ketik/tempel dari Excel, impor CSV, per jam |
 | Tampilan | Natural breaks (Jenks), label nilai, sembunyikan tanpa nilai, dua peta berdampingan |
 | Peta OpenStreetMap | sisipkan jalan/bangunan, peta latar, stasiun/halte OSM |
+| Convex map otomatis (1.29.0) | heuristik "paling sedikit dan paling gemuk" untuk J-graph dan lembar perbandingan (depthmapX hanya menyediakan gambar convex tangan) |
+| Validator independen | setiap analisis dihitung ulang oleh kode terpisah di laporan (`VALIDASI.md`) |
 | Alat bantu belajar | tombol (i) di setiap bagian, sorotan oranye langkah berikutnya, tooltip, tiga tur pemandu. Lihat [PANDUAN_BELAJAR.md](PANDUAN_BELAJAR.md) |
 
 ## 4. Langkah tutorial UCL yang bisa diikuti

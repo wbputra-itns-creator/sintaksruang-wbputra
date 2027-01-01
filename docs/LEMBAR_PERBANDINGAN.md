@@ -22,7 +22,8 @@ Varian adalah salinan hasil pada saat disimpan. Bila denah diubah, simpan varian
 
 Ruang dikenali otomatis dari isian VGA (`J_GRAPH.md` bagian 3), lalu digambar mengikuti tepi sel. Tanda hitam tebal = pintu atau bukaan.
 
-- Ini **bukan** convex map minimal menurut Hillier & Hanson (ruang cembung terbesar dan paling sedikit). Ruang L tetap satu ruang sampai dipisah dengan **Pisahkan ruang** (klik dua titik, dari dinding ke dinding).
+- Secara bawaan ini **bukan** convex map minimal menurut Hillier & Hanson (ruang cembung terbesar dan paling sedikit). Ruang L tetap satu ruang sampai dipisah dengan **Pisahkan ruang** (klik dua titik, dari dinding ke dinding).
+- **Sejak 1.29.0:** centang **◇ Ruang konveks** di panel J-graph. Aplikasi lalu membagi ruang yang belum cembung secara otomatis ("paling sedikit dan paling gemuk"), dan lembar perbandingan memakai pembagian itu. Cara kerja dan validasinya: `VGA_LANJUT_DAN_GARIS_OTOMATIS.md` bagian 5.
 - Kecembungan = luas sel ruang ÷ luas selubung cembungnya. Nilai 1 = cembung. Lekukan pintu kecil bisa menurunkannya menjadi sekitar 0,96, jadi hanya ruang di bawah 0,93 (batas perkiraan aplikasi) yang disebut di bawah gambar.
 - Kedua sisi garis pemisah tetap berhubungan, karena di sana tidak ada dinding.
 

@@ -1,0 +1,9 @@
+--- salalib/mgraph.cpp (depthmapX 0.10.0, asli)
++++ salalib/mgraph.cpp (hanya untuk Tahap C: memilih peta yang diekspor)
+@@ MetaGraph::makeFewestLineMap @@
+        addShapeGraph(fewestlinemap_subsets);
+        addShapeGraph(fewestlinemap_minimal);
+ 
+-       setDisplayedShapeGraphRef(int(m_shapeGraphs.size() - 2));
++       // DMX_SHOW_MINIMAL=1 hanya mengganti peta yang ditampilkan/diekspor (Minimal, bukan Subsets)
++       setDisplayedShapeGraphRef(int(m_shapeGraphs.size() - (getenv("DMX_SHOW_MINIMAL") ? 1 : 2)));

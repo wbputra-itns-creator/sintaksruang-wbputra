@@ -100,6 +100,7 @@ Atribut ini bisa ditampilkan, dipilih untuk scatter, dan diekspor seperti atribu
   - ruang masuk sebagai ruang 1 menghasilkan kedalaman maks. 3 dan 1 cincin;
   - nilai di setiap sel sama dengan nilai ruangnya, dan integrasi sama dengan rumus HH VGA;
   - gabung/batal, CSV, proyek, dan laporan.
+- **Convex map otomatis (1.29.0):** bila **◇ Ruang konveks** dicentang, ruang yang kecembungannya < 0,93 dipotong dari sudut cekungnya. Laporan memuat empat pemeriksaan `Val.convexCheck` (pembagian sel, keterhubungan ruang, kecembungan, hubungan antarruang). Uji browser *Convex map*: denah dengan ruang L, 4 → 5 ruang cembung. Lihat `VGA_LANJUT_DAN_GARIS_OTOMATIS.md` bagian 5.
 - **Periksa sendiri:** buka CSV, gambar ulang graf dari tabel hubungan, lalu hitung MD dan RA satu ruang dengan tangan.
 
 ## Rujukan

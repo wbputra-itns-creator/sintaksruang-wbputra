@@ -68,6 +68,10 @@ Versi 1.25.1 dan 1.26.0 dijalankan di Chrome pada contoh denah galeri (VGA, isov
 
 Antarperamban (Chrome, Edge, Firefox) hasilnya sama sampai 9 angka penting pada kedua contoh, kecuali *Angular Connectivity* segmen dan step depth-nya dapat berbeda sampai 9 × 10⁻⁹ (relatif) di Firefox karena pustaka trigonometri peramban berbeda.
 
+## VGA cepat (1.29.0)
+
+Sejak 1.29.0, graf visibilitas melewati dinding yang tersembunyi di belakang dinding lain, dan ukuran VGA dihitung dengan WebAssembly SIMD. Angkanya identik bit per bit dengan cara lama (bukti dan tabel percepatan: `VGA_LANJUT_DAN_GARIS_OTOMATIS.md` bagian 3). Untuk membandingkan durasi dengan versi lama di komputer yang sama, matikan percepatan dengan `localStorage.sr_fast = 'off'` di konsol browser lalu muat ulang. Log aplikasi mencatat `fast` (dipakai atau tidak) di setiap jalan VGA.
+
 ## Keterbatasan
 
 - `tampil_ms` mengikuti penyegaran layar, jadi ketelitiannya sekitar satu bingkai (16,7 ms pada 60 Hz). Pekerjaan kartu grafis sesudahnya tidak terukur.

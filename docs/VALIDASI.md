@@ -33,6 +33,13 @@ Sejak versi 1.10.0, setiap laporan A4 memuat **verifikasi ulang perhitungan** un
 | **Isovist titik / jalur isovist** | — | 8 ukuran isovist; untuk jalur, ≤ K bingkai tersebar merata | Sama dengan baris di atas; daftar simpul poligon dilampirkan |
 | **Axial** | Graf: setiap pasangan garis diuji dengan jarak terdekat dua ruas ≤ toleransi. Bila *choice* "seperti depthmapX": **kekekalan jumlah choice** | Connectivity, Control, Controllability, Node Count, Mean/Total Depth, RA, RRA, Integration [HH]/[P-value]/[Tekl], Entropy, Relativised Entropy, Harmonic Mean Depth, Intensity (setiap radius), Choice, Choice [Norm] | BFS sederhana; *choice* eksak dihitung dengan **menghitung jalur**: CH(v) = Σ σ<sub>sv</sub>σ<sub>vt</sub>/σ<sub>st</sub> untuk setiap pasangan dengan d(s,v) + d(v,t) = d(s,t). Aplikasi memakai akumulasi Brandes |
 | **Segmen** | Sudut belok setiap sambungan dihitung ulang dari koordinat | Tulip: Node Count, Total Depth, Integration, NAIN, NACH (setiap radius). Sudut penuh: Node Count, Mean/Total Depth. Topologis/metrik: Total Nodes, Mean Depth | Dijkstra biasa (antrean biner) pada *state* segmen; aplikasi memakai antrean ember seperti depthmapX |
+| **Segmen, algoritma depthmapX ditulis ulang (1.29.0, ≤ 2.000 segmen)** | — | Tulip: semua kolom termasuk Choice berradius dan ukuran berbobot (`… Wgt`). Topologis/metrik: Choice, Choice [SLW], Mean Depth, Mean Depth [SLW], Total Depth, Total Nodes, Total Length untuk setiap radius | `Val.segTulipOfficial` (bin dicari linear, Choice = ukuran sub-pohon) dan `Val.segTopoMet`; **semua** segmen |
+| **VGA metrik/sudut (1.29.0)** | — | Metric Mean Shortest-Path Distance/Angle, Straight-Line Distance, Node Count; Angular Mean/Total Depth, Node Count | `Val.vgaPath`: algoritma depthmapX tanpa antrean prioritas (pencarian linear). `Val.vgaMetricExact`: jalur terpendek eksak sebagai pembanding |
+| **VGA dengan sambungan antarlantai (1.29.0)** | Pasangan gabung dicatat di laporan | ukuran global VGA | port langsung `VGAVisualGlobal` depthmapX dengan pasangan gabung |
+| **Axial RA [Penn] (1.29.0)** | — | RA [Penn] setiap radius | rumus (d_max − TD) ÷ (d_max − d_min) dari kedalaman BFS |
+| **All-line / fewest-line map (1.29.0)** | Setiap garis melalui ≥ 2 sudut, tidak menembus dinding, tidak kembar; peta yang dikurangi tetap terhubung | hubungan antargaris | uji perpotongan ruas sederhana |
+| **Convex map (1.29.0)** | Semua sel terbagi tepat sekali, setiap ruang terhubung | kecembungan setiap ruang, hubungan antarruang | selubung cembung Jarvis; uji garis pandang pusat–pusat |
+| **Uji ulang agen (1.29.0)** | Benih standar = Gate Counts jalan biasa (0 sel berbeda) | reliabilitas belah-dua, Spearman–Brown | dihitung ulang dari hasil ulangan |
 | **J-graph** | Jumlah cincin = sisi − ruang + komponen (*union-find* sendiri) | Connectivity, TD, NC, MD, RA, RRA, Integration [HH], Control, kedalaman dari ruang 1 | BFS antarruang |
 | **Model regresi (UPM)** | — | β, galat baku, t, R², R² adj., RMSE, prediksi, residual | Persamaan normal β = (XᵀX)⁻¹Xᵀy dengan eliminasi Gauss–Jordan berpivot; aplikasi memakai QR Householder |
 
@@ -45,6 +52,7 @@ Sejak versi 1.10.0, setiap laporan A4 memuat **verifikasi ulang perhitungan** un
 | Angular Mean Depth (sudut penuh) | setiap segmen dikunjungi sekali, dari arah yang pertama tercapai | jarak sudut terpendek untuk kedua arah | MAPE ±0,6 %, maks. ±1,2 % |
 | Metric Mean Depth (segmen) | jarak diurutkan dengan 512 *bin* panjang | Dijkstra metrik titik tengah ke titik tengah | maks. ±0,01 % |
 | Topological Mean Depth | 2 *bin* (0 = garis sama, 1 = ganti garis) | BFS 0–1 eksak | identik |
+| Metric Mean Shortest-Path Distance (VGA metrik, 1.29.0) | jalur hanya boleh berbelok di sel dekat dinding | Dijkstra eksak pada graf visibilitas (belok di sel mana pun) | MAPE 0,022–0,04 %, maks. 0,26–0,82 % |
 
 ## 3. Statistik ketelitian
 
@@ -128,8 +136,8 @@ Setelah validator disamakan dengan definisi depthmapX, muncul satu kasus lagi. P
 
 ## 8. Batas validasi versi ini
 
-- **Ukuran segmen berbobot** (… Wgt), *choice* topologis/metrik, dan ukuran berradius pada analisis topologis/metrik belum memiliki validator independen. Laporan menyebutkannya.
-- **RA [Penn]** dan **Choice berradius** untuk segmen tulip belum dibandingkan.
-- **Simulasi agen** bersifat stokastik. Validasinya tetap berupa hubungan Gate Counts dengan integrasi visual (bagian *Validasi* bab VGA).
+- Sejak 1.29.0, ukuran segmen berbobot, *choice* topologis/metrik, ukuran berradius, Choice berradius tulip, dan RA [Penn] sudah divalidasi (lihat bagian 2). Untuk peta lebih dari 2.000 segmen, validator algoritma depthmapX tidak dijalankan; laporan menyebutkannya.
+- **Simulasi agen** bersifat stokastik. Validasinya berupa reprodusibilitas benih standar, reliabilitas ulangan (*Uji ulang*), dan hubungan Gate Counts dengan integrasi visual.
+- **All-line/fewest-line map, VGA metrik/sudut, dan bangunan bertingkat** sudah dibandingkan dengan `depthmapXcli` 0.10.0 dan identik (Tahap C, `VALIDASI_TAHAP_C.md`). **Convex map otomatis** tidak punya padanan di depthmapX, jadi hanya diperiksa `Val.convexCheck`.
 - **Pengenalan ruang J-graph** (batas ruang dari lebar pintu) adalah langkah pemodelan, bukan perhitungan. Validator memeriksa ukuran graf ruangnya.
 - **Kekokohan validator.** Validator sendiri diuji terhadap mesin aplikasi di `dev/test/validate.test.js`. Uji mutasi membuktikan pemeriksaan itu peka terhadap kesalahan (lihat bagian 4).
