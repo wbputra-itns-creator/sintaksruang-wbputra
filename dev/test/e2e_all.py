@@ -105,7 +105,7 @@ class T:
         if not cond: self.fail.append(msg)
     def note(self, msg): self.notes.append(msg)
 
-async def new_page(b, netguard=False, autosave=False):
+async def new_page(b, netguard=False, autosave=False, landing=False):
     page = await b.new_page(viewport={'width': VW, 'height': VH})
     page.errs = []
     page.on('pageerror', lambda e: page.errs.append('pageerror: ' + str(e)))
@@ -123,6 +123,7 @@ async def new_page(b, netguard=False, autosave=False):
     if not autosave: await page.add_init_script("try { localStorage.setItem('sr_autosave', 'off'); } catch (e) {}")   # skenario lama: tanpa tawaran pemulihan
     if not netguard: await page.add_init_script("try { localStorage.setItem('sr_netguard', 'off'); } catch (e) {}")   # skenario lama: tanpa dialog kesiapan jaringan
     if LANG_UI: await page.add_init_script("try { localStorage.setItem('sr_lang', '%s'); } catch (e) {}" % LANG_UI)
+    if not landing: await page.add_init_script("try { localStorage.setItem('sr_landing', 'skip'); } catch (e) {}")   # skenario lama: langsung ke aplikasi (halaman depan diuji di sc_landing)
     await page.goto(URL); await page.wait_for_timeout(500)
     if LANG_UI == 'en':
         await page.evaluate("I18N.miss = new Set(); i18nApplyStatic(); 0")
@@ -2229,6 +2230,135 @@ async def sc_riset(b, t):
     t.check(not page.errs, 'galat konsol: ' + '; '.join(page.errs[:3]))
     await page.close()
 
+async def sc_landing(b, t):
+    """Halaman depan (1.30.0): tampil di tab baru, menahan pintasan, ID/EN, Buka aplikasi, muat ulang, logo, OSM, kartu analisis, contoh, lewati, antrean dialog, #app, HP."""
+    page = await new_page(b, landing=True)
+    vis = "(() => { const e = document.getElementById('landing'); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()"
+    t.check(await page.evaluate(vis), 'halaman depan tidak tampil saat aplikasi dibuka')
+    t.check(await page.locator('#lpGoals .lp-goal').count() == 6, 'kartu analisis di halaman depan bukan 6 (5 analisis + bantuan)')
+    t.check(await page.evaluate("document.querySelector('[data-lpnum=\"157674\"]').textContent") == '157.674', 'angka validasi tidak diformat')
+    t.check(await page.evaluate("document.getElementById('lpVer').textContent.includes(APP_VERSION)"), 'versi tidak tampil di kaki halaman')
+    # pintasan papan ketik aplikasi tertahan selama halaman depan tampil
+    await page.keyboard.press('w'); await page.wait_for_timeout(120)
+    t.check(await page.evaluate('S.tool') == 'select', 'pintasan W tetap mengganti alat di belakang halaman depan')
+    # dialog pembuka menunggu (lpAfter)
+    await page.evaluate("window.__q = 0; window.__p = 0; lpAfter(() => window.__q++); lpAfter(() => window.__p++, true); 0")
+    t.check(await page.evaluate('window.__q + window.__p') == 0, 'lpAfter berjalan padahal halaman depan masih tampil')
+    # bahasa dari halaman depan
+    await page.click('.lp-lang button[data-lang="en"]'); await page.wait_for_timeout(250)
+    t.check((await page.inner_text('.lp-start h2')).strip() == 'Start an analysis', 'halaman depan tidak berganti ke bahasa Inggris')
+    t.check(await page.evaluate("document.querySelector('#langSw button[data-lang=\"en\"]').classList.contains('on')"), 'pengalih bahasa aplikasi tidak ikut EN')
+    t.check('Connectivity' in await page.inner_text('#lpGoals') or 'VGA' in await page.inner_text('#lpGoals'), 'kartu analisis kosong setelah ganti bahasa')
+    await page.click('.lp-lang button[data-lang="id"]'); await page.wait_for_timeout(250)
+    t.check((await page.inner_text('.lp-start h2')).strip() == 'Mulai analisis', 'halaman depan tidak kembali ke bahasa Indonesia')
+    # Lihat fitur → gulir
+    await page.click('.lp-hero [data-lp="go:lpAnalisis"]'); await page.wait_for_timeout(900)
+    t.check(await page.evaluate("document.getElementById('landing').scrollTop") > 200, 'Lihat fitur tidak menggulir ke bagian analisis')
+    # Buka aplikasi
+    await page.click('.lp-end [data-lp="app"]'); await page.wait_for_timeout(300)
+    t.check(not await page.evaluate(vis), 'Buka aplikasi tidak menutup halaman depan')
+    t.check(await page.evaluate("sessionStorage.getItem('sr_inapp')") == '1', 'tanda sudah masuk aplikasi tidak disimpan')
+    t.check(await page.evaluate('window.__q') == 1 and await page.evaluate('window.__p') == 1, 'antrean lpAfter tidak dijalankan setelah Buka aplikasi')
+    t.check(await page.evaluate("getComputedStyle(document.getElementById('empty')).display !== 'none' && !!document.getElementById('emptyOsm')"), 'layar sambutan / tombol OSM tidak tampil')
+    await page.keyboard.press('w'); await page.wait_for_timeout(120)
+    t.check(await page.evaluate('S.tool') == 'drawWall', 'pintasan W tidak bekerja lagi setelah halaman depan ditutup')
+    await page.keyboard.press('v'); await page.wait_for_timeout(100)
+    # muat ulang di tab yang sama → langsung aplikasi
+    await page.reload(); await page.wait_for_timeout(700)
+    t.check(not await page.evaluate(vis), 'muat ulang menampilkan halaman depan lagi')
+    # logo → halaman depan
+    await page.click('.topbar .brand'); await page.wait_for_timeout(250)
+    t.check(await page.evaluate(vis), 'klik logo tidak membuka halaman depan')
+    t.check(await page.evaluate("sessionStorage.getItem('sr_inapp')") is None, 'tanda sudah masuk aplikasi tidak dihapus saat halaman depan dibuka')
+    # tindakan langsung: OSM
+    await page.click('.lp-start [data-lp="osm"]'); await page.wait_for_timeout(400)
+    t.check(not await page.evaluate(vis) and await page.evaluate("!document.getElementById('osmModal').hidden"), 'tombol OSM di halaman depan tidak membuka jendela OSM')
+    await page.click('#osmClose'); await page.wait_for_timeout(200)
+    # kartu analisis → penjelasan gambar yang dibutuhkan
+    await page.evaluate('lpShow()'); await page.wait_for_timeout(200)
+    await page.evaluate("window.__p = 0; lpAfter(() => window.__p++, true); 0")
+    await page.click('#lpGoals [data-lp="goal:axial"]'); await page.wait_for_timeout(350)
+    t.check(not await page.evaluate(vis) and await page.evaluate("!document.getElementById('askModal').hidden") and 'AXIAL' in await page.inner_text('#askBody'), 'kartu axial tidak membuka penjelasan gambar')
+    await page.wait_for_timeout(900)
+    t.check(await page.evaluate('window.__p') == 0, 'tawaran khusus "Buka aplikasi" tetap berjalan setelah tindakan langsung')
+    await page.click('#askBtns .btn:not(.primary) >> nth=-1'); await page.wait_for_timeout(200)
+    # contoh denah dari halaman depan
+    await page.evaluate('lpShow()'); await page.wait_for_timeout(200)
+    await page.click('.lp-start [data-lp="gallery"]'); await page.wait_for_timeout(1200)
+    t.check(not await page.evaluate(vis) and await page.evaluate('S.layers.length') > 0, 'Coba contoh denah dari halaman depan tidak memuat contoh')
+    # menu Bantuan → Halaman depan
+    await page.evaluate("MENU_DEFS[MENU_DEFS.length - 1].items().find(i => i && i.label === 'Halaman depan SintaksRuang').act()"); await page.wait_for_timeout(200)
+    t.check(await page.evaluate(vis), 'Bantuan → Halaman depan tidak membuka halaman depan')
+    # lain kali langsung buka aplikasi
+    await page.check('#lpSkip'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("localStorage.getItem('sr_landing')") == 'skip' and await page.evaluate("!document.getElementById('lpSkipNote').hidden"), 'pilihan lewati tidak tersimpan / catatan tidak tampil')
+    await page.evaluate("sessionStorage.clear()"); await page.reload(); await page.wait_for_timeout(700)
+    t.check(not await page.evaluate(vis), 'halaman depan tetap tampil padahal dipilih langsung buka aplikasi')
+    await page.click('.topbar .brand'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("document.getElementById('lpSkip').checked"), 'kotak centang lewati tidak menunjukkan pilihan tersimpan')
+    await page.uncheck('#lpSkip'); await page.wait_for_timeout(100)
+    t.check(await page.evaluate("localStorage.getItem('sr_landing')") is None, 'pilihan lewati tidak terhapus')
+    await page.evaluate("sessionStorage.clear()"); await page.reload(); await page.wait_for_timeout(700)
+    t.check(await page.evaluate(vis), 'halaman depan tidak kembali setelah pilihan lewati dihapus')
+    t.check(not page.errs, 'galat konsol: ' + '; '.join(page.errs[:3]))
+    await page.close()
+    # alamat #app → langsung aplikasi
+    page = await new_page(b, landing=True)
+    await page.goto('about:blank'); await page.goto(URL + '#app'); await page.wait_for_timeout(600)   # muat penuh (bukan sekadar ganti #)
+    t.check(not await page.evaluate(vis), 'alamat #app tetap menampilkan halaman depan')
+    await page.evaluate("sessionStorage.clear()"); await page.goto('about:blank'); await page.goto(URL + '?v=uji'); await page.wait_for_timeout(600)
+    t.check(not await page.evaluate(vis), 'muat ulang sesudah pasang pembaruan (?v=) menampilkan halaman depan')
+    t.check(await page.evaluate("sessionStorage.getItem('sr_inapp')") == '1', 'tanda sudah masuk aplikasi tidak disimpan saat halaman depan dilewati')
+    await page.close()
+    # tawaran pulihkan simpanan otomatis: menunggu "Buka aplikasi"; tidak muncul bila langsung memilih contoh
+    page = await new_page(b, landing=True, autosave=True)
+    await page.click('.lp-hero [data-lp="app"]'); await page.wait_for_timeout(200)
+    await page.evaluate("loadSample('gallery')"); await page.wait_for_timeout(900)
+    await page.evaluate("asSaveNow('uji')"); await page.wait_for_timeout(900)
+    await page.evaluate("sessionStorage.clear()"); await page.reload(); await page.wait_for_timeout(2000)
+    t.check(await page.evaluate(vis) and await page.evaluate("document.getElementById('askModal').hidden"), 'tawaran pulihkan muncul di atas halaman depan')
+    await page.click('.lp-hero [data-lp="app"]'); await page.wait_for_timeout(500)
+    t.check(await page.evaluate("!document.getElementById('askModal').hidden") and 'Lanjutkan' in await page.inner_text('#askModal'), 'tawaran pulihkan tidak muncul setelah Buka aplikasi')
+    await page.click('#askBtns .btn:not(.primary)'); await page.wait_for_timeout(200)
+    await page.evaluate("sessionStorage.clear()"); await page.reload(); await page.wait_for_timeout(2000)
+    await page.click('.lp-start [data-lp="town"]'); await page.wait_for_timeout(1800)
+    t.check(await page.evaluate("document.getElementById('askModal').hidden") and await page.evaluate('S.layers.length') > 0, 'tawaran pulihkan muncul padahal pengguna langsung memilih contoh jalan')
+    t.check(not page.errs, 'galat konsol (simpan otomatis): ' + '; '.join(page.errs[:3]))
+    await page.close()
+    # tautan kuesioner (?riset=1): halaman kuesioner menunggu halaman depan ditutup
+    page = await new_page(b, landing=True)
+    await page.goto('about:blank'); await page.goto(URL + '?riset=1'); await page.wait_for_timeout(1100)
+    t.check(await page.evaluate(vis) and await page.evaluate("document.getElementById('helpModal').hidden"), 'kuesioner riset muncul di atas halaman depan')
+    await page.click('.lp-hero [data-lp="app"]'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("!document.getElementById('helpModal').hidden && !!document.querySelector('#helpBody .rsPage')"), 'kuesioner riset tidak muncul setelah Buka aplikasi')
+    t.check(not page.errs, 'galat konsol (riset): ' + '; '.join(page.errs[:3]))
+    await page.close()
+    # HP: tanpa gulir menyamping, kartu Mulai terlihat
+    page = await b.new_page(viewport={'width': 390, 'height': 844})
+    page.errs = []; page.on('pageerror', lambda e: page.errs.append(str(e)))
+    await page.add_init_script("try { localStorage.setItem('sr_autosave', 'off'); } catch (e) {}")
+    await page.goto(URL); await page.wait_for_timeout(700)
+    r = await page.evaluate("(() => { const e = document.getElementById('landing'); const sw = [...e.querySelectorAll('*')].filter(x => x.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(x).position !== 'fixed').map(x => x.className || x.tagName).slice(0, 5); return { over: e.scrollWidth > e.clientWidth + 1, sw }; })()")
+    t.check(not r['over'], f'halaman depan di HP bergulir menyamping: {r["sw"]}')
+    t.check(await page.locator('.lp-start [data-lp="dxf"]').is_visible(), 'tombol DXF tidak terlihat di HP')
+    t.check(not page.errs, 'galat konsol (HP): ' + '; '.join(page.errs[:3]))
+    await page.close()
+
+async def sc_emptyosm(b, t):
+    """Layar sambutan: pilihan ke-4 Sisipkan peta dari OpenStreetMap (1.30.0) + kartu tidak tertutup toolbar."""
+    page = await new_page(b)
+    t.check(await page.locator('.emptybtns .btn').count() == 4, 'layar sambutan bukan 4 tombol')
+    r = await page.evaluate("(() => { const t = document.querySelector('#toolbar').getBoundingClientRect(); return [...document.querySelectorAll('#goalGrid .goalopt')].some(x => { const g = x.getBoundingClientRect(); return g.right > t.left && g.left < t.right && g.top < t.bottom && g.bottom > t.top; }); })()")
+    t.check(not r, 'kartu tujuan tertutup toolbar alat')
+    await page.click('#emptyOsm'); await page.wait_for_timeout(400)
+    t.check(await page.evaluate("!document.getElementById('osmModal').hidden"), 'tombol OSM di layar sambutan tidak membuka jendela OSM')
+    await page.click('#osmClose'); await page.wait_for_timeout(200)
+    await page.evaluate("i18nSet('en')"); await page.wait_for_timeout(200)
+    t.check('Insert map from OpenStreetMap' in await page.inner_text('#emptyOsm'), 'tombol OSM tidak diterjemahkan')
+    await page.evaluate("i18nSet('id')"); await page.wait_for_timeout(150)
+    t.check(not page.errs, 'galat konsol: ' + '; '.join(page.errs[:3]))
+    await page.close()
+
 GOB_FGB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'gob_malioboro.fgb')
 def gob_expect(bb, min_conf, fill):
     """jumlah bangunan Google tiruan (make_gob_fixture.py) yang kotak batasnya bersinggungan dengan bb [s,w,n,e]"""
@@ -2864,7 +2994,7 @@ SCENARIOS = [('Asap: menu, (i), bantuan, tooltip', sc_smoke), ('VGA cepat (penyi
              ('Tutorial kota (unlink, axial, segmen, rumus, kolom)', sc_urban), ('UPM 10 tahap + desain usulan', sc_upm),
              ('Peta OSM + halte (tiruan)', sc_osm), ('Server OSM cadangan (pindah server, pecah petak, API, sibuk, offline, batal)', sc_failover), ('Pemandu (3 tur)', sc_tours), ('Kasus tepi & pesan galat', sc_edge),
              ('Bahasa ID/EN', sc_lang), ('Laporan A4 (ID & EN)', sc_report), ('Notifikasi pembaruan + Refresh', sc_update),
-             ('Mulai di sini (pilih analisis, kartu tujuan)', sc_start), ('Animasi isovist (jalur, putar, CSV, GIF, proyek, laporan)', sc_isoanim),
+             ('Mulai di sini (pilih analisis, kartu tujuan)', sc_start), ('Halaman depan (landing page)', sc_landing), ('Layar sambutan: tombol OSM', sc_emptyosm), ('Animasi isovist (jalur, putar, CSV, GIF, proyek, laporan)', sc_isoanim),
              ('GIF jalur panjang (batas bingkai, batal)', sc_isogif_long), ('Tentang & info perangkat', sc_about),
              ('Layer analisis + gabung potongan as jalan', sc_anlayers),
              ('J-graph kedalaman ruang + saran setelah VGA', sc_jgraph),
