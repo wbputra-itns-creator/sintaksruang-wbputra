@@ -1,0 +1,184 @@
+<!-- ================= HALAMAN DEPAN (landing page) =================
+     Disisipkan dev/build.js ke awal <body>. Logika: app38_landing.js. Gaya: bagian "halaman depan" di style.css.
+     Gaya mengikuti keluarga aplikasi iClass (ujian.iclass.id): hero oranye + kartu "Mulai analisis".
+     Teks statis ikut diterjemahkan (ID/EN) lewat dev/i18n/en.tsv. Angka & kartu analisis diisi lpRender(). -->
+<div class="lp" id="landing" aria-label="Halaman depan SintaksRuang">
+  <header class="lp-hero">
+    <div class="lp-wrap">
+      <div class="lp-topline">
+        <div class="lp-brand"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M7 24 L16 8 L25 24" stroke="#0e7c86" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="19" r="2.6" fill="#ea580c"/></svg><span>SintaksRuang</span><em>iClass</em></div>
+        <div class="lp-topr">
+          <a class="lp-toplink" href="https://github.com/wbputra-itns-creator/sintaksruang-wbputra" target="_blank" rel="noopener"><svg class="lp-i" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg><span>Kode sumber</span></a>
+          <div class="langsw lp-lang" role="group" aria-label="Bahasa / Language"><button type="button" data-lang="id" aria-pressed="true">ID</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
+        </div>
+      </div>
+      <div class="lp-herogrid">
+        <div class="lp-herotext">
+          <p class="lp-motto">✨ Lihat bagaimana ruang membentuk gerak.</p>
+          <span class="lp-pill">Untuk mahasiswa arsitektur, perencanaan kota, dan desain interior</span>
+          <h1>Analisis space syntax yang <em class="lp-hl">terbuka</em>, mudah dipelajari, dan tervalidasi.</h1>
+          <p class="lp-lead">Buka denah DXF atau ambil peta jalan dari OpenStreetMap, lalu jalankan VGA, isovist, axial, dan segmen dengan algoritma depthmapX. Setiap langkah dipandu, tanpa memasang aplikasi apa pun.</p>
+          <div class="lp-cta">
+            <button type="button" class="lp-btn lp-white" data-lp="app">Buka aplikasi</button>
+            <button type="button" class="lp-btn lp-ghost" data-lp="go:lpAnalisis">Lihat fitur →</button>
+          </div>
+          <ul class="lp-checks">
+            <li><svg class="lp-i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Tanpa instal aplikasi</li>
+            <li><svg class="lp-i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Dihitung di komputer Anda</li>
+            <li><svg class="lp-i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Angka sama dengan depthmapX</li>
+          </ul>
+        </div>
+        <div class="lp-start">
+          <span class="lp-float lp-f1"><svg class="lp-i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg>Tersimpan otomatis</span>
+          <h2>Mulai analisis</h2>
+          <p>Pilih cara memulai. Semuanya bisa diganti nanti.</p>
+          <button type="button" class="lp-b lp-main" data-lp="dxf"><svg class="lp-i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Saya sudah punya gambar DXF</button>
+          <button type="button" class="lp-b" data-lp="osm"><span aria-hidden="true">🗺</span> Sisipkan peta dari OpenStreetMap</button>
+          <div class="lp-b2">
+            <button type="button" class="lp-b" data-lp="gallery">Coba contoh denah</button>
+            <button type="button" class="lp-b" data-lp="town">Coba contoh jalan</button>
+          </div>
+          <button type="button" class="lp-linkbtn" data-lp="app">Belum yakin? Pilih tujuan analisis dulu →</button>
+          <label class="lp-skipchk"><input type="checkbox" id="lpSkip"> Lain kali langsung buka aplikasi</label>
+          <p class="lp-skipnote" id="lpSkipNote" hidden>Halaman depan tetap bisa dibuka lewat logo SintaksRuang di kiri atas aplikasi.</p>
+          <span class="lp-float lp-f2"><svg class="lp-i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>Dipandu tombol (i)</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="lp-wrap lp-stats">
+    <div class="lp-stat"><b data-lpnum="157674"></b><span>nilai VGA identik dengan depthmapXcli</span></div>
+    <div class="lp-stat"><b data-lpnum="13312"></b><span>segmen identik di semua kolom</span></div>
+    <div class="lp-stat"><b data-lpnum="0"></b><span>aplikasi yang perlu dipasang</span></div>
+    <div class="lp-stat"><b data-lpnum="2"></b><span>bahasa antarmuka: Indonesia dan English</span></div>
+  </div>
+
+  <section class="lp-sec lp-grey" id="lpAnalisis">
+    <div class="lp-wrap">
+      <p class="lp-label">ANALISIS</p>
+      <h2 class="lp-h2">Lima cara membaca ruang</h2>
+      <p class="lp-sub">Klik salah satu untuk melihat gambar yang dibutuhkan dan langkah-langkahnya.</p>
+      <div class="lp-goals" id="lpGoals"></div>
+    </div>
+  </section>
+
+  <section class="lp-sec">
+    <div class="lp-wrap">
+      <p class="lp-label">TERVALIDASI</p>
+      <h2 class="lp-h2">Angkanya bisa diperiksa sendiri</h2>
+      <p class="lp-sub">Hasil tidak untuk dipercaya begitu saja. Setiap analisis dicocokkan dengan depthmapX dan dihitung ulang oleh kode terpisah.</p>
+      <div class="lp-split">
+        <div class="lp-cards2">
+          <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5l3 8M16 7.5l-3 8M8.5 6h7"/></svg></i><h3>Algoritma depthmapX</h3><p>Urutan hitung, radius, dan pembulatan angka mengikuti depthmapX (UCL), program space syntax yang dipakai di banyak penelitian.</p></div>
+          <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M3 12l4 4 8-8M11 16l1 1 9-9"/></svg></i><h3>Validator independen</h3><p>Setiap analisis dihitung ulang oleh kode terpisah dengan cara yang lebih sederhana, lalu hasilnya dibandingkan.</p></div>
+          <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></svg></i><h3>Bukti di laporan</h3><p>Laporan A4 memuat bagian verifikasi perhitungan, sehingga dosen bisa memeriksa hasil mahasiswa.</p></div>
+          <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></i><h3>Uji ulang di browser</h3><p>Menu Bantuan → Validasi dengan depthmapX menjalankan ulang uji pembanding dan menampilkan selisih per kolom.</p></div>
+          <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg></i><h3>Kode terbuka</h3><p>Kode sumber ada di GitHub dengan lisensi GPL-3.0. Siapa pun boleh memeriksa dan memakainya.</p></div>
+          <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg></i><h3>Rumus dijelaskan</h3><p>Kamus ukuran &amp; rumus menjelaskan arti setiap kolom, lengkap dengan rumusnya.</p></div>
+        </div>
+        <div class="lp-mock">
+          <div class="lp-mockhead"><span class="lp-dots"><i></i><i></i><i></i></span><b>Validasi · depthmapXcli 0.10.0</b><span class="lp-live">● IDENTIK</span></div>
+          <div class="lp-row"><span class="lp-av">V</span><div><b>VGA: visibilitas, metrik, sudut</b><i class="lp-bar"></i></div><span class="lp-rv">157.674 nilai</span><span class="lp-ok">✓</span></div>
+          <div class="lp-row"><span class="lp-av">S</span><div><b>Segmen: sudut, topologis, metrik</b><i class="lp-bar"></i></div><span class="lp-rv">13.312 segmen</span><span class="lp-ok">✓</span></div>
+          <div class="lp-row"><span class="lp-av">A</span><div><b>Axial dengan unlink</b><i class="lp-bar"></i></div><span class="lp-rv">46 garis</span><span class="lp-ok">✓</span></div>
+          <div class="lp-row"><span class="lp-av">F</span><div><b>All-line → fewest-line</b><i class="lp-bar"></i></div><span class="lp-rv">1.123 garis</span><span class="lp-ok">✓</span></div>
+          <div class="lp-row"><span class="lp-av">L</span><div><b>Bangunan bertingkat (tangga digabung)</b><i class="lp-bar"></i></div><span class="lp-rv">2 lantai</span><span class="lp-ok">✓</span></div>
+          <div class="lp-mockfoot"><span>Selisih relatif maks. 1,4 × 10⁻⁶</span><span>Rincian: dokumen validasi di GitHub</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lp-sec lp-grey">
+    <div class="lp-wrap">
+      <p class="lp-label">RAMAH PEMULA</p>
+      <h2 class="lp-h2">Dipandu dari denah sampai laporan</h2>
+      <div class="lp-cards3">
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></i><h3>Tombol (i) di setiap langkah</h3><p>Penjelasan singkat tentang arti setiap angka, warna peta, dan pengaturan, dengan bahasa yang mudah.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2"/><path d="M9 12l2 2 4-4"/></svg></i><h3>Sorotan langkah berikutnya</h3><p>Kotak oranye menunjukkan tombol yang perlu diklik selanjutnya, dari membuka denah sampai mencetak laporan.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 12h5M12 12l5-5M12 12l5 5"/></svg></i><h3>Periksa &amp; rapikan jaringan</h3><p>Celah, garis ganda, dan titik semu ditemukan otomatis. Anda yang memutuskan perbaikannya.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7"/></svg></i><h3>Simpan otomatis</h3><p>Pekerjaan disimpan di browser ini dan bisa dipulihkan setelah browser tertutup.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg></i><h3>Laporan A4 siap cetak</h3><p>Peta, tabel, grafik, kesimpulan, dan verifikasi perhitungan dalam satu laporan.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></i><h3>Dua bahasa</h3><p>Antarmuka Bahasa Indonesia dan English. Bahasa bisa diganti kapan saja tanpa kehilangan pekerjaan.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lp-sec">
+    <div class="lp-wrap">
+      <p class="lp-label">CARA KERJA</p>
+      <h2 class="lp-h2">Sederhana untuk mahasiswa dan dosen</h2>
+      <div class="lp-how">
+        <div class="lp-howcard">
+          <h3><svg class="lp-i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.8-4-5.6"/></svg>Untuk mahasiswa</h3>
+          <ol>
+            <li><b>Pilih tujuan analisis</b><span>VGA, isovist, axial, segmen, atau model kinerja urban. Aplikasi menjelaskan gambar yang dibutuhkan.</span></li>
+            <li><b>Siapkan gambar</b><span>Buka DXF dari program CAD, sisipkan peta OpenStreetMap, atau gambar dinding dan garis axial sendiri.</span></li>
+            <li><b>Jalankan dan baca hasilnya</b><span>Ikuti kotak oranye. Klik (i) untuk arti setiap angka dan warna peta.</span></li>
+            <li><b>Cetak laporan</b><span>Laporan A4 berisi peta, tabel, grafik, kesimpulan, dan verifikasi perhitungan.</span></li>
+          </ol>
+        </div>
+        <div class="lp-howcard">
+          <h3><svg class="lp-i" viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Untuk dosen</h3>
+          <ol>
+            <li><b>Bagikan alamat aplikasi</b><span>Mahasiswa cukup membuka sintaksruang.iclass.id. Tidak perlu akun atau instalasi.</span></li>
+            <li><b>Latihan dengan contoh bawaan</b><span>Denah galeri, jaringan jalan, denah kantor untuk J-graph, dan contoh latihan UPM siap dipakai di kelas.</span></li>
+            <li><b>Periksa pekerjaan mahasiswa</b><span>Laporan memuat bagian verifikasi, dan file proyek (.srproj.json) bisa dibuka ulang untuk diperiksa.</span></li>
+            <li><b>Bandingkan dengan depthmapX</b><span>Ekspor gambar dasar untuk depthmapX (DXF) dan tabel CSV untuk membandingkan sendiri.</span></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lp-sec lp-grey">
+    <div class="lp-wrap">
+      <p class="lp-label">UNTUK PENELITIAN</p>
+      <h2 class="lp-h2">Dari tugas studio sampai penelitian</h2>
+      <div class="lp-cards3">
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M7 16l4-5 3 3 5-7"/></svg></i><h3>Model kinerja urban (UPM)</h3><p>Regresi hitungan pejalan kaki terhadap ukuran space syntax, mengikuti 10 tahap tutorial UCL.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="2.5"/><path d="M12 8.5v6M8 21l4-6.5 4 6.5M7 12h10"/></svg></i><h3>Simulasi agen</h3><p>Agen bergerak mengikuti bidang pandang; jejaknya dihitung sebagai Gate Counts seperti di depthmapX.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></i><h3>Presentasi 3D</h3><p>Hasil analisis ditampilkan sebagai lapisan 3D bertumpuk, lengkap dengan bangunan dan elevasi.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/></svg></i><h3>Bandingkan berdampingan</h3><p>Dua peta dengan tampilan yang sama, misalnya hasil observasi dan hasil prediksi model.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="19.5" r="2"/><path d="M11 6l-4 4.5M13 6l4 4.5M6 14v3.5"/></svg></i><h3>J-graph</h3><p>Graf justifikasi dibuat dari denah, langkah demi langkah.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg></i><h3>Kolom, rumus &amp; kueri</h3><p>Tambah kolom, isi dengan rumus, dan pilih elemen dengan kueri, seperti menu Attributes di depthmapX.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></i><h3>Peta latar &amp; data bangunan</h3><p>Peta jalan OSM atau citra satelit sebagai latar, serta jejak bangunan dari OpenStreetMap dan Google Open Buildings.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/></svg></i><h3>Ekspor lengkap</h3><p>PNG dan SVG dengan legenda, tabel CSV, GeoJSON untuk QGIS, dan DXF.</p></div>
+        <div class="lp-card"><i class="lp-ico"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5.5H5V21h14V5.5h-2M8.5 12l2 2 4-4M8.5 17h7"/></svg></i><h3>Kuesioner penelitian</h3><p>Kode peserta anonim, pre-test dan post-test, serta SUS untuk penelitian pembelajaran.</p></div>
+      </div>
+      <div class="lp-chips" aria-label="Contoh ukuran yang dihitung">
+        <span>Connectivity</span><span>Integration [HH]</span><span>Choice</span><span>NACH</span><span>NAIN</span><span>Mean Depth</span><span>Isovist Area</span><span>Through Vision</span><span>Visual Integration</span><span>Control</span><span>Controllability</span><span>Entropy</span><span>Gate Counts</span><span>Metric Mean Shortest-Path Distance</span><span>Angular Mean Depth</span><span>Point First Moment</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="lp-sec">
+    <div class="lp-wrap lp-narrow">
+      <p class="lp-label">PERTANYAAN UMUM</p>
+      <h2 class="lp-h2">Yang sering ditanyakan</h2>
+      <div class="lp-faq">
+        <details><summary>Apakah perlu memasang aplikasi?</summary><p>Tidak. Cukup buka sintaksruang.iclass.id di Chrome, Edge, atau Firefox versi terbaru. Aplikasi ini gratis.</p></details>
+        <details><summary>Apakah denah saya dikirim ke server?</summary><p>Tidak. Denah dan hasil analisis dihitung dan disimpan di browser Anda. Internet hanya dipakai untuk memuat aplikasi, memeriksa pembaruan, dan saat Anda sendiri mengambil data peta (OpenStreetMap, citra satelit, elevasi, Google Open Buildings).</p></details>
+        <details><summary>File apa saja yang bisa dibuka?</summary><p>DXF dari program CAD (sebaiknya dalam satuan meter), GeoJSON, daftar garis TXT/CSV, dan file proyek .srproj.json. Anda juga bisa menyisipkan peta dari OpenStreetMap atau menggambar sendiri.</p></details>
+        <details><summary>Apakah hasilnya sama dengan depthmapX?</summary><p>Ya, untuk analisis yang sudah divalidasi. Hasilnya dicocokkan angka demi angka dengan depthmapXcli 0.10.0 resmi. Rinciannya ada di menu Bantuan → Validasi dengan depthmapX dan di dokumen validasi di GitHub.</p></details>
+        <details><summary>Saya belum pernah belajar space syntax. Mulai dari mana?</summary><p>Klik Coba contoh denah, lalu ikuti kotak oranye. Tombol (i) menjelaskan setiap istilah, dan menu Bantuan → Pemandu menunjukkan tombol yang harus diklik.</p></details>
+        <details><summary>Apakah pekerjaan hilang bila browser tertutup?</summary><p>Tidak, selama simpan otomatis menyala. Pekerjaan disimpan di browser ini dan ditawarkan untuk dipulihkan saat aplikasi dibuka lagi. Untuk arsip tetap atau pindah komputer, pakai Simpan proyek.</p></details>
+        <details><summary>Bisakah dipakai di HP?</summary><p>Bisa dibuka, tetapi paling nyaman di laptop atau komputer dengan mouse, karena membaca peta dan menggambar butuh layar lebar.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <footer class="lp-end">
+    <div class="lp-wrap">
+      <h2>Siap membaca ruang?</h2>
+      <p>Siapkan denah DXF atau pilih lokasi di peta, lalu mulai.</p>
+      <div class="lp-cta lp-center">
+        <button type="button" class="lp-btn lp-white" data-lp="app">Buka aplikasi</button>
+        <a class="lp-btn lp-ghost" href="https://github.com/wbputra-itns-creator/sintaksruang-wbputra" target="_blank" rel="noopener">Lihat kode di GitHub</a>
+      </div>
+      <p class="lp-copy">© <span id="lpYear"></span> SintaksRuang · iClass · kode terbuka GPL-3.0</p>
+      <p class="lp-ver" id="lpVer"></p>
+    </div>
+  </footer>
+</div>

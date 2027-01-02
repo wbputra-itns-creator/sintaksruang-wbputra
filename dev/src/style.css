@@ -124,7 +124,12 @@ legend{color:var(--muted);font-size:12px;padding:0 4px}
 .toolbar .sep{height:1px;background:var(--line);margin:3px 4px}
 .hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(20,24,33,.9);color:#fff;padding:7px 14px;border-radius:20px;font-size:12.5px;z-index:5;pointer-events:none;max-width:80%;text-align:center}
 .hint:empty{display:none}
-.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#dfe5ee;text-align:center;padding:30px;z-index:4}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;color:#dfe5ee;text-align:center;padding:24px 62px;z-index:4}
+/* 62 px kiri-kanan: kartu tujuan tidak tertutup toolbar alat di kanan peta (lebar ±48 px).
+   Margin auto = isi di tengah bila muat; bila layar pendek, isi bisa digulir dari atas (tidak terpotong). */
+.empty>:first-child{margin-top:auto}
+.empty>:last-child{margin-bottom:auto}
+}
 .stage.light .empty{color:var(--ink)}
 .empty h2{margin:0 0 6px;font-size:22px;font-weight:650;color:#fff}
 .stage.light .empty h2{color:var(--ink)}
@@ -473,6 +478,16 @@ summary > i.doneico{background:#22a559!important;color:#fff!important}
 .goalneed p{margin:0 0 4px}
 .goalacts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .empty .goalgrid .goalopt{color:var(--ink)}
+.empty{container-type:size;container-name:welcome}
+/* area peta pendek (mis. laptop 1366 × 768, atau 1316 × 906 dengan dua panel terbuka): gambar kartu tujuan
+   dikecilkan agar tombol mulai tetap terlihat tanpa menggulir. Diukur dari tinggi area peta (container query);
+   ditaruh sesudah aturan .goalopt supaya menang. */
+@container welcome (max-height:900px){
+  .empty h2{font-size:20px}
+  .empty .goalgrid{gap:8px;margin:2px 0 12px}
+  .empty .goalgrid .goalopt{padding:8px 10px 9px;gap:4px}
+  .empty .goalgrid .goalopt .goalart svg{height:50px;width:auto;margin:0 auto}
+}
 .empty .emptynote{font-size:12px;margin:14px 0 0;color:#8f9bb0}
 .empty{overflow-y:auto;justify-content:flex-start;padding-top:64px}
 /* tooltip dua tingkat: kalimat sederhana, tips, istilah teknis */
@@ -727,3 +742,177 @@ summary > i.doneico{background:#22a559!important;color:#fff!important}
 #p3Over{pointer-events:none}
 #p3Show{position:absolute;right:14px;bottom:44px;z-index:2;opacity:.25;transition:opacity .15s}#p3Show:hover,#p3Show:focus{opacity:1}
 @media(max-width:800px){.p3modal{flex-direction:column-reverse}.p3panel{width:auto;height:42%;border-right:0;border-top:1px solid var(--line)}#p3Show{top:78px;right:12px;bottom:auto;left:auto}}
+
+/* =====================================================================
+ * HALAMAN DEPAN (landing page, app38_landing.js + landing.html)
+ * Gaya keluarga iClass (ujian.iclass.id): hero oranye, kartu putih/krem, label oranye, judul tebal.
+ * ===================================================================== */
+html.lp-skip #landing{display:none}
+.lp{position:fixed;inset:0;z-index:2000;overflow-y:auto;overflow-x:hidden;background:#f0f0f0;color:#1f2328;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;scroll-behavior:smooth}
+.lp *{box-sizing:border-box}
+.lp button{font-family:inherit;line-height:inherit}
+.lp-wrap{width:min(1120px,100% - 40px);margin:0 auto}
+.lp-narrow{width:min(780px,100% - 40px)}
+.lp-i{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* hero */
+.lp-hero{position:relative;color:#fff;padding:22px 0 64px;border-bottom-left-radius:50% 44px;border-bottom-right-radius:50% 44px;
+  background:radial-gradient(700px 420px at 85% 10%,#ffa24d 0,transparent 60%),radial-gradient(600px 400px at 0 100%,#ff5a1a 0,transparent 60%),linear-gradient(135deg,#ff8a1f,#ff6a00)}
+.lp-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:30px}
+.lp-brand{display:flex;align-items:center;gap:9px;font-weight:900;font-size:30px;letter-spacing:-.02em;line-height:1}
+.lp-brand em{font-style:normal;background:#fff;color:#ff6a00;border-radius:10px;padding:3px 10px 5px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.lp-brand svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.15))}
+.lp-topr{display:flex;align-items:center;gap:10px}
+.lp-toplink{display:inline-flex;align-items:center;gap:6px;color:#fff;text-decoration:none;font-weight:600;font-size:13.5px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35)}
+.lp-toplink:hover{background:rgba(255,255,255,.26)}
+.lp .langsw.lp-lang{height:32px;border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.16)}
+.lp .langsw.lp-lang button{background:transparent;color:#fff;font-size:12.5px;padding:0 11px}
+.lp .langsw.lp-lang button.on{background:#fff;color:#ff6a00}
+.lp-herogrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.85fr);gap:48px;align-items:start}
+.lp-motto{margin:0 0 14px;font-weight:600;font-size:15px;opacity:.95}
+.lp-pill{display:inline-block;font-size:12.5px;font-weight:600;padding:5px 13px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);margin-bottom:16px}
+.lp-hero h1{margin:0 0 16px;font-size:clamp(30px,4.1vw,46px);line-height:1.12;font-weight:900;letter-spacing:-.015em}
+.lp-hl{font-style:normal;background:#fff;color:#ff6a00;border-radius:12px;padding:0 .18em .04em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.lp-lead{margin:0 0 22px;font-size:16.5px;max-width:600px;color:rgba(255,255,255,.93)}
+.lp-cta{display:flex;gap:10px;flex-wrap:wrap}
+.lp-center{justify-content:center}
+.lp-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:48px;padding:0 22px;border-radius:12px;font-weight:700;font-size:15.5px;cursor:pointer;text-decoration:none;border:1px solid transparent;transition:transform .12s,box-shadow .12s,background .12s}
+.lp-btn:hover{transform:translateY(-1px)}
+.lp-white{background:#fff;color:#ea4a0c;box-shadow:0 6px 18px rgba(120,40,0,.18)}
+.lp-ghost{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.5)}
+.lp-ghost:hover{background:rgba(255,255,255,.26)}
+.lp-checks{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;font-weight:600}
+.lp-checks li{display:flex;align-items:center;gap:6px}
+/* kartu Mulai analisis */
+.lp-start{position:relative;background:#fff;color:#1f2328;border-radius:18px;padding:24px 24px 20px;box-shadow:0 20px 50px rgba(110,35,0,.28);border-top:5px solid #ea580c;display:flex;flex-direction:column;gap:9px}
+.lp-start h2{margin:0;font-size:18px;font-weight:800}
+.lp-start>p{margin:0 0 6px;color:#5d6470;font-size:14px}
+.lp-b{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:42px;padding:8px 12px;border-radius:10px;border:1px solid #e1e3e6;background:#fff;color:#1f2328;font-weight:600;font-size:14px;cursor:pointer;text-align:center;transition:background .12s,border-color .12s}
+.lp-b:hover{background:#fff6ef;border-color:#f3c7a5}
+.lp-b.lp-main{min-height:50px;background:#ea580c;border-color:#ea580c;color:#fff;font-size:15px;font-weight:700}
+.lp-b.lp-main:hover{background:#d24d08}
+.lp-b2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.lp-linkbtn{background:none;border:0;color:#c2410c;font-weight:600;font-size:13.5px;cursor:pointer;padding:4px 0;text-align:center}
+.lp-linkbtn:hover{text-decoration:underline}
+.lp-skipchk{display:flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;color:#5d6470;cursor:pointer;margin-top:2px}
+.lp-skipnote{margin:0;font-size:12px;color:#8a5a2b;text-align:center;background:#fff6ef;border-radius:8px;padding:6px 8px}
+.lp-float{position:absolute;display:inline-flex;align-items:center;gap:6px;background:#fff;color:#1f2328;font-size:13px;font-weight:700;padding:7px 13px;border-radius:999px;box-shadow:0 8px 22px rgba(0,0,0,.16);white-space:nowrap}
+.lp-float .lp-i{color:#ea580c;width:15px;height:15px}
+.lp-f1{top:-18px;right:-14px}
+.lp-f2{bottom:-18px;left:-22px}
+/* angka */
+.lp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-26px;position:relative;z-index:1}
+.lp-stat{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e6e6e6;border-radius:14px;padding:14px 18px;box-shadow:0 4px 14px rgba(0,0,0,.04)}
+.lp-stat b{font-size:27px;font-weight:900;color:#ff5a1a;letter-spacing:-.02em;line-height:1}
+.lp-stat span{font-size:13px;color:#4b525c;line-height:1.35}
+/* bagian */
+.lp-sec{padding:64px 0;background:#fff}
+.lp-sec.lp-grey{background:#f0f0f0}
+.lp-label{margin:0 0 6px;color:#ff4c03;font-size:12px;font-weight:800;letter-spacing:.14em}
+.lp-h2{margin:0 0 10px;font-size:clamp(26px,3vw,34px);font-weight:900;letter-spacing:-.015em;line-height:1.15}
+.lp-sub{margin:0 0 26px;color:#4b525c;max-width:700px;font-size:15.5px}
+.lp-h2+.lp-cards3,.lp-h2+.lp-how,.lp-h2+.lp-faq{margin-top:26px}
+.lp-card{background:#fff;border:1px solid #e6e6e6;border-radius:16px;padding:20px}
+.lp-sec:not(.lp-grey) .lp-card{background:#fffaf5;border-color:#f6e2d1}
+.lp-sec:not(.lp-grey) .lp-howcard,.lp-sec:not(.lp-grey) .lp-faq details{background:#f7f7f8}
+.lp-card h3{margin:12px 0 6px;font-size:16px;font-weight:800}
+.lp-card p{margin:0;color:#4b525c;font-size:14px}
+.lp-ico{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;background:#fff0e6}
+.lp-ico svg{width:22px;height:22px;fill:none;stroke:#ff5a1a;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lp-cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.lp-split{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
+.lp-cards2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+/* kartu analisis (diisi lpRender dari GOALS) */
+.lp-goals{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.lp-goal{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px;background:#fff;border:1px solid #e6e6e6;border-radius:16px;padding:14px 14px 16px;transition:transform .12s,box-shadow .12s,border-color .12s}
+.lp-goal:hover,.lp-goal:focus-visible{transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.09);border-color:#f3b98e}
+.lp-goal svg{width:100%;height:auto;display:block;border-radius:10px}
+.lp-goal b{font-size:15.5px;font-weight:800;line-height:1.3;margin-top:6px}
+.lp-goal span{font-size:14px;color:#4b525c;line-height:1.45}
+.lp-goal small{font-size:12.5px;color:#c2410c;margin-top:auto;padding-top:4px;line-height:1.4}
+.lp-goal.lp-goalhelp{background:#fffaf5;border-color:#f6e2d1;justify-content:center}
+.lp-goal.lp-goalhelp .lp-ico{margin-bottom:4px}
+.lp-goal.lp-goalhelp em{font-style:normal;font-weight:700;color:#ea580c;font-size:14px}
+/* kartu gelap bukti validasi */
+.lp-mock{background:#15171c;color:#e8eaee;border-radius:18px;padding:16px 16px 12px;box-shadow:0 24px 50px rgba(0,0,0,.25);position:sticky;top:20px}
+.lp-mockhead{display:flex;align-items:center;gap:10px;font-size:13.5px;margin-bottom:12px}
+.lp-mockhead b{font-weight:700;flex:1}
+.lp-dots{display:flex;gap:5px}
+.lp-dots i{width:10px;height:10px;border-radius:50%;background:#ff5f57}
+.lp-dots i:nth-child(2){background:#febc2e}
+.lp-dots i:nth-child(3){background:#28c840}
+.lp-live{font-size:11.5px;font-weight:800;color:#4ade80;letter-spacing:.04em}
+.lp-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;align-items:center;gap:10px;background:#1f2229;border-left:3px solid #22c55e;border-radius:10px;padding:9px 10px;margin-bottom:8px}
+.lp-av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:#ff7a1a;color:#fff}
+.lp-row b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-bar{display:block;height:4px;border-radius:3px;margin-top:6px;background:linear-gradient(90deg,#ff8a1f,#ffb36b)}
+.lp-rv{font-size:12.5px;color:#aab1bd;white-space:nowrap}
+.lp-ok{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:#14532d;color:#4ade80;font-size:12px;font-weight:800}
+.lp-mockfoot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid #2a2e37;padding-top:10px;margin-top:4px;font-size:12px;color:#9aa1ad}
+/* cara kerja */
+.lp-how{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.lp-howcard{background:#fff;border:1px solid #e6e6e6;border-radius:18px;padding:22px 24px}
+.lp-howcard h3{display:flex;align-items:center;gap:8px;margin:0 0 14px;color:#ea580c;font-size:16.5px;font-weight:800}
+.lp-howcard ol{list-style:none;margin:0;padding:0;counter-reset:lp}
+.lp-howcard li{position:relative;padding:0 0 16px 44px;counter-increment:lp}
+.lp-howcard li:last-child{padding-bottom:0}
+.lp-howcard li::before{content:counter(lp);position:absolute;left:0;top:-2px;width:30px;height:30px;border-radius:50%;background:#ff7a1a;color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center}
+.lp-howcard li b{display:block;font-size:15px;margin-bottom:2px}
+.lp-howcard li span{display:block;font-size:14px;color:#4b525c}
+/* penelitian */
+.lp-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.lp-chips span{font-size:13px;font-weight:600;color:#9a3412;border:1px solid #f1d3bb;background:#fff;border-radius:999px;padding:6px 13px}
+/* tanya-jawab */
+.lp-faq{display:flex;flex-direction:column;gap:10px}
+.lp-faq details{background:#fff;border:1px solid #e6e6e6;border-radius:14px;padding:0 18px}
+.lp-faq summary{list-style:none;cursor:pointer;font-weight:700;font-size:15px;padding:16px 30px 16px 0;position:relative}
+.lp-faq summary::-webkit-details-marker{display:none}
+.lp-faq summary::after{content:'+';position:absolute;right:0;top:11px;font-size:22px;font-weight:700;color:#ff5a1a}
+.lp-faq details[open] summary::after{content:'−'}
+.lp-faq details p{margin:0 0 16px;color:#4b525c;font-size:14.5px}
+/* penutup */
+.lp-end{color:#fff;text-align:center;padding:64px 0 28px;background:linear-gradient(135deg,#ff8a1f,#ff5a00)}
+.lp-end h2{margin:0 0 8px;font-size:clamp(26px,3vw,36px);font-weight:900;letter-spacing:-.015em}
+.lp-end>div>p{margin:0 0 22px;color:rgba(255,255,255,.92)}
+.lp-end .lp-copy{margin:34px 0 6px;font-size:13px;color:rgba(255,255,255,.85)}
+.lp-end .lp-ver{margin:0;font:600 11.5px ui-monospace,Menlo,Consolas,monospace;color:rgba(255,255,255,.75)}
+.lp button:focus-visible,.lp a:focus-visible,.lp summary:focus-visible{outline:3px solid #1f2328;outline-offset:2px}
+.lp-hero button:focus-visible,.lp-hero a:focus-visible,.lp-end button:focus-visible,.lp-end a:focus-visible{outline-color:#fff}
+/* logo di bilah atas aplikasi membuka halaman depan */
+.topbar .brand[role="button"]{cursor:pointer;border-radius:8px}
+.topbar .brand[role="button"]:hover b{color:var(--accent2)}
+@media (max-width:980px){
+  .lp-herogrid{grid-template-columns:1fr;gap:40px}
+  .lp-start{max-width:520px}
+  .lp-stats{grid-template-columns:1fr 1fr}
+  .lp-goals,.lp-cards3{grid-template-columns:1fr 1fr}
+  .lp-split{grid-template-columns:1fr}
+  .lp-mock{position:static}
+}
+@media (max-width:640px){
+  .lp{font-size:14.5px}
+  .lp-wrap,.lp-narrow{width:calc(100% - 28px)}
+  .lp-brand svg{width:28px;height:28px}
+  .lp-toplink{padding:6px 9px}
+  .lp-toplink span{display:none}
+  .lp-topline{margin-bottom:22px}
+  .lp-hero{padding-bottom:56px;border-bottom-left-radius:50% 26px;border-bottom-right-radius:50% 26px}
+  .lp-lead{font-size:15.5px}
+  .lp-btn{flex:1 1 auto}
+  .lp-f1{right:8px}
+  .lp-f2{left:8px}
+  .lp-goals,.lp-cards3,.lp-cards2,.lp-how{grid-template-columns:1fr}
+  .lp-stats{gap:10px}
+  .lp-stat{flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px}
+  .lp-stat b{font-size:24px}
+  .lp-card{display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:14px;padding:16px}
+  .lp-card .lp-ico{grid-row:span 2}
+  .lp-card h3{margin:0 0 4px;align-self:center}
+  .lp-brand{font-size:21px;gap:7px}
+  .lp-brand em{border-radius:8px;padding:2px 7px 4px}
+  .lp-howcard{padding:18px}
+  .lp-sec{padding:48px 0}
+  .lp-row{grid-template-columns:30px minmax(0,1fr) auto}
+  .lp-rv{display:none}
+}
+@media (max-width:400px){.lp-toplink{display:none}}
+@media print{.lp{display:none!important}}

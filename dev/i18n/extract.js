@@ -37,8 +37,8 @@ for (const f of files) {
     }
   });
 }
-// index.html: teks di antara tag dan atribut yang tampil ke pengguna
-const html = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
+// index.html + landing.html (halaman depan): teks di antara tag dan atribut yang tampil ke pengguna
+const html = (fs.readFileSync(path.join(SRC, 'index.html'), 'utf8') + fs.readFileSync(path.join(SRC, 'landing.html'), 'utf8')).replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '');
 html.replace(/>([^<>]+)</g, (m, t) => { const v = t.replace(/\s+/g, ' ').trim().replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' '); if (v) add(v, 'index.html', true); return m; });
 html.replace(/\s(?:title|placeholder|aria-label|data-tip|alt)="([^"]*)"/g, (m, v) => { add(v.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), 'index.html@attr', true); return m; });
 fs.writeFileSync(path.join(__dirname, 'id_strings.json'), JSON.stringify(out, null, 1));

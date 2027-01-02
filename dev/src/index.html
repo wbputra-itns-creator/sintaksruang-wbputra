@@ -11,8 +11,13 @@
 </style>
 </head>
 <body>
+<script>/* halaman depan (app38_landing.js): dilewati bila sudah masuk aplikasi di tab ini, bila pengguna memilih
+   "Lain kali langsung buka aplikasi", bila alamat berakhiran #app, atau saat muat ulang sesudah memasang pembaruan (?v=…).
+   Dipasang sebelum halaman tergambar agar tidak berkedip. */
+try { if (sessionStorage.getItem('sr_inapp') === '1' || localStorage.getItem('sr_landing') === 'skip' || /^#app\b/.test(location.hash) || /[?&]v=/.test(location.search)) document.documentElement.classList.add('lp-skip'); } catch (e) { /* tanpa storage: halaman depan tetap tampil */ }</script>
+<!--@@LANDING@@-->
 <header class="topbar">
-  <div class="brand">
+  <div class="brand" role="button" tabindex="0" title="Halaman depan SintaksRuang">
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0e7c86"/><path d="M7 24 L16 8 L25 24" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="19" r="3" fill="#ffb340"/></svg>
     <div><b id="appName">SintaksRuang</b><span>analisis space syntax di browser</span></div>
   </div>
@@ -256,6 +261,7 @@
       <div class="goalgrid" id="goalGrid"></div>
       <div class="emptybtns">
         <button class="btn primary" id="emptyOpen">Saya sudah punya gambar DXF →</button>
+        <button class="btn" id="emptyOsm" type="button"><span aria-hidden="true">🗺</span> Sisipkan peta dari OpenStreetMap</button>
         <button class="btn" data-sample="gallery">Coba contoh denah</button>
         <button class="btn" data-sample="town">Coba contoh jalan</button>
       </div>

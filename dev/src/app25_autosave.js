@@ -137,5 +137,6 @@ function asToggle(on) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') asSaveNow('hidden'); });
   window.addEventListener('pagehide', () => { asSaveNow('pagehide'); });
   asPill(); // dibuat langsung saat mulai agar urutan teks bilah bawah tetap
-  setTimeout(() => { asPill(); asOffer(); }, 1200);
+  // tawaran pulihkan menunggu halaman depan ditutup dengan "Buka aplikasi" (app38)
+  setTimeout(() => { asPill(); if (typeof lpAfter === 'function') lpAfter(asOffer, true); else asOffer(); }, 1200);
 })();

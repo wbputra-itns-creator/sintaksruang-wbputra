@@ -177,7 +177,7 @@ var RS = {   // var: modul lain (i18nRerender lewat showHelp) memeriksa typeof
     let p = null;
     try { p = new URLSearchParams(location.search); } catch (e) { /* abaikan */ }
     if (p && p.get('kelas')) { this.st.kelas = this.bersihKelas(p.get('kelas')); this.save(); }
-    if (p && p.get('riset') === '1') setTimeout(() => showHelp('riset'), 600);
+    if (p && p.get('riset') === '1') setTimeout(() => { if (typeof lpAfter === 'function') lpAfter(() => showHelp('riset')); else showHelp('riset'); }, 600);   // sesudah halaman depan ditutup
   }
 };
 

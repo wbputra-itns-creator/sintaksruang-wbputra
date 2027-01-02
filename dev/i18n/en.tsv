@@ -2801,3 +2801,151 @@ wh8lte18l1ema	Re-runs
 1vj2xib1gon5t3	All-line map: {0} lines from {1} wall corners → fewest-line (subsets) {2} lines → fewest-line (minimal) 0 lines (depthmapX gives the same result on this plan). The SUBSETS layer is used for axial analysis. If there are too few lines, draw axial lines by hand.
 14b1gymmfoxi5	<p>Axial lines are usually drawn by hand, so two students can get different results. The <b>all-line map</b> makes them automatically (Turner, Penn &amp; Hillier 2005; the same tool as in depthmapX): from every visible wall corner, a line is drawn to every other visible corner and extended to the walls.</p><p>The app then reduces the lines: <b>Fewest-line (subsets)</b> removes lines whose connections are already covered by a neighbouring line; <b>Fewest-line (minimal)</b> also removes the lines with the fewest connections and the shortest length, as long as no other line gets cut off. The MINIMAL layer is used for axial analysis straight away; change it with <b>Map analysed</b>.</p><p>How to use: make sure the walls form <b>closed</b> spaces, click the button, then click a point in open space. Free-standing walls that are not joined to any other wall are ignored, as in depthmapX. City maps (building blocks as "islands") give the best results. In a single space without islands (e.g. an L- or U-shaped room), the depthmapX algorithm may keep very few lines; check the result and draw extra lines if needed.</p><p>The report re-checks: every line passes through ≥ 2 corners, does not cross a wall, is not a duplicate, the connections between lines, and the connectivity of the reduced maps.</p>
 q97kyb12lgk03	Tick & merge now
+1a1anfw10aq83d	Not sure where to start?
+1e86i67csxal7	Open the gallery sample plan. The orange box shows the next step, and the (i) buttons explain every term.
+joyxuh2n4wzt	SintaksRuang home page
+1vl3akwqhrbup	Opening page: feature overview, validation evidence, how it works, and FAQ
+6gvbdi1rf9rks	Fewest-line (minimal)
+2rnvby8dl8wb	Fewest-line (subsets)
+1muw0sj1ad3yd5	All-line map
+1c0k0eu19cdnwa	FEWEST-LINE (MINIMAL)
+igheng1uj6koe	iClass
+1rd1zac8q5spx	Source code
+mgk1sb9mienh	✨ See how space shapes movement.
+1q4fr4q9a21p0	For students of architecture, urban planning, and interior design
+1a5b42t15ye6t4	Space syntax analysis that is
+20xtr9m42hen	open
+w8okui17zrhyq	, easy to learn, and validated.
+qezshiddc8hx	Open a DXF plan or fetch a street map from OpenStreetMap, then run VGA, isovist, axial, and segment analysis with the depthmapX algorithms. Every step is guided, with nothing to install.
+1hyi4h6hxi28w	Open the app
+1nhjdq91wm0pik	See features →
+1ht0vq21cvo57i	Nothing to install
+o1bwrjluwb27	Computed on your computer
+10ve7ix1lyf48a	Same numbers as depthmapX
+58fta01xqgjrk	Saved automatically
+coh29by7rrtw	Start an analysis
+1ghr8zctqvr73	Choose how to start. You can change everything later.
+1iuj51317iuyu5	I already have a DXF drawing
+1nrm6b0194uqnp	Not sure yet? Choose an analysis goal first →
+1lpluu61dzqwrc	Next time, open the app directly
+ub14v71i0049a	You can still open this home page from the SintaksRuang logo at the top left of the app.
+1ubwahp1e9b7nl	Guided by (i) buttons
+76nugdnfxqe	VGA values identical to depthmapXcli
+bp1t4ofzltgi	segments identical in every column
+qvohvz1hdvayz	apps to install
+18v3j4i12ncs8q	interface languages: Indonesian and English
+1012csz1fzvla9	ANALYSIS
+3q45fu9xwynh	Five ways to read space
+1i05snn1p9aw0i	Click one to see the drawing it needs and the steps to follow.
+yzhwetcc61mr	VALIDATED
+cmvc0o10626t7	You can check the numbers yourself
+8i0n021s5z6pb	Results are not meant to be taken on trust. Every analysis is matched against depthmapX and recomputed by separate code.
+1vfmbt0rk01ge	depthmapX algorithms
+1mbw7bh48eskp	The calculation order, radii, and number rounding follow depthmapX (UCL), the space syntax program used in many studies.
+1p4jq4l8zk2n1	Independent validator
+kzs1gy1mbvb0h	Every analysis is recomputed by separate code using a simpler method, and the results are compared.
+vpctz21sy4jxr	Evidence in the report
+1mda6kh1ermwq6	The A4 report includes a calculation check section, so lecturers can verify students' results.
+1h55nrx1kwgvhh	Re-run the tests in your browser
+olri7e1f8icue	Help → Validation against depthmapX re-runs the comparison tests and shows the difference for each column.
+12tk20ae7oj4k	Open source
+9y7t5u1npla7	The source code is on GitHub under the GPL-3.0 licence. Anyone may inspect and use it.
+hnahhp18g929i	Formulas explained
+qoswb414mvli0	The measures & formulas glossary explains every column, together with its formula.
+7tu0po5p62c	Validation · depthmapXcli 0.10.0
+ivdbl01nw3j3b	● IDENTICAL
+1dtrumh1y9sebf	VGA: visibility, metric, angular
+nhm1oea1u0u9	157,674 values
+qt4nb519w7lov	Segment: angular, topological, metric
+1olc7gsc9chkt	13,312 segments
+1q39r3oamgme7	Axial with unlinks
+phpifxzo7mun	46 lines
+16as03g64so7h	All-line → fewest-line
+1vv6x1wg0j8cs	1,123 lines
+1rpsxaecc4sv3	Multi-storey building (stairs merged)
+7sep9ctf50oh	2 floors
+ejm1y17rw4i7	Max. relative difference 1.4 × 10⁻⁶
+1vcr65pilk81r	Details: validation documents on GitHub
+1u2jph421xhuq	BEGINNER-FRIENDLY
+1uyg8tm1fnk73m	Guided from plan to report
+cgqrehaqdxeo	An (i) button at every step
+8229d0uawxs2	Short, plain-language explanations of every number, map colour, and setting.
+1xi8ng11dr8v4y	Next-step highlight
+1xcufcozp8aq6	An orange box shows which button to click next, from opening the plan to printing the report.
+11wj47h1ugbbno	Gaps, duplicate lines, and pseudo-nodes are found automatically. You decide how to fix them.
+1crppw71vykt58	Autosave
+51k87s6o3k4x	Your work is saved in this browser and can be restored after the browser closes.
+tvb0huzvli7g	Print-ready A4 report
+1k4i62iesw2mx	Maps, tables, charts, conclusions, and calculation checks in one report.
+1o22mnhznmhlz	Two languages
+1c07zzsg7hia4	Indonesian and English interface. Switch language at any time without losing your work.
+8b153n1b6c4e4	HOW IT WORKS
+505z2b34ntrn	Simple for students and lecturers
+1xdjbf01jx6s33	For students
+36g0l6883gci	Choose an analysis goal
+hn0t81p01u82	VGA, isovist, axial, segment, or urban performance model. The app explains which drawing you need.
+xynvc68h9qgs	Prepare the drawing
+1r2316l271ez7	Open a DXF from a CAD program, insert an OpenStreetMap map, or draw walls and axial lines yourself.
+wrfy349fd6h5	Run it and read the results
+hbdk2dofhq35	Follow the orange box. Click (i) to learn what each number and map colour means.
+boy6is259sny	Print the report
+1caouin5ascy2	The A4 report contains maps, tables, charts, conclusions, and calculation checks.
+cz184r6uvtb5	For lecturers
+1ov7fla19vik7o	Share the app address
+60w7fy6fiak7	Students just open sintaksruang.iclass.id. No account or installation needed.
+1eodj8s1c5hf90	Practise with built-in samples
+17afd5s1q8qo1e	A gallery plan, a street network, an office plan for J-graphs, and a UPM practice example are ready for class.
+eyu4ermji39n	Check students' work
+ghzx3dp7gkzc	Reports include a check section, and project files (.srproj.json) can be reopened for review.
+ctano4buf12p	Compare with depthmapX
+pjhmed1cfblfe	Export base drawings for depthmapX (DXF) and CSV tables to compare for yourself.
+pg2xujeke1jv	FOR RESEARCH
+1ltsvmz6jyn2b	From studio assignments to research
+7i8eq1v1e4ig	Regression of pedestrian counts on space syntax measures, following the 10 stages of the UCL tutorial.
+7ilgsl7j81tj	Agents move by what they can see; their trails are counted as Gate Counts, as in depthmapX.
+2898o1s9y663	Analysis results shown as stacked 3D layers, with buildings and elevation.
+1hn8vv2fmnky9	Two maps with the same display settings, for example observed and model-predicted results.
+mbx52fioryv1	A justified graph built from the plan, step by step.
+j7pu6z11ajl7b	Columns, formulas & queries
+1gqnve010ff7wr	Add columns, fill them with formulas, and select elements by query, like the Attributes menu in depthmapX.
+qczn7r183dz81	Base maps & building data
+6ztl2q1msobkx	OSM street maps or satellite imagery as a background, plus building footprints from OpenStreetMap and Google Open Buildings.
+1kndau7gpt3py	Full export
+xb7y591v4ydut	PNG and SVG with legend, CSV tables, GeoJSON for QGIS, and DXF.
+10aq2mr9cbdtv	Research questionnaires
+od954wsi0twh	Anonymous participant codes, pre- and post-tests, and the SUS for learning research.
+12zyqf61mnekf6	Connectivity
+1gwynhy1nk9zvt	Choice
+n7eleb1nudtqx	NACH
+1fisz5b1dzg4q3	NAIN
+vithsh1old35j	Mean Depth
+55fequ1vxklcp	Through Vision
+1bo7grv1u241wv	Visual Integration
+10fbl8ee4x8ac	Control
+161ehdg17b6g9i	Controllability
+yjslo2fe2hbl	Entropy
+kj1vpe1y1b2qh	Gate Counts
+g73nino1892x	Metric Mean Shortest-Path Distance
+1vdr36j1rmwrfz	Angular Mean Depth
+l41iul1chp1fm	Point First Moment
+jrkt4a1778zgj	FREQUENTLY ASKED QUESTIONS
+tamso4ia71bo	Common questions
+1grrv73w4ps4	Do I need to install anything?
+139ywqd158unzk	No. Just open sintaksruang.iclass.id in an up-to-date Chrome, Edge, or Firefox. The app is free.
+lc20gi1bymecc	Is my plan sent to a server?
+1xrj33l1ge6fxs	No. Plans and analysis results are computed and stored in your browser. The internet is only used to load the app, check for updates, and when you yourself fetch map data (OpenStreetMap, satellite imagery, elevation, Google Open Buildings).
+pow9mdubwv2o	Which files can I open?
+6qres9voqkis	DXF from a CAD program (preferably in metres), GeoJSON, TXT/CSV line lists, and .srproj.json project files. You can also insert a map from OpenStreetMap or draw your own.
+p0lcsb2slkxe	Are the results the same as depthmapX?
+1942fbn1musd91	Yes, for the validated analyses. Results are matched number by number against the official depthmapXcli 0.10.0. Details are in Help → Validation against depthmapX and in the validation documents on GitHub.
+tztcv0eb698p	I have never studied space syntax. Where do I start?
+899psbvvhrfl	Click Try a sample plan, then follow the orange box. The (i) buttons explain every term, and the Help → Guide items show which buttons to click.
+1wkw6lpu5t23q	Is my work lost if the browser closes?
+1s46liu5mevwt	No, as long as autosave is on. Your work is saved in this browser and offered for restoring when you open the app again. For a permanent archive or to move to another computer, use Save project.
+17efzeb1q8tmro	Can I use it on a phone?
+lwrywi1a2rtn	It opens, but it works best on a laptop or desktop with a mouse, because reading maps and drawing need a wide screen.
+jq4o9s1o8q107	Ready to read space?
+1v7q8g7blqyzx	Get a DXF plan ready or pick a place on the map, then start.
+4u46v2gld664	View the code on GitHub
+14fj2jq13np9cx	SintaksRuang · iClass · open source GPL-3.0
+n9krih15d9sqo	Examples of measures computed

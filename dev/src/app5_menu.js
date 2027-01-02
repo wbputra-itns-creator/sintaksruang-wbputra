@@ -358,6 +358,7 @@ const MENU_DEFS = [
   ] },
   { label: 'Bantuan', items: () => [
     { label: 'Mulai di sini: mau menganalisis apa?', act: goalWizard },
+    { label: 'Halaman depan SintaksRuang', act: () => lpShow(), hint: 'Halaman pembuka: ringkasan fitur, bukti validasi, cara kerja, dan tanya-jawab' },
     '-',
     { label: 'Panduan mulai cepat', key: 'F1', act: () => showHelp('mulai') },
     { label: 'Tutorial UCL (urban & bangunan)', act: () => showHelp('tutorial') },

@@ -238,6 +238,7 @@ function goalInit() {
   if (GOAL.kind && !GOALS[GOAL.kind]) GOAL.kind = null;
   $('#goalGrid') && $('#goalGrid').addEventListener('click', e => { const b = e.target.closest('[data-goal]'); if (b) goalNeed(b.dataset.goal); });
   $('#emptyOpen').onclick = goalHaveDrawing;
+  $('#emptyOsm') && ($('#emptyOsm').onclick = () => osmOpen());   // pilihan ke-4 di layar sambutan: peta jalan & bangunan dari OSM
   $('#goalCard').addEventListener('click', e => {
     const b = e.target.closest('[data-goal-act]'); if (!b) return;
     const a = b.dataset.goalAct;

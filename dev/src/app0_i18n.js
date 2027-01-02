@@ -145,7 +145,8 @@ function i18nSet(lang) {
   status(lang === 'en' ? 'Interface language: English.' : 'Bahasa antarmuka: Bahasa Indonesia.');
 }
 function i18nSyncSwitch() {
-  for (const b of document.querySelectorAll('#langSw button')) { const on = b.dataset.lang === LANG; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  // semua pengalih bahasa: bilah atas aplikasi + halaman depan (app38)
+  for (const b of document.querySelectorAll('.langsw button')) { const on = b.dataset.lang === LANG; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 }
 /* gambar ulang semua bagian dinamis dalam bahasa baru */
 function i18nRerender() {
@@ -161,6 +162,7 @@ function i18nRerender() {
   if (typeof jgRerender === 'function') call('jgRerender');
   call('bdUI'); call('bdRender', true); call('ppRender');
   call('asPill'); // status simpan otomatis di bilah bawah (app25)
+  call('lpRender'); // halaman depan: kartu analisis, angka, versi (app38)
   const open = id => { const e = document.getElementById(id); return e && !e.hidden; };
   if (open('helpModal') && typeof HELP_CUR !== 'undefined') call('showHelp', HELP_CUR);
   if (open('modelModal')) { if (typeof MD !== 'undefined' && MD.last) call('modelShow', MD.last); call('modelRenderXs'); call('modelRenderSaved'); }
@@ -177,7 +179,7 @@ function i18nInit() {
   i18nCapture(document.body);
   i18nPatch();
   if (LANG === 'en') i18nApplyStatic();
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#langSw button'); if (b) i18nSet(b.dataset.lang); });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.langsw button'); if (b && b.dataset.lang) i18nSet(b.dataset.lang); });
   i18nSyncSwitch();
 }
 i18nInit();
