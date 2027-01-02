@@ -1,6 +1,6 @@
 # Handoff — SintaksRuang (aplikasi space syntax di browser)
 
-Status per 31 Desember 2026: **versi 1.29.1** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`; repo publik `github.com/wbputra-itns-creator/sintaksruang-wbputra`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0. Draf artikel ilmiah (Claude Docs): https://claude.ai/artifact/PyiB3haGVNhUVKWcVZLkd3
+Status per 2 Januari 2027: **versi 1.30.0** (seluruh repo untuk GitHub, deploy Cloudflare Workers `sintaksruang.iclass.id`; repo publik `github.com/wbputra-itns-creator/sintaksruang-wbputra`). File ini dipindah dari akar repo ke `docs/` pada 1.11.0. Draf artikel ilmiah (Claude Docs): https://claude.ai/artifact/PyiB3haGVNhUVKWcVZLkd3
 
 ## Isi aplikasi
 
@@ -215,15 +215,24 @@ Status per 31 Desember 2026: **versi 1.29.1** (seluruh repo untuk GitHub, deploy
   - Periksa jaringan: tombol `#netMergeNow` di kotak saran bila centang mati dan `M.n > 0` → centang `#netFixMerge` + `netApply()`. Latar: pengguna memakai versi lama di browser (≤ 1.26.0, tanpa dialog 1.26.1) dan kotak centang tergulir ke luar panel. e2e `sc_netmerge` diperluas. Modul berikutnya: app38.
   - Catatan: radius VGA sudut ≠ n tidak bisa diuji lewat depthmapXcli; depthmapX `qsort` stabil di glibc 2.39 (mergesort) sehingga seri = nomor garis, sama dengan aplikasi; urutan dua garis all-line denah rumah bertukar (himpunan tetap identik).
 
+- **1.30.0 — Halaman depan (landing page) + tombol OSM di layar sambutan (permintaan 2-1-2027: "seperti halaman ujian.iclass.id"):**
+  - Markup `dev/src/landing.html` (disisipkan `build.js` lewat `<!--@@LANDING@@-->` di awal `<body>`; `extract.js` ikut membacanya), logika `app38_landing.js` (`var LP`), gaya bagian "HALAMAN DEPAN" di `style.css` (awalan `.lp-`). Gaya mengikuti ujian.iclass.id (hero oranye #ff8a1f→#ff6a00, kartu krem #fffaf5/#f6e2d1, label #ff4c03, judul tebal 900, font sistem; tanpa web font karena COEP + offline).
+  - Isi: hero + kartu **Mulai analisis** (`data-lp`: `dxf` → `goalHaveDrawing`, `osm` → `osmOpen`, `gallery`/`town` → `loadSample`, `app`, `goal:k` → `goalNeed`, `go:id` → gulir), angka (`data-lpnum`, diformat `fmtInt`), 5 kartu analisis dari `GOALS`/`GOAL_ART` (`lpRender`, ikut `i18nRerender`), kartu gelap bukti validasi, pemula, cara kerja, penelitian, FAQ, penutup + versi. Semua klaim di halaman sudah dicek ke kode/dokumen (angka validasi dari VALIDASI_TAHAP_B/C).
+  - Tampil sekali per tab: skrip kecil di awal `<body>` memasang `html.lp-skip` bila `sessionStorage sr_inapp = 1`, `localStorage sr_landing = skip` (*Lain kali langsung buka aplikasi*), alamat `#app`, atau `?v=` (muat ulang sesudah pembaruan, juga dari versi lama). `lpClose` menyimpan `sr_inapp`; `lpShow` (logo `.topbar .brand` / *Bantuan → Halaman depan SintaksRuang*) menghapusnya.
+  - `lpAfter(fn, plainOnly)`: `asOffer` (app25, plainOnly) dan halaman kuesioner `?riset=1` (app28) menunggu halaman depan ditutup; tindakan langsung membuang `asOffer` (`AS.offered = true`). Selama tampil, `keydown` di window (capture) dihentikan agar pintasan aplikasi tidak bekerja di belakang; drop file menutup halaman depan lalu diteruskan ke penangan body.
+  - Pengalih bahasa kini generik `.langsw button` (bilah atas + halaman depan).
+  - Layar sambutan: tombol `#emptyOsm` (🗺 Sisipkan peta dari OpenStreetMap); `.empty` padding kiri-kanan 62 px (tidak tertutup toolbar), bisa digulir dengan pusat margin-auto, dan container query `welcome` (tinggi ≤ 900 px) mengecilkan gambar kartu.
+  - Uji: e2e `sc_landing` (tampil, pintasan tertahan, ID/EN, Lihat fitur, Buka aplikasi, muat ulang, logo, OSM, kartu axial, contoh, menu Bantuan, lewati, `#app`, `?v=`, antrean simpan otomatis & riset, HP 390 px tanpa gulir menyamping) dan `sc_emptyosm`. Skenario lama memakai `new_page(..., landing=False)` → `sr_landing = skip`. Modul berikutnya: app39.
+
 ## Struktur repo
 
-- `public/index.html` adalah hasil build dari `dev/src` (app0–app37, validasi_data.js, validate.js, worker.js + kernel WASM, geom.js + netcheck.js + present3d.js + allline.js) + kamus EN.
+- `public/index.html` adalah hasil build dari `dev/src` (index.html + landing.html, app0–app38, validasi_data.js, validate.js, worker.js + kernel WASM, geom.js + netcheck.js + present3d.js + allline.js) + kamus EN.
 - Variabel tingkat atas di modul baru memakai `var`, dan fungsinya harus tahan dipanggil sebelum variabel diisi (mis. `if (!JG) return`). Modul awal memanggil `refreshAll`/`renderPane` saat dimuat.
 - Build: `node dev/build.js`. Hasilnya reprodusibel.
 - Uji rumus: `node dev/test/algo.test.js` (GIF, isovist, isovist cepat vs lengkap + brute force + analitik + regresi dinding tepi + rentang sudut, penggabungan potongan, J-graph, perbaikan jalur/A*).
 - Uji validator: `node dev/test/validate.test.js`; uji pemeriksa jaringan: `node dev/test/netcheck.test.js`; uji koordinat lokasi: `node dev/test/lokasi.test.js` (`npm test` menjalankan keempatnya).
 - Uji browser: `python dev/test/serve.py 8770 1 public &`, lalu `python dev/test/e2e_all.py URL 2`.
-  - Ada 45 skenario (daftar `SCENARIOS` di `dev/test/e2e_all.py`; skenario baru 1.29: *VGA cepat*, *Bangunan bertingkat*, *Convex map*, *All-line map*, *Validator baru A4*). Pada 1.29.0 dan lagi pada 1.29.1, semua 45 skenario lulus 2× di server terisolasi (COOP/COEP, port 8770) dan 2× di server biasa (port 8771): 180/180.
+  - Ada 47 skenario (daftar `SCENARIOS` di `dev/test/e2e_all.py`; baru 1.30.0: *Halaman depan*, *Layar sambutan: tombol OSM*). Pada 1.30.0 semua 47 skenario lulus 2× di server terisolasi (COOP/COEP, port 8770) dan 2× di server biasa (port 8771): 188/188. `npm test` lulus; build reprodusibel.
   - Halaman uji mengganti `window.download` dengan penangkap `window.__dl` (jangan pakai `expect_download`).
   - `LANG_UI=en` mendaftar teks yang belum diterjemahkan; beberapa skenario wajar gagal di mode ini.
 - Ekstraksi teks (`npm run i18n:extract`) butuh `acorn` dan `acorn-walk`. Pendeteksi teks Indonesia (`looksIndonesian` di `dev/i18n/hash.js`) bisa melewatkan kalimat pendek. Cek dengan membandingkan teks halaman mode ID vs EN, dan pakai entri templat `=teks` bila perlu. Pesan yang hanya diterjemahkan per kata (mis. "sel" → "cells") tidak terdeteksi sebagai belum diterjemahkan; periksa dengan `trtest`.

@@ -1,5 +1,28 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.30.0 — Januari 2027
+
+<!-- notes-en
+- New home page before the app, in the style of the iClass apps (like ujian.iclass.id): feature overview, a Start an analysis card, validation evidence, how it works, and FAQ
+- Start screen: a fourth option, Insert map from OpenStreetMap
+- The home page appears once per tab; reloading goes straight to the app. Tick "Next time, open the app directly" to skip it
+- Open the home page again from the SintaksRuang logo (top left) or Help → SintaksRuang home page
+- Start screen cards no longer slip under the map toolbar, and the start buttons stay visible on short laptop screens
+-->
+
+### Baru
+
+- **Halaman depan** sebelum aplikasi, bergaya keluarga aplikasi iClass (seperti ujian.iclass.id): hero oranye dengan kartu **Mulai analisis** (Saya sudah punya gambar DXF, Sisipkan peta dari OpenStreetMap, Coba contoh denah, Coba contoh jalan), angka validasi, lima analisis (klik untuk melihat gambar yang dibutuhkan), bukti validasi dengan depthmapXcli, fitur untuk pemula, cara kerja untuk mahasiswa dan dosen, fitur penelitian, dan tanya-jawab. Dua bahasa (ID/EN) dan nyaman di HP.
+- Layar sambutan aplikasi: pilihan ke-4 **🗺 Sisipkan peta dari OpenStreetMap**, di samping "Saya sudah punya gambar DXF", "Coba contoh denah", dan "Coba contoh jalan".
+- Halaman depan tampil sekali per tab. Muat ulang atau pasang pembaruan langsung kembali ke aplikasi. Centang *Lain kali langsung buka aplikasi* untuk melewatinya; alamat berakhiran `#app` juga langsung membuka aplikasi.
+- Buka lagi halaman depan lewat **logo SintaksRuang** di kiri atas atau *Bantuan → Halaman depan SintaksRuang*.
+
+### Perbaikan
+
+- Kartu tujuan di layar sambutan tidak lagi tertutup toolbar alat di kanan peta.
+- Pada layar laptop pendek (mis. 1366 × 768), gambar kartu tujuan dikecilkan sehingga tombol mulai tetap terlihat; bila tetap tidak muat, layar sambutan bisa digulir (sebelumnya bagian bawah terpotong).
+- Tawaran *Lanjutkan pekerjaan terakhir?* dan halaman kuesioner riset (`?riset=1`) menunggu sampai halaman depan ditutup. Tawaran pulihkan tidak muncul bila pengguna langsung memilih DXF, OSM, atau contoh (simpanan tetap bisa dipulihkan lewat *File → Pulihkan simpanan otomatis*).
+
 ## 1.29.1 — Desember 2026
 
 <!-- notes-en

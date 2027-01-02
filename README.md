@@ -7,6 +7,7 @@ Aplikasi web untuk analisis **space syntax** yang mengikuti algoritma depthmapX 
 - semua hasil bisa disusun menjadi **laporan A4** (rumus, algoritma, peta, scatter plot, data, validasi, pembahasan metode, kesimpulan) untuk karya tulis ilmiah;
 - antarmuka tersedia dalam **Bahasa Indonesia** (utama) dan **English**;
 - pemula dimulai dengan pertanyaan **"Mau menganalisis apa?"** — aplikasi menjelaskan gambar yang dibutuhkan, lalu menandai setiap langkah.
+- aplikasi dibuka dengan **halaman depan** (ringkasan fitur, bukti validasi, cara kerja, tanya-jawab) dan kartu **Mulai analisis**: buka DXF, sisipkan peta OpenStreetMap, atau coba contoh.
 
 Fitur aplikasi ini dikembangkan, disesuaikan, dan ditambah oleh **wbputra** berdasarkan pengalaman menggunakan depthmapX, untuk memudahkan mahasiswa di laboratorium komputasi belajar dasar-dasar space syntax. Aplikasi ini ditujukan untuk **pendidikan, penelitian, dan pengabdian kepada masyarakat**.
 
@@ -16,6 +17,7 @@ Semua perhitungan berjalan **di komputer pengguna** (JavaScript + Web Worker). T
 
 | Modul | Isi |
 |---|---|
+| **Halaman depan** | Sejak 1.30.0, aplikasi dibuka dengan halaman depan bergaya keluarga aplikasi iClass (seperti ujian.iclass.id): ringkasan fitur, kartu **Mulai analisis** (DXF, peta OpenStreetMap, contoh denah, contoh jalan), bukti validasi, cara kerja untuk mahasiswa dan dosen, dan tanya-jawab. Tampil sekali per tab; muat ulang langsung ke aplikasi. Bisa dilewati dengan *Lain kali langsung buka aplikasi* atau alamat berakhiran `#app`. Dibuka lagi lewat logo SintaksRuang di kiri atas atau *Bantuan → Halaman depan SintaksRuang* |
 | **Mulai di sini** | Layar sambutan bertanya *Mau menganalisis apa?* (VGA, isovist, axial, segmen, UPM). Setelah dipilih, aplikasi menjelaskan **gambar yang dibutuhkan** (dengan gambar contoh dan cara menyiapkan DXF) dan menawarkan tindakan: buka DXF, pakai contoh, ambil dari OpenStreetMap, atau gambar sendiri. Jalan lain: *Saya sudah punya gambar DXF* → setelah dibuka, aplikasi menandai analisis yang cocok (✔/✖). Kartu **Tujuan Anda** di panel kiri menampilkan daftar langkah (✔ selesai, ▶ sekarang) dengan tombol *Tunjukkan*; sorotan oranye mengikuti tujuan. Setiap panel punya baris **Untuk apa?** berbahasa sederhana |
 | **Baris menu** | File, Edit, Tampilan, Peta, Atribut, Alat, Analisis, Laporan, Bantuan berisi semua fitur, lengkap dengan submenu, tanda centang, pintasan papan ketik (F10 + tombol panah), proyek baru, tambah layer dari file, pilih semua, dan sembunyikan panel |
 | **Impor** | DXF ASCII (LINE, LWPOLYLINE/POLYLINE + bulge, ARC, CIRCLE, ELLIPSE, SPLINE perkiraan, BLOCK/INSERT bersarang), GeoJSON (lintang/bujur diproyeksikan otomatis ke meter), TXT/CSV `x1,y1,x2,y2` |
