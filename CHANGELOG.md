@@ -1,5 +1,19 @@
 # Riwayat perubahan SintaksRuang
 
+## 1.31.0 — Januari 2027
+
+<!-- notes-en
+- Home page: a new 3D presentation section with a rotating cut of central Bandung (terrain, buildings, segment map, greenery), made with the app's own 3D presentation
+- The animation loads only when visible, pauses when hidden, has a pause/play button, and respects "reduce motion"; phones get a smaller centred version
+- Layer labels, numbers, legend and data sources are real text, so they switch between Indonesian and English
+-->
+
+### Baru
+
+- Halaman depan: bagian **Presentasi 3D** dengan animasi berputar potongan pusat kota Bandung (diameter 1.200 m): topografi, bangunan, peta segmen (NACH), dan ruang hijau. Videonya dibuat dari mesin Presentasi 3D aplikasi ini sendiri; skrip, data elevasi, dan langkah analisisnya ada di `docs/landing/PRESENTASI_3D_BANDUNG.md`.
+- Label lapisan dengan garis penunjuk, angka (bangunan, segmen jalan, tempat aktivitas), legenda, dan sumber data ditulis sebagai teks biasa, sehingga ikut berganti bahasa ID/EN.
+- Animasi hanya dimuat saat bagiannya terlihat, berhenti saat tidak terlihat atau halaman depan ditutup, punya tombol jeda/putar, dan tidak berputar otomatis bila sistem memakai *kurangi gerakan*. Di HP dipakai video yang lebih kecil dengan potongan di tengah.
+
 ## 1.30.0 — Januari 2027
 
 <!-- notes-en

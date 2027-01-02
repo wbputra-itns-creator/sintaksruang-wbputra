@@ -2949,3 +2949,26 @@ jq4o9s1o8q107	Ready to read space?
 4u46v2gld664	View the code on GitHub
 14fj2jq13np9cx	SintaksRuang · iClass · open source GPL-3.0
 n9krih15d9sqo	Examples of measures computed
+qqdxiy1n4gdo1	3D PRESENTATION
+3ulzv41u52fdx	Analysis results, ready to present
+gxnqybw5d3fv	An example from central Bandung: analysed with SintaksRuang, then rotated with the app's 3D presentation feature.
+1321uv21mp69yc	CENTRAL BANDUNG
+epmsvj1mom41h	6.9008° S, 107.6187° E
+19ek9gsb9vp1w	A 1,200 m cut, stacked into four layers: terrain, buildings, segment map, and greenery.
+9ljnup1x6mlkq	4. Greenery
+q43x9vnehva3	parks from OpenStreetMap
+1tb92971tst76f	3. Segment map
+1qkmi071v43mcn	NACH, colour = routes most likely to be passed through
+rvcaite2ieyc	2. Buildings
+nhxzto46583j	OSM & Google building footprints
+1whj7v71t0kr5b	1. Terrain
+3jmw9pfalzjx	721–759 m a.s.l., 2.5 m contours
+49gmyh10olcj5	NACH (normalised angular choice)
+kk852wo30o1n	Angular segment analysis (Tulip 1024 bins, radius n and 800 m) on OpenStreetMap road centre lines: collinear street pieces merged, then the network tidied with
+11g6u571autbpz	(25 gaps joined). Colours use percentiles 1–99. Building heights from OSM for 40 of 2,355 buildings, others 6 m schematic; elevation exaggerated 1.5 times.
+h0tzqh1q14j9d	Data: © OpenStreetMap contributors (ODbL) · Google Open Buildings (CC BY 4.0) via VIDA/Source Cooperative (ODbL) · Elevation: Terrain Tiles (Mapzen/AWS): SRTM & GMTED2010 (USGS), ETOPO1 (NOAA). Made with SintaksRuang 1.30.0.
+1a2rqkw1etnlh8	Learn about 3D presentation
+1iz8pcz1tctr78	Rotating animation: a cut of central Bandung in four layers
+bumglv1khd0q0	Pause animation
+2ald2ur9lu73	Street segments
+5wsegoytjj6	Places of activity

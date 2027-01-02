@@ -1,0 +1,133 @@
+{
+ "info": {
+  "walls": 2355,
+  "known": 40,
+  "lines": 1581,
+  "trees": 0,
+  "pois": 79,
+  "zlo": 720.8,
+  "zhi": 758.55,
+  "contour": 2.5
+ },
+ "attr": "NACH",
+ "lo": 0,
+ "hi": 1.4586046318683756,
+ "stops": [
+  "rgb(58,43,191)",
+  "rgb(51,94,211)",
+  "rgb(45,141,223)",
+  "rgb(37,182,218)",
+  "rgb(43,195,160)",
+  "rgb(56,194,74)",
+  "rgb(161,213,64)",
+  "rgb(234,207,53)",
+  "rgb(238,157,40)",
+  "rgb(235,98,38)",
+  "rgb(227,38,42)"
+ ],
+ "cut": {
+  "cx": 0,
+  "cy": 0,
+  "size": 1200,
+  "shape": "circle",
+  "ex": 1.5,
+  "bh": 6
+ },
+ "center": [
+  107.61868603328423,
+  -6.900833519870816
+ ],
+ "terr": true,
+ "version": "1.30.0",
+ "build": "5200f65597ef",
+ "labels": [
+  {
+   "k": "base",
+   "px": 0.7235697676428365,
+   "py": 0.6565805425307885,
+   "ly": 0.6565805425307885
+  },
+  {
+   "k": "wall",
+   "px": 0.7298111867163506,
+   "py": 0.5437600901740158,
+   "ly": 0.5437600901740158
+  },
+  {
+   "k": "line",
+   "px": 0.7364244660793581,
+   "py": 0.42421785778933224,
+   "ly": 0.42421785778933224
+  },
+  {
+   "k": "green",
+   "px": 0.7434438589713237,
+   "py": 0.2973346807403656,
+   "ly": 0.2973346807403656
+  }
+ ],
+ "txt_id": {
+  "desc": "6,9008° LS, 107,6187° BT. Potongan berdiameter 1200 m.",
+  "params": [
+   "SintaksRuang 1.30.0",
+   "Segmen: NACH (0–1,459, persentil 1–99)",
+   "tinggi bangunan dari OSM untuk 40 dari 2.355, sisanya 6 m skematis",
+   "elevasi × 1,5"
+  ],
+  "sources": [
+   "© kontributor OpenStreetMap (ODbL)",
+   "Google Open Buildings (CC BY 4.0) via VIDA/Source Cooperative (ODbL)",
+   "Elevasi: Terrain Tiles (Mapzen/AWS): SRTM & GMTED2010 (USGS), ETOPO1 (NOAA)"
+  ],
+  "layers": [
+   [
+    "Topografi",
+    "721–759 m dpl, kontur 2,5 m"
+   ],
+   [
+    "Bangunan",
+    "2.355 bangunan"
+   ],
+   [
+    "Peta segmen",
+    "NACH"
+   ],
+   [
+    "Ruang hijau",
+    ""
+   ]
+  ]
+ },
+ "txt_en": {
+  "desc": "6.9008° S, 107.6187° E. Cut with a diameter of 1200 m.",
+  "params": [
+   "SintaksRuang 1.30.0",
+   "Segment: NACH (0–1.459, percentiles 1–99)",
+   "building heights from OSM for 40 of 2,355, others 6 m schematic",
+   "elevation × 1.5"
+  ],
+  "sources": [
+   "© OpenStreetMap contributors (ODbL)",
+   "Google Open Buildings (CC BY 4.0) via VIDA/Source Cooperative (ODbL)",
+   "Elevation: Terrain Tiles (Mapzen/AWS): SRTM & GMTED2010 (USGS), ETOPO1 (NOAA)"
+  ],
+  "layers": [
+   [
+    "Terrain",
+    "721–759 m a.s.l., 2.5 m contours"
+   ],
+   [
+    "Buildings",
+    "2,355 buildings"
+   ],
+   [
+    "Segment map",
+    "NACH"
+   ],
+   [
+    "Greenery",
+    ""
+   ]
+  ]
+ }
+}

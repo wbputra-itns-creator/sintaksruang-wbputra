@@ -54,6 +54,55 @@
     <div class="lp-stat"><b data-lpnum="2"></b><span>bahasa antarmuka: Indonesia dan English</span></div>
   </div>
 
+  <section class="lp-sec lp-p3sec" id="lpP3">
+    <div class="lp-wrap">
+      <p class="lp-label">PRESENTASI 3D</p>
+      <h2 class="lp-h2">Hasil analisis, siap dipresentasikan</h2>
+      <p class="lp-sub">Contoh dari pusat kota Bandung: dianalisis dengan SintaksRuang, lalu diputar dengan fitur Presentasi 3D di aplikasi ini.</p>
+      <figure class="lp-p3">
+        <div class="lp-p3stage">
+          <div class="lp-p3vid">
+          <video id="lpP3Video" muted loop playsinline preload="none" poster="landing/bandung_presentasi3d.jpg" data-src="landing/bandung_presentasi3d.mp4" data-src-small="landing/bandung_presentasi3d_hp.mp4" data-poster-small="landing/bandung_presentasi3d_hp.jpg" aria-label="Animasi berputar: potongan pusat kota Bandung dalam empat lapisan"></video>
+          <svg class="lp-p3lines" viewBox="0 0 1280 720" preserveAspectRatio="none" aria-hidden="true">
+            <g fill="none" stroke="#7b818c" stroke-width="1" vector-effect="non-scaling-stroke"><path d="M930 473H1064H1074"/><path d="M938 392H1064H1074"/><path d="M947 305H1064H1074"/><path d="M956 214H1064H1074"/></g>
+            <g fill="#16181c"><circle cx="930" cy="473" r="2.6"/><circle cx="938" cy="392" r="2.6"/><circle cx="947" cy="305" r="2.6"/><circle cx="956" cy="214" r="2.6"/></g>
+          </svg>
+          <button type="button" class="lp-p3play" id="lpP3Play" aria-pressed="false" aria-label="Jeda animasi"><svg viewBox="0 0 24 24" class="lp-i lp-ipause"><path d="M8 5v14M16 5v14"/></svg><svg viewBox="0 0 24 24" class="lp-i lp-iplay"><path d="M7 5l12 7-12 7z"/></svg></button>
+          </div>
+          <div class="lp-p3title">
+            <p class="lp-p3site">PUSAT KOTA BANDUNG</p>
+            <p class="lp-p3coord">6,9008° LS, 107,6187° BT</p>
+            <p class="lp-p3desc">Potongan berdiameter 1.200 m, ditumpuk menjadi empat lapisan: topografi, bangunan, peta segmen, dan ruang hijau.</p>
+          </div>
+          <ol class="lp-p3layers">
+            <li style="top:29.7%"><b>4. Ruang hijau</b><span>taman dari OpenStreetMap</span></li>
+            <li style="top:42.4%"><b>3. Peta segmen</b><span>NACH, warna = jalur yang paling mungkin dilewati</span></li>
+            <li style="top:54.4%"><b>2. Bangunan</b><span>massa bangunan OSM &amp; Google</span></li>
+            <li style="top:65.7%"><b>1. Topografi</b><span>721–759 m dpl, kontur 2,5 m</span></li>
+          </ol>
+          <div class="lp-p3stats">
+            <div><b data-lpnum="2355"></b><span>Bangunan</span></div>
+            <div><b data-lpnum="1581"></b><span>Segmen jalan</span></div>
+            <div><b data-lpnum="79"></b><span>Tempat aktivitas</span></div>
+          </div>
+          <div class="lp-p3legend">
+            <b>NACH (normalised angular choice)</b>
+            <i class="lp-p3bar"></i>
+            <span class="lp-p3lo">≤ <em data-lpdec="0"></em></span><span class="lp-p3hi">≥ <em data-lpdec="1.459"></em></span>
+          </div>
+        </div>
+        <figcaption>
+          <p>Analisis segmen sudut (Tulip 1024 bin, radius n dan 800 m) pada as jalan OpenStreetMap: potongan jalan segaris digabung, lalu jaringan dirapikan dengan <i>Periksa &amp; rapikan jaringan</i> (25 celah disambung). Warna memakai persentil 1–99. Tinggi bangunan dari OSM untuk 40 dari 2.355 bangunan, sisanya 6 m skematis; elevasi dilebihkan 1,5 kali.</p>
+          <p class="lp-p3src">Data: © kontributor OpenStreetMap (ODbL) · Google Open Buildings (CC BY 4.0) via VIDA/Source Cooperative (ODbL) · Elevasi: Terrain Tiles (Mapzen/AWS): SRTM &amp; GMTED2010 (USGS), ETOPO1 (NOAA). Dibuat dengan SintaksRuang 1.30.0.</p>
+        </figcaption>
+      </figure>
+      <div class="lp-cta lp-p3cta">
+        <button type="button" class="lp-b lp-main" data-lp="p3help">Pelajari Presentasi 3D</button>
+        <button type="button" class="lp-b" data-lp="osm"><span aria-hidden="true">🗺</span> Sisipkan peta dari OpenStreetMap</button>
+      </div>
+    </div>
+  </section>
+
   <section class="lp-sec lp-grey" id="lpAnalisis">
     <div class="lp-wrap">
       <p class="lp-label">ANALISIS</p>

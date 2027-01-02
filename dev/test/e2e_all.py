@@ -2254,8 +2254,20 @@ async def sc_landing(b, t):
     # Lihat fitur → gulir
     await page.click('.lp-hero [data-lp="go:lpAnalisis"]'); await page.wait_for_timeout(900)
     t.check(await page.evaluate("document.getElementById('landing').scrollTop") > 200, 'Lihat fitur tidak menggulir ke bagian analisis')
+    # Presentasi 3D berputar: video dimuat saat terlihat, tombol jeda/putar, berkas tersedia
+    await page.evaluate("document.getElementById('lpP3').scrollIntoView({block: 'start'})"); await page.wait_for_timeout(1800)
+    vs = await page.evaluate("(() => { const v = document.getElementById('lpP3Video'); return [v.getAttribute('src'), v.paused, v.currentTime, document.getElementById('lpP3Play').getAttribute('aria-pressed')]; })()")
+    t.check(vs[0] == 'landing/bandung_presentasi3d.mp4' and not vs[1] and vs[2] > 0 and vs[3] == 'false', f'video tidak berputar saat terlihat: {vs}')
+    await page.click('#lpP3Play'); await page.wait_for_timeout(200)
+    t.check(await page.evaluate("document.getElementById('lpP3Video').paused && document.getElementById('lpP3Play').getAttribute('aria-pressed') === 'true'"), 'tombol jeda tidak menjeda video')
+    await page.click('#lpP3Play'); await page.wait_for_timeout(500)
+    t.check(await page.evaluate("!document.getElementById('lpP3Video').paused"), 'tombol putar tidak memutar lagi')
+    files = await page.evaluate("Promise.all(['landing/bandung_presentasi3d.mp4', 'landing/bandung_presentasi3d_hp.mp4', 'landing/bandung_presentasi3d.jpg', 'landing/bandung_presentasi3d_hp.jpg'].map(u => fetch(u, { method: 'HEAD' }).then(r => r.status + ' ' + r.headers.get('content-type'))))")
+    t.check(files[0].startswith('200 video/mp4') and files[1].startswith('200 video/mp4') and files[2].startswith('200 image/jpeg') and files[3].startswith('200 image/jpeg'), f'berkas video/poster: {files}')
+    t.check(await page.evaluate("document.querySelectorAll('.lp-p3layers li').length === 4 && document.querySelector('[data-lpdec=\"1.459\"]').textContent === '1,459'"), 'label lapisan / legenda 3D salah')
     # Buka aplikasi
     await page.click('.lp-end [data-lp="app"]'); await page.wait_for_timeout(300)
+    t.check(await page.evaluate("document.getElementById('lpP3Video').paused"), 'video tetap berputar setelah halaman depan ditutup')
     t.check(not await page.evaluate(vis), 'Buka aplikasi tidak menutup halaman depan')
     t.check(await page.evaluate("sessionStorage.getItem('sr_inapp')") == '1', 'tanda sudah masuk aplikasi tidak disimpan')
     t.check(await page.evaluate('window.__q') == 1 and await page.evaluate('window.__p') == 1, 'antrean lpAfter tidak dijalankan setelah Buka aplikasi')
@@ -2333,6 +2345,14 @@ async def sc_landing(b, t):
     t.check(await page.evaluate("!document.getElementById('helpModal').hidden && !!document.querySelector('#helpBody .rsPage')"), 'kuesioner riset tidak muncul setelah Buka aplikasi')
     t.check(not page.errs, 'galat konsol (riset): ' + '; '.join(page.errs[:3]))
     await page.close()
+    # "kurangi gerakan": video tidak diputar otomatis, tetap bisa diputar dengan tombol
+    page = await new_page(b, landing=True)
+    await page.emulate_media(reduced_motion='reduce'); await page.reload(); await page.wait_for_timeout(600)
+    await page.evaluate("document.getElementById('lpP3').scrollIntoView({block: 'start'})"); await page.wait_for_timeout(1200)
+    t.check(await page.evaluate("document.getElementById('lpP3Video').paused && document.getElementById('lpP3Play').getAttribute('aria-pressed') === 'true'"), 'video berputar otomatis padahal kurangi gerakan aktif')
+    await page.click('#lpP3Play'); await page.wait_for_timeout(700)
+    t.check(await page.evaluate("!document.getElementById('lpP3Video').paused"), 'tombol putar tidak bekerja saat kurangi gerakan aktif')
+    await page.close()
     # HP: tanpa gulir menyamping, kartu Mulai terlihat
     page = await b.new_page(viewport={'width': 390, 'height': 844})
     page.errs = []; page.on('pageerror', lambda e: page.errs.append(str(e)))
@@ -2341,6 +2361,10 @@ async def sc_landing(b, t):
     r = await page.evaluate("(() => { const e = document.getElementById('landing'); const sw = [...e.querySelectorAll('*')].filter(x => x.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(x).position !== 'fixed').map(x => x.className || x.tagName).slice(0, 5); return { over: e.scrollWidth > e.clientWidth + 1, sw }; })()")
     t.check(not r['over'], f'halaman depan di HP bergulir menyamping: {r["sw"]}')
     t.check(await page.locator('.lp-start [data-lp="dxf"]').is_visible(), 'tombol DXF tidak terlihat di HP')
+    t.check(await page.evaluate("!document.getElementById('lpP3Video').getAttribute('src')"), 'video dimuat sebelum bagiannya terlihat (HP)')
+    await page.evaluate("document.getElementById('lpP3').scrollIntoView({block: 'start'})"); await page.wait_for_timeout(1500)
+    r = await page.evaluate("(() => { const v = document.getElementById('lpP3Video'), b = v.parentElement.getBoundingClientRect(); return [v.getAttribute('src'), v.poster.endsWith('_hp.jpg'), Math.round(b.width / b.height * 100) / 100, getComputedStyle(document.querySelector('.lp-p3lines')).display]; })()")
+    t.check(r[0] == 'landing/bandung_presentasi3d_hp.mp4' and r[1] and r[2] == 1.33 and r[3] == 'none', f'video HP: {r}')
     t.check(not page.errs, 'galat konsol (HP): ' + '; '.join(page.errs[:3]))
     await page.close()
 
