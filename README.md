@@ -272,7 +272,7 @@ Sebelum VGA dimulai, aplikasi memperkirakan memori dan waktu. Bila lebih dari ±
 
 ## Pengembang, tujuan, dan lisensi
 
-Fitur SintaksRuang dikembangkan, disesuaikan, dan ditambah oleh **wbputra** berdasarkan pengalaman menggunakan depthmapX, untuk memudahkan mahasiswa di laboratorium komputasi belajar dasar-dasar space syntax, lengkap dengan tooltip, penjelasan (i), dan pemandu. Aplikasi ini ditujukan untuk **pendidikan, penelitian, dan pengabdian kepada masyarakat**.
+Fitur SintaksRuang dikembangkan, disesuaikan, dan penambahan beberapa fitur oleh **wbputra86** berdasarkan pengalaman menggunakan dan mengajarkan aplikasi depthmapX, sehingga dikembangkanlah aplikasi ini dengan tujuan untuk memudahkan mahasiswa di laboratorium komputasi belajar dasar-dasar space syntax, lengkap dengan tooltip, penjelasan (i), dan pemandu. Aplikasi ini ditujukan untuk **TRI DHARMA PERGURUAN TINGGI (pendidikan, penelitian, dan pengabdian kepada masyarakat)**.
 
 **Lisensi utama merujuk pada aplikasi rujukan utama, depthmapX (UCL Space Syntax).** Mesin analisis (`dev/src/worker.js`, `dev/src/geom.js`, dan bagian agen di `dev/src/app3_analysis.js`) memuat algoritma yang diterjemahkan dari kode sumber depthmapX. Contohnya kuantisasi tulip 1024, aturan pengambilan antrean dan penghitungan Choice segmen, pengacak `pafrand` untuk Choice axial, aturan isi ruang, dan aturan agen *standard*. depthmapX berlisensi **GNU GPL-3.0** (© 2000–2010 UCL, Alasdair Turner; © 2011–2012 Tasos Varoudis; © 2017–2018 Petros Koutsolampros). Karena itu, SintaksRuang juga dirilis dengan **GPL-3.0**. Teks lengkapnya ada di file `LICENSE` (disalin dari `releases/gplv3.txt` di kode sumber depthmapX).
 
